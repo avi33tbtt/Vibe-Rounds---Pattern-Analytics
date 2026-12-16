@@ -1,0 +1,6 @@
+# Log (newest first, one line each, 200 characters max; keep the last 10, older lines go to `docs/TRACKER_ARCHIVE.md`)
+
+| Date | Row | Delivery | Result |
+|------|-----|----------|--------|
+| 2026-12-16 | TRACKER | pushed direct | Tracker split into `TRACKER.md` index and one file per phase under `tracker/`; Size column added. |
+| 2026-12-16 | PLAN | pushed direct | `PLAN.md` written. No code yet. |
