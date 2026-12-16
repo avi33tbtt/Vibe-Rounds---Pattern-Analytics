@@ -1,4 +1,4 @@
-// Row A2 tests: health route, page shell, no data routes. Run: node --test test/server.test.js
+// Row A2 tests: health route, page shell, no data routes (run with the sign-in gate off; A3f). Run: node --test test/server.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
@@ -6,7 +6,7 @@ const { createApp } = require('../server.js');
 
 let srv, base;
 test.before(async () => {
-  srv = createApp().listen(0, '127.0.0.1');
+  srv = createApp({ env: { AUTH_DISABLED: 'true' }, logger: { log() {}, warn() {}, error() {} } }).listen(0, '127.0.0.1');   // the gate is tested in auth-wiring.test.js
   await new Promise((r) => srv.once('listening', r));
   base = `http://127.0.0.1:${srv.address().port}`;
 });

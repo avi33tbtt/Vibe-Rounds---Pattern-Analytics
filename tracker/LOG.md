@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-16 | A3f | zip pa-A3f-2026-12-16 | security wired into server.js (audit, gate, viewer); case-sensitive routing closes a /API/ gate bypass; auth-wiring.test.js 5 pass; npm test + security selftest ok. |
 | 2026-12-16 | A3e | zip pa-A3e-2026-12-16 | Audit selftest fixtures now this app's routes and roles; no body or patient field logged (mutation-checked). security.js --selftest passes all 3 sections. |
 | 2026-12-16 | A3d | zip pa-A3d-2026-12-16 | Audit RULES, BODY_KEYS (ids, count only), CAPTURE emptied for this app's actions. audit-rules.test.js 5 pass. Audit selftest still cohort fixtures: fails until A3e. |
 | 2026-12-16 | A3c | zip pa-A3c-2026-12-16 | ROUTE_PERMISSIONS now this app's routes (PLAN §10); route-permissions.test.js 10 pass; auth selftest ok. Audit selftest fixtures still cohort: fails until A3e. |
