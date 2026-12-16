@@ -658,81 +658,31 @@ function csvCell(v) {
 // [method, path regex (group 1 = target id), action, category, options]. First match wins. action null = never audit it
 // (it still shows up as access.denied when refused with 403). Anything else that changes data gets "api.write".
 const RULES = [
+  // the audit log itself: who viewed it, exported it or verified the chain (A3d; the viewer is admin only)
   ['GET',    /^\/api\/audit\/export\.csv$/, 'audit.export', 'security'],
   ['GET',    /^\/api\/audit\/verify$/, 'audit.verify', 'security'],
-  ['POST',   /^\/api\/import-fhir$/, 'data.import', 'data', { entries: true }],
-  ['POST',   /^\/api\/init-schema$/, 'schema.init', 'admin'],
-  ['POST',   /^\/api\/ehr\/fetch$/, 'ehr.fetch', 'data'],
-  ['DELETE', /^\/api\/batches\/([^/]+)$/, 'batch.delete', 'data'],
-  ['DELETE', /^\/api\/batch-groups\/([^/]+)$/, 'batch.group_delete', 'data'],
-  ['POST',   /^\/api\/cohorts$/, 'cohort.create', 'cohort', { capture: 'cohort' }],
-  ['POST',   /^\/api\/pbuilder\/(ask)$/, 'pbuilder.ask', 'external'],                            // Pattern Builder English box: the question text goes to an external model; the log holds counts only, never the question
-  ['POST',   /^\/api\/pbuilder\/(compile)$/, 'pbuilder.compile', 'analytics'],                  // P13: counts and ids only (req.auditDetails), never SQL text, codes or patient rows
-  ['POST',   /^\/api\/pbuilder\/(run)$/, 'pbuilder.run', 'analytics'],
-  ['POST',   /^\/api\/pbuilder\/(compare)$/, 'pbuilder.compare', 'analytics'],
-  ['POST',   /^\/api\/pbuilder\/cohort$/, 'cohort.create', 'cohort'],                             // Pattern Builder: Create cohort (P8b)
-  ['PUT',    /^\/api\/cohorts\/([^/]+)$/, 'cohort.update', 'cohort', { capture: 'cohort' }],
-  ['DELETE', /^\/api\/cohorts\/([^/]+)$/, 'cohort.delete', 'cohort'],
-  ['POST',   /^\/api\/cohorts\/([^/]+)\/activate$/, 'cohort.activate', 'cohort'],
-  ['POST',   /^\/api\/cohorts\/([^/]+)\/deactivate$/, 'cohort.deactivate', 'cohort'],
-  ['POST',   /^\/api\/overrides$/, 'override.save', 'data'],
-  ['DELETE', /^\/api\/overrides\/([^/]+)$/, 'override.delete', 'data'],
-  ['POST',   /^\/api\/lab-ranges\/settings$/, 'override.save', 'data'],
-  ['POST',   /^\/api\/lab-ranges\/import$/, 'override.save', 'data'],             // D2: CSV upload (preview or save)
-  ['POST',   /^\/api\/pico-templates$/, 'template.save', 'data'],
-  ['PUT',    /^\/api\/enrichment\/([a-z]{2})\/[^/]+$/, 'enrichment.review', 'data'],              // approve / edit / reject one string (target = domain)
-  ['POST',   /^\/api\/enrichment\/(bulk-approve)$/, 'enrichment.bulk_approve', 'data'],
-  ['POST',   /^\/api\/enrichment\/(propose)$/, 'ai.request', 'external'],                          // strings (never patient data) go to an external model
-  ['DELETE', /^\/api\/pico-templates\/([^/]+)$/, 'template.delete', 'data'],
-  ['POST',   /^\/api\/llm\/settings$/, 'settings.llm_update', 'admin'],
-  ['POST',   /^\/api\/llm\/test$/, 'settings.llm_test', 'admin'],
-  ['POST',   /^\/api\/synthetic\/generate$/, 'synthetic.generate', 'data'],
-  ['POST',   /^\/api\/snomed\/hierarchy\/load$/, 'terminology.load', 'data'],
-  ['POST',   /^\/api\/codedict\/load$/, 'terminology.load', 'data'],
-  ['DELETE', /^\/api\/codedict$/, 'terminology.delete', 'data'],
-  ['POST',   /^\/api\/terminology\/upload$/, 'terminology.upload', 'data'],       // P2d: file name and size only (req.auditDetails); never file content
-  ['POST',   /^\/api\/terminology\/load$/, 'terminology.load', 'data'],           // file, type, system, size; counts are in table terminology_loads
-  ['POST',   /^\/api\/terminology\/cancel$/, 'terminology.cancel', 'data'],
-  ['DELETE', /^\/api\/snomed\/hierarchy$/, 'terminology.delete', 'data'],
-  ['POST',   /^\/api\/snomed\/dictionary\/build$/, 'terminology.dictionary_build', 'data'],
-  ['POST',   /^\/api\/research\/run-step$/, 'research.step', 'analytics', { capture: 'research' }],  // one analytic of an AI study plan
-  ['POST',   /^\/api\/research\/(plan)$/, 'ai.request', 'external'],                         // cohort aggregates (codes and counts) go to an external model
-  ['POST',   /^\/api\/(?:ai|pico)\/([a-z-]+)$/, 'ai.request', 'external'],          // text / statistics sent to an external model
-  ['POST',   /^\/api\/analytics\/custom\/(generate|chat)$/, 'ai.request', 'external'],     // the question text is sent to an external model
-  ['GET',    /^\/api\/explorer\/patients$/, 'phi.list', 'phi', { query: true }],
-  ['GET',    /^\/api\/explorer\/patient$/, 'phi.view', 'phi', { query: true }],
-  ['POST',   /^\/api\/explorer\/case-link$/, 'phi.case_handoff', 'phi'],   // L3b: builds an Open-in-Case-app link; the body (patient ids) is never recorded
-  ['GET',    /^\/api\/kg\/cohort$/, 'phi.cohort_graph', 'phi', { query: true }],
-  ['GET',    /^\/api\/pathways$/, 'pathway.view', 'access', { query: true, throttle: 30000 }],
-  ['GET',    /^\/api\/pathways\/patients$/, 'phi.pathway_patients', 'phi', { query: true }],
-  ['GET',    /^\/api\/trajectory\/cohort$/, 'pathway.view', 'access', { query: true, throttle: 30000 }],            // whole-cohort trajectory (aggregates only)
-  ['GET',    /^\/api\/trajectory\/cohort\/patients$/, 'phi.pathway_patients', 'phi', { query: true }],
-  ['GET',    /^\/api\/trajectory\/stages$/, 'pathway.view', 'access', { query: true, throttle: 30000 }],                   // nine care stages for one diagnosis (aggregates only)
-  // analytics: who ran which analytic with which parameters, and every custom SQL (text clipped, plus its hash)
-  ['POST',   /^\/api\/analytics\/catalog\/run$/, 'analytics.run', 'analytics', { capture: 'analytic' }],
-  ['POST',   /^\/api\/analytics\/catalog\/run-all$/, 'analytics.run_all', 'analytics', { capture: 'analytic' }],
-  ['POST',   /^\/api\/analytics\/catalog\/(?:compare|compare-modes)$/, 'analytics.compare', 'analytics', { capture: 'analytic' }],
-  ['POST',   /^\/api\/analytics\/custom\/run$/, 'analytics.custom_sql', 'analytics', { capture: 'sql' }],
-  ['POST',   /^\/api\/readiness\/check$/, 'readiness.check', 'analytics'],
-  ['POST',   /^\/api\/case-file\/check$/, 'case.file_check', 'analytics'],   // S3.09b: the uploaded Bundle is never recorded; only that a check was made
-  // S3.11b: Marketplace install, action only (no capture group, so no target; the item named in the body is not recorded)
-  ['POST',   /^\/api\/market\/sync$/, 'market.sync', 'admin'],
-  ['POST',   /^\/api\/market\/install$/, 'market.install', 'admin'],
-  ['POST',   /^\/api\/market\/on$/, 'market.on', 'admin'],
-  ['POST',   /^\/api\/market\/off$/, 'market.off', 'admin'],
-  ['POST',   /^\/api\/market\/remove$/, 'market.remove', 'admin'],
-  // Old pattern encyclopedia routes are gone (P0b). status and certainty rows are kept only so the reviewer role and the audit mechanism stay tested; reserved for saved queries (P11).
-  // a route can add values through req.auditDetails.
-  ['POST',   /^\/api\/patterns\/([^/]+)\/status$/, 'pattern.status', 'pattern'],
-  ['POST',   /^\/api\/patterns\/([^/]+)\/certainty$/, 'pattern.certainty', 'pattern'],
-  ['POST',   /^\/api\/ehr\/test$/, 'ehr.test', 'data'],
-  // reads of aggregate data (counts, code lists): recorded, at most once per person and path every 30 s
-  ['GET',    /^\/api\/(?:demographics\/population-details|analytics\/demographics|concepts|enrichment\/coverage|db-overview)$/, 'data.view', 'access', { query: true, throttle: 30000 }],
-  // noise: previews and polling are not audited one by one (use AUDIT_LEVEL=verbose to see them)
-  ['POST',   /^\/api\/enrichment\/candidates$/, null, null],
-  ['POST',   /^\/api\/(?:readiness\/.*|snomed\/(?:expand|query\/.*)|ehr\/jobs\/.*)$/, null, null]
+  ['GET',    /^\/api\/audit(?:\/facets)?$/, 'audit.view', 'security', { query: true, throttle: 30000 }],
+  // adding data: counts only (opts.entries = number of Bundle entries), never the Bundle
+  ['POST',   /^\/api\/import(?:\/([^/]+))?(?:\/.*)?$/, 'data.import', 'data', { entries: true }],
+  // pattern discovery and the registry: ids and counts only; a route adds more through req.auditDetails
+  ['POST',   /^\/api\/discover(?:\/.*)?$/, 'pattern.run', 'pattern'],
+  ['POST',   /^\/api\/revalidate(?:\/.*)?$/, 'pattern.revalidate', 'pattern'],
+  ['POST',   /^\/api\/patterns\/?$/, 'pattern.save', 'pattern'],
+  ['POST',   /^\/api\/patterns\/([^/]+)\/ai-preview$/, 'pattern.review.ai', 'external'],           // aggregate pattern data is prepared for a model (PD-13); the path tells preview from result
+  ['POST',   /^\/api\/patterns\/([^/]+)\/ai-result$/, 'pattern.review.ai', 'pattern'],
+  ['POST',   /^\/api\/patterns\/([^/]+)\/human-review$/, 'pattern.review.human', 'pattern'],
+  ['POST',   /^\/api\/relations$/, 'relation.change', 'pattern'],
+  ['PUT',    /^\/api\/relations\/([^/]+)$/, 'relation.change', 'pattern'],
+  ['DELETE', /^\/api\/relations\/([^/]+)$/, 'relation.change', 'pattern'],
+  // sharing: aggregate packages are "sharing"; case packages hold de-identified case timelines, so they sit in "phi" with the other case-level reads
+  ['POST',   /^\/api\/packages\/cases(?:\/([^/]+))?$/, 'package.export.cases', 'phi'],
+  ['GET',    /^\/api\/packages\/cases\/([^/]+)$/, 'package.export.cases', 'phi'],
+  ['GET',    /^\/api\/packages\/cases\/?$/, null, null],                                              // a listing is not an export; must stay before the package id rule below
+  ['POST',   /^\/api\/packages\/?$/, 'package.export', 'sharing'],
+  ['GET',    /^\/api\/packages\/([^/]+)$/, 'package.export', 'sharing'],
+  ['POST',   /^\/api\/external-evals\/?$/, 'eval.record', 'pattern']                                   // an external result file is recorded against a pattern version
 ];
-const BODY_KEYS = ['batchId', 'batchGroup', 'name', 'cohortId', 'maxPatients', 'count'];     // body fields stored for every audited request
+const BODY_KEYS = ['batchId', 'runId', 'patternId', 'version', 'mode', 'decision', 'count'];     // body fields stored for every audited request: ids, a mode, a decision and a count. Never names, notes, codes or patient fields
 // Extra, per-rule capture (opts.capture): analytic parameters and SQL text. SQL is clipped and hashed; nothing else from the body is kept.
 const sha16 = t => crypto.createHash('sha256').update(String(t)).digest('hex').slice(0, 16);
 function scalars(o, max = 14) {
@@ -746,12 +696,7 @@ function scalars(o, max = 14) {
   return out;
 }
 const sqlInfo = (t, prefix) => typeof t === 'string' ? { [prefix]: clean(t.replace(/\s+/g, ' ').trim(), 300), [prefix + '_len']: t.length, [prefix + '_sha256']: sha16(t) } : {};
-const CAPTURE = {
-  analytic: b => ({ analytic: clean(b.id, 60), mode: clean(b.mode, 10), params: scalars(b.args), enrich: Array.isArray(b.enrich) ? b.enrich.slice(0, 8).map(x => clean(x, 10)).join(',') : undefined }),
-  research: b => ({ params: scalars(b.spec) }),
-  sql: b => ({ mode: clean(b.mode, 10), ...sqlInfo(b.sql, 'sql'), question: clean(b.question, 200) }),
-  cohort: b => ({ ...sqlInfo(b.criteria_sql, 'criteria'), population: clean(b.population_scope, 80) })
-};
+const CAPTURE = {};   // A3d: no per-rule capture yet. Counts and ids come from BODY_KEYS and req.auditDetails; a later row may add an entry here, still counts and ids only
 
 function classify(method, p) {
   for (const [m, re, action, category, opts] of RULES) {
