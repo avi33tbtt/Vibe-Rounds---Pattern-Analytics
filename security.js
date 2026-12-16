@@ -203,17 +203,24 @@ const ROLES = {
 };
 const DEFAULT_ROLE = 'admin';
 
-// Optional per-route permissions for future roles: [HTTP method or '*', path RegExp, permission].
-// First match wins; a request that matches nothing needs only 'app:access'. Example for later:
-//   ['POST', /^\/api\/(import-fhir|init-schema)$/, 'data:import'],
-//   ['DELETE', /^\/api\/(batches|batch-groups|cohorts)\//, 'data:delete'],
+// Per-route permissions: [HTTP method or '*', path RegExp, permission]. First match wins; a request that matches nothing
+// needs only 'app:access'. Pattern Analytics routes (PLAN.md section 10, row A3c). Where a route is read by everyone but
+// changed by a role, a GET rule comes first and a '*' rule after it, so every other method is refused unless the role holds
+// the permission. The reviewer role (patterns:review, patterns:run, patterns:ai-review) cannot import, share or read the audit log.
 const ROUTE_PERMISSIONS = [
-  ['*', /^\/api\/audit(\/|$)/, 'audit:read'],          // the audit log: admin only today (admin has '*')
-  ['POST', /^\/api\/patterns\/[^/]+\/(status|certainty)$/, 'patterns:review'],   // pattern review: reviewer or admin (kept for the reviewer role; reserved for saved queries, P11)
-  ['*', /^\/api\/market(\/|$)/, 'market:admin'],                                   // S3.11b: listing, syncing, installing from the Marketplace: admin only (admin has '*')
-  // S8.15g6b (security finding 11): imports and deletes of data need their own permissions, which `reviewer` does not hold.
-  ['POST', /^\/api\/(import-fhir|init-schema|ehr\/fetch|snomed\/hierarchy\/load|codedict\/load|terminology\/(?:upload|load|cancel))$/, 'data:import'],   // same routes the import password gate covers in server.js
-  ['DELETE', /^\/api\/(batches|batch-groups)\/[^/]+$/, 'data:delete']
+  ['*', /^\/api\/audit(\/|$)/, 'audit:read'],                                       // the audit log: admin only (admin has '*')
+  ['*', /^\/api\/import(\/|$)/, 'data:import'],                                     // POST /api/import/*: adding data, admin only
+  ['*', /^\/api\/(discover|revalidate)(\/|$)/, 'patterns:run'],                      // start a discovery run; revalidate with new evidence
+  ['POST', /^\/api\/patterns\/?$/, 'patterns:run'],                                 // save a candidate as a Draft pattern (new PAT or new version)
+  ['*', /^\/api\/patterns\/[^/]+\/ai-[^/]+$/, 'patterns:ai-review'],                // ai-preview, ai-result (any ai-* route)
+  ['GET', /^\/api\/patterns\/[^/]+\/human-review\/?$/, 'app:access'],              // reading the review history
+  ['*', /^\/api\/patterns\/[^/]+\/human-review\/?$/, 'patterns:review'],           // appending a human decision
+  ['GET', /^\/api\/relations(\/|$)/, 'app:access'],                                 // the relationship graph is readable by every user
+  ['*', /^\/api\/relations(\/|$)/, 'patterns:review'],                              // changing it needs review rights
+  ['*', /^\/api\/packages\/cases(\/|$)/, 'patterns:share-cases'],                   // case packages (de-identified cases): admin only. Listed before the next rule
+  ['*', /^\/api\/packages(\/|$)/, 'patterns:share'],                                // research packages (aggregate): build and download
+  ['GET', /^\/api\/external-evals(\/|$)/, 'app:access'],                            // reading recorded external results
+  ['*', /^\/api\/external-evals(\/|$)/, 'patterns:external-eval']                   // importing an external result file
 ];
 
 function can(user, permission) {
@@ -495,18 +502,16 @@ module.exports.selftest = () => {
     assert.deepStrictEqual(parseCookies('a=1; vr_session=abc%3D; b=2'), { a: '1', vr_session: 'abc=', b: '2' });
     assert.ok(can({ role: 'admin' }, 'anything') && !can({ role: 'nope' }, 'app:access') && !can(null, 'app:access'));
     assert.strictEqual(requiredPermission('GET', '/api/cohorts'), 'app:access');
-    // P13: every Pattern Builder route (run, compile, compare, ask, saved queries, import) needs only app:access, and the reviewer role keeps it
-    for (const [m, x] of [['POST', 'ask'], ['POST', 'compile'], ['POST', 'run'], ['POST', 'compare'], ['POST', 'cohort'], ['GET', 'queries'], ['POST', 'queries'], ['POST', 'queries/import'], ['GET', 'queries/3/export'], ['DELETE', 'queries/3']]) assert.strictEqual(requiredPermission(m, '/api/pbuilder/' + x), 'app:access', m + ' ' + x);
-    assert.strictEqual(requiredPermission('POST', '/api/patterns/p_one/status'), 'patterns:review');
-    assert.strictEqual(requiredPermission('POST', '/api/patterns/p_one/certainty'), 'patterns:review');
+    // A3c: this app's routes (the full table is in test/route-permissions.test.js)
+    assert.strictEqual(requiredPermission('POST', '/api/discover'), 'patterns:run');
+    assert.strictEqual(requiredPermission('POST', '/api/patterns/p_one/ai-preview'), 'patterns:ai-review');
+    assert.strictEqual(requiredPermission('POST', '/api/patterns/p_one/human-review'), 'patterns:review');
+    assert.strictEqual(requiredPermission('POST', '/api/import/fhir'), 'data:import');
+    assert.strictEqual(requiredPermission('POST', '/api/packages'), 'patterns:share');
+    assert.strictEqual(requiredPermission('POST', '/api/external-evals'), 'patterns:external-eval');
     assert.strictEqual(requiredPermission('PUT', '/api/patterns/p_one'), 'app:access');
     assert.ok(can({ role: 'reviewer' }, 'app:access') && can({ role: 'reviewer' }, 'patterns:review') && !can({ role: 'reviewer' }, 'audit:read'));
     assert.strictEqual(requiredPermission('GET', '/api/audit'), 'audit:read');
-    // S8.15g6b: imports and batch deletes need their own permission; a reviewer does not hold them, an admin does
-    for (const [m, p] of [['POST', '/api/import-fhir'], ['POST', '/api/init-schema'], ['POST', '/api/ehr/fetch'], ['POST', '/api/snomed/hierarchy/load'], ['POST', '/api/codedict/load'], ['POST', '/api/terminology/upload'], ['POST', '/api/terminology/load'], ['POST', '/api/terminology/cancel']]) { assert.strictEqual(requiredPermission(m, p), 'data:import'); assert.ok(can({ role: 'admin' }, 'data:import') && !can({ role: 'reviewer' }, 'data:import')); }
-    for (const p of ['/api/batches/b1', '/api/batch-groups/base']) { assert.strictEqual(requiredPermission('DELETE', p), 'data:delete'); assert.ok(can({ role: 'admin' }, 'data:delete') && !can({ role: 'reviewer' }, 'data:delete')); }
-    assert.strictEqual(requiredPermission('GET', '/api/batches'), 'app:access'); assert.strictEqual(requiredPermission('DELETE', '/api/cohorts/c1'), 'app:access');
-    assert.strictEqual(requiredPermission('GET', '/api/market/items'), 'market:admin'); assert.strictEqual(requiredPermission('POST', '/api/market/install'), 'market:admin'); assert.ok(can({ role: 'admin' }, 'market:admin') && !can({ role: 'reviewer' }, 'market:admin'));   // S3.11b
     let clock = 0; const th = makeThrottle({ max: 3, windowMs: 1000, now: () => clock });
     th.fail('k'); th.fail('k'); assert.ok(!th.blocked('k')); th.fail('k'); assert.ok(th.blocked('k')); clock = 2000; assert.ok(!th.blocked('k'));
 

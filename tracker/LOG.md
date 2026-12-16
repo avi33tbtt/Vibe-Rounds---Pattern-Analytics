@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-16 | A3c | zip pa-A3c-2026-12-16 | ROUTE_PERMISSIONS now this app's routes (PLAN §10); route-permissions.test.js 10 pass; auth selftest ok. Audit selftest fixtures still cohort: fails until A3e. |
 | 2026-12-16 | A3b | zip pa-A3b-2026-12-16 | PD-18 permissions in ROLES; reviewer gets run and ai-review, sharing and external-eval admin only; new `user` role. roles.test.js 5 pass, selftest ok. |
 | 2026-12-16 | A3a | pushed direct | `security.js`, `login.html` copied unchanged from 5536c27 (cmp identical); `docs/COPIED.md` started. Unedited `security.js --selftest` passes (3 sections). |
 | 2026-12-16 | A3 | pushed direct | A3 was size M: split into A3a to A3g (copy, roles, route permissions, audit rules, audit tests, wiring, login page). Tracker only, no code. |
