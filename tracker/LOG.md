@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-16 | A2 | zip pa-A2-2026-12-16 | Express 5 skeleton: /health, page shell (10 tabs, markers), package.json; deps express and dotenv only. 3 tests + selftest pass. No data routes. |
 | 2026-12-16 | A1 | zip pa-A1-2026-12-16 | `DECISIONS.md` (PD-1 to PD-18 accepted), `README.md` skeleton, `.gitignore`, `.env.example`. Docs only; no tests needed. |
 | 2026-12-16 | DECISIONS | pushed direct | Owner accepted all proposed decisions PD-1 to PD-18 and the section 3 defaults. Marked ACCEPTED in `PLAN.md`; no code. |
 | 2026-12-16 | TRACKER | pushed direct | Tracker split into `TRACKER.md` index and one file per phase under `tracker/`; Size column added. |

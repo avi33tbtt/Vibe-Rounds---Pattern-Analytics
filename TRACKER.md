@@ -25,8 +25,8 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 
 ## SNAPSHOT
 
-- Last delivered: A1 (2026-12-16). Repo has `LICENSE`, `PLAN.md`, `DECISIONS.md`, `README.md`, `.env.example`, `TRACKER.md`, `tracker/`, `docs/`.
-- **Next row: A2** (`tracker/PHASE-A-foundation.md`), size S.
+- Last delivered: A2 (2026-12-16). Repo has `LICENSE`, `PLAN.md`, `DECISIONS.md`, `README.md`, `.env.example`, `package.json`, `server.js`, `index.html`, `test/`, `TRACKER.md`, `tracker/`, `docs/`.
+- **Next row: A3** (`tracker/PHASE-A-foundation.md`), size **M, so the next "do next" splits it first** (tracker-only session).
 - Open phase: A. All others LOCKED.
 - Decisions PD-1 to PD-18 and the section 3 answers: **ACCEPTED 2026-12-16** (all defaults). No open questions. Phase I-cases still needs its own "start phase I-cases".
 
@@ -34,7 +34,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 
 | Phase | Name | File | Status | Rows | Need split first (M/L) |
 |-------|------|------|--------|------|------------------------|
-| A | Foundation | `tracker/PHASE-A-foundation.md` | OPEN | 4 | 2 |
+| A | Foundation | `tracker/PHASE-A-foundation.md` | OPEN | 3 | 2 |
 | B | Data in, contextual elements | `tracker/PHASE-B-data-in-contextual-elements.md` | LOCKED | 9 | 3 |
 | C | Pattern Miner | `tracker/PHASE-C-pattern-miner.md` | LOCKED | 15 | 8 |
 | D | Pattern Registry | `tracker/PHASE-D-pattern-registry.md` | LOCKED | 9 | 3 |

@@ -1,0 +1,20 @@
+{
+  "name": "viberounds-pattern-analytics",
+  "version": "0.1.0",
+  "description": "VibeRounds Pattern Analytics: pattern miner, pattern registry and research sharing over FHIR data (prototype, not for clinical use)",
+  "main": "server.js",
+  "private": true,
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node server.js --selftest && node --test test/server.test.js",
+    "smoke": "node -e \"console.log('smoke test: not built yet (row L3)')\""
+  },
+  "dependencies": {
+    "dotenv": "^17.2.3",
+    "express": "^5.1.0"
+  }
+}

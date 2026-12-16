@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VibeRounds Pattern Analytics</title>
+<style>
+:root { --bg:#fff; --fg:#1b1f24; --muted:#59636e; --line:#d0d7de; --accent:#0b5cad; --banner:#fff8c5; --bannerfg:#4d2d00; }
+@media (prefers-color-scheme: dark) { :root { --bg:#0f1318; --fg:#e6edf3; --muted:#9aa4af; --line:#30363d; --accent:#58a6ff; --banner:#3b2e00; --bannerfg:#f2e2a8; } }
+* { box-sizing: border-box; }
+body { margin:0; font:16px/1.5 system-ui, sans-serif; background:var(--bg); color:var(--fg); }
+header { padding:12px 16px; border-bottom:1px solid var(--line); }
+header h1 { margin:0; font-size:1.2rem; }
+.banner { background:var(--banner); color:var(--bannerfg); padding:8px 16px; font-size:.9rem; }
+nav[role=tablist] { display:flex; gap:4px; overflow-x:auto; padding:8px 16px 0; border-bottom:1px solid var(--line); }
+nav button { background:none; color:var(--muted); border:1px solid transparent; border-bottom:none; padding:8px 12px; font:inherit; cursor:pointer; white-space:nowrap; border-radius:6px 6px 0 0; }
+nav button[aria-selected=true] { color:var(--fg); border-color:var(--line); background:var(--bg); font-weight:600; box-shadow:0 2px 0 var(--accent) inset; }
+nav button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+main { padding:16px; max-width:960px; }
+.soon { color:var(--muted); font-style:italic; }
+code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
+</style>
+</head>
+<body>
+<header><h1>VibeRounds Pattern Analytics</h1></header>
+<div class="banner" role="note">Prototype. Synthetic or de-identified, ethically approved and legally permitted data only. Not for clinical use.</div>
+<nav role="tablist" aria-label="Sections"><button role="tab" id="tab-data" aria-controls="panel-data" aria-selected="true" data-tab="data">Data</button><button role="tab" id="tab-elements" aria-controls="panel-elements" aria-selected="false" data-tab="elements">Elements</button><button role="tab" id="tab-discover" aria-controls="panel-discover" aria-selected="false" data-tab="discover">Discover</button><button role="tab" id="tab-registry" aria-controls="panel-registry" aria-selected="false" data-tab="registry">Registry</button><button role="tab" id="tab-review" aria-controls="panel-review" aria-selected="false" data-tab="review">Review</button><button role="tab" id="tab-revalidate" aria-controls="panel-revalidate" aria-selected="false" data-tab="revalidate">Revalidate</button><button role="tab" id="tab-relationships" aria-controls="panel-relationships" aria-selected="false" data-tab="relationships">Relationships</button><button role="tab" id="tab-share" aria-controls="panel-share" aria-selected="false" data-tab="share">Share</button><button role="tab" id="tab-validation" aria-controls="panel-validation" aria-selected="false" data-tab="validation">Validation</button><button role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" data-tab="about">About</button></nav>
+<main>
+<!-- BEGIN:data -->
+<section role="tabpanel" id="panel-data" aria-labelledby="tab-data">
+<h2>Data</h2>
+<p>Import FHIR data, batches, dataset version and data-quality summary.</p>
+<p class="soon">Not built yet (row B2).</p>
+</section>
+<!-- END:data -->
+<!-- BEGIN:elements -->
+<section role="tabpanel" id="panel-elements" aria-labelledby="tab-elements" hidden>
+<h2>Elements</h2>
+<p>Contextual element dictionary: code, system, time kinds, missingness.</p>
+<p class="soon">Not built yet (row B8).</p>
+</section>
+<!-- END:elements -->
+<!-- BEGIN:discover -->
+<section role="tabpanel" id="panel-discover" aria-labelledby="tab-discover" hidden>
+<h2>Discover</h2>
+<p>Run the pattern miner: associations, sequences, temporal, anomalies.</p>
+<p class="soon">Not built yet (row C13).</p>
+</section>
+<!-- END:discover -->
+<!-- BEGIN:registry -->
+<section role="tabpanel" id="panel-registry" aria-labelledby="tab-registry" hidden>
+<h2>Registry</h2>
+<p>Versioned patterns with statistical, AI and human status shown separately.</p>
+<p class="soon">Not built yet (row D6).</p>
+</section>
+<!-- END:registry -->
+<!-- BEGIN:review -->
+<section role="tabpanel" id="panel-review" aria-labelledby="tab-review" hidden>
+<h2>Review</h2>
+<p>AI review (advisory) and human review (named reviewer).</p>
+<p class="soon">Not built yet (row E3 and F3).</p>
+</section>
+<!-- END:review -->
+<!-- BEGIN:revalidate -->
+<section role="tabpanel" id="panel-revalidate" aria-labelledby="tab-revalidate" hidden>
+<h2>Revalidate</h2>
+<p>Recompute verified patterns on new data; history is kept.</p>
+<p class="soon">Not built yet (row G4).</p>
+</section>
+<!-- END:revalidate -->
+<!-- BEGIN:relationships -->
+<section role="tabpanel" id="panel-relationships" aria-labelledby="tab-relationships" hidden>
+<h2>Relationships</h2>
+<p>How patterns relate to each other.</p>
+<p class="soon">Not built yet (row H3).</p>
+</section>
+<!-- END:relationships -->
+<!-- BEGIN:share -->
+<section role="tabpanel" id="panel-share" aria-labelledby="tab-share" hidden>
+<h2>Share</h2>
+<p>Research packages: pattern only first, other modes behind switches.</p>
+<p class="soon">Not built yet (row I5).</p>
+</section>
+<!-- END:share -->
+<!-- BEGIN:validation -->
+<section role="tabpanel" id="panel-validation" aria-labelledby="tab-validation" hidden>
+<h2>Validation</h2>
+<p>Independent evaluations and replication results.</p>
+<p class="soon">Not built yet (row J3).</p>
+</section>
+<!-- END:validation -->
+<!-- BEGIN:about -->
+<section role="tabpanel" id="panel-about" aria-labelledby="tab-about" hidden>
+<h2>About</h2>
+<p>Status, data-use rule and limits.</p>
+<p>Prototype. Synthetic or de-identified, ethically approved and legally permitted data only. Not for clinical use. Patterns are associations, not causal claims.</p><p>Plan: <code>PLAN.md</code>. Decisions: <code>DECISIONS.md</code>. Tracker: <code>TRACKER.md</code>.</p><p class="soon">Not built yet (row A2).</p>
+</section>
+<!-- END:about -->
+</main>
+<script>
+(function () {
+  var tabs = Array.prototype.slice.call(document.querySelectorAll('[role=tab]'));
+  function show(key) {
+    tabs.forEach(function (t) {
+      var on = t.getAttribute('data-tab') === key;
+      t.setAttribute('aria-selected', on ? 'true' : 'false');
+      document.getElementById('panel-' + t.getAttribute('data-tab')).hidden = !on;
+    });
+  }
+  tabs.forEach(function (t) {
+    t.addEventListener('click', function () { show(t.getAttribute('data-tab')); });
+    t.addEventListener('keydown', function (e) {
+      var i = tabs.indexOf(t), n = null;
+      if (e.key === 'ArrowRight') n = tabs[(i + 1) % tabs.length];
+      if (e.key === 'ArrowLeft') n = tabs[(i - 1 + tabs.length) % tabs.length];
+      if (n) { n.focus(); show(n.getAttribute('data-tab')); e.preventDefault(); }
+    });
+  });
+})();
+</script>
+</body>
+</html>
