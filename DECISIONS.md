@@ -29,6 +29,21 @@ Rule for changes: never edit a row after it is accepted. Add a new row that supe
 | PD-17 | Data-use rule | Only de-identified, ethically approved and legally permitted data (as CD-11). Import tab notice plus attestation checkbox that blocks import until ticked. |
 | PD-18 | Roles | Reuse `security.js` roles: `admin`, `reviewer` (`patterns:review`), ordinary user. New permissions: `patterns:run` (start discovery), `patterns:ai-review`, `patterns:share`, `patterns:share-cases` (admin only by default), `patterns:external-eval` (record external results). A reviewer cannot approve a pattern they themselves created if `REQUIRE_SECOND_REVIEWER=true` (default false in the prototype, true recommended for real use). |
 
+## Cascade decisions (added 2026-12-16)
+
+PD-19 to PD-22, PD-24 and PD-26 come from the owner's Cascade specification. PD-23 and PD-25 are **PROPOSED** by Claude and stand until the owner changes them (change = new row).
+
+| ID | Decision | Position |
+|----|----------|----------|
+| PD-19 | Where Cascade lives | A module inside this app (Pattern Analytics is taken to be "the Patterns app"). No separate app, no second data pipeline. |
+| PD-20 | Data Cascade reads | Only the contextual elements (PD-12, §5.1), extended as CS2. A stored table replaces the view only if measured speed requires it. |
+| PD-21 | Build order | Test Your Cascade before automatic cascade discovery. |
+| PD-22 | v1 scope | Conditions, Observations and mixed. Medications and procedures later in the same engine. |
+| PD-23 | Methods (PROPOSED) | PrefixSpan written in the repo, no new dependency. No Isolation Forest, regression, survival or causal methods in v1; strata only, so PD-9 holds. |
+| PD-24 | Follow-up outcomes | "No B recorded", "B before A", "B after A", "same time", "insufficient follow-up" and "unknown" are never merged. |
+| PD-25 | Episodes (PROPOSED) | Same patient and code within the episode gap = one episode. Demo gaps: Observation 1 day, Condition 30 days. |
+| PD-26 | Population vs patient | Association mining and patient anomaly detection are separate operations; one patient is never a population finding. |
+
 ## Answers to the open questions (from plan section 3)
 
 | # | Question | Accepted answer |

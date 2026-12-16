@@ -1,8 +1,6 @@
 # Phase B: Data in, contextual elements
 
-Status: **LOCKED** (waits for "start phase B"). Plan sections: see the Ref column (read only those, via `sed -n`). Rules, size guard and split rule: `TRACKER.md` (read that first).
-
-**Size column:** `S` = fits one session, build it. `M` or `L` = **split first** (this session only edits this file: parent row becomes `SPLIT`, add child rows `<id>a`, `<id>b` ... each `S`; deliver the updated file and stop). Never build an M or L row directly.
+Status: **LOCKED** (waits for "start phase B"). Rules: `TRACKER.md`. Ref files: `PLAN.md` table.
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
