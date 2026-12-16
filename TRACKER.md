@@ -11,6 +11,7 @@ Reference repos (clone only when a row's Notes name a file to copy): cohort app 
 3. **SPLIT RULE (protects the owner's free Claude limit).** Every row has a Size: `S`, `M` or `L`.
    - `S` = fits the chunk guard below. Build it.
    - **`M` or `L` (medium or above) is never built directly. It is split first**, in its own short session that changes only the tracker: mark the parent `SPLIT`, add child rows (`C3a`, `C3b`, ...) each sized `S`, set the first child as next, deliver the updated phase file and stop. The build happens in the following "do next" sessions.
+   - A `Needs` entry that names a `SPLIT` row means all of its children are `DONE`.
    - Any row that turns out bigger than expected while reading is also split at once, before any code is written. Never half-build and never carry on past the guard.
 4. **Chunk guard (an `S` row must fit all):** at most about 250 changed lines of source and 120 of test; at most 2 source files plus 1 test file; at most one UI section (about 250 lines of `index.html`) and one new endpoint family; reads at most about 400 lines of other files; no exploring beyond the row; no refactors of finished rows.
 5. **Pick** the first `TODO` row, in phase order then row order, whose Needs are all `DONE` and whose phase is OPEN. `LOCKED` phases wait for "start phase X". Rows marked (YOU) are the owner's; never mark them `DONE`.
@@ -25,8 +26,8 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 
 ## SNAPSHOT
 
-- Last delivered: A2 (2026-12-16). Repo has `LICENSE`, `PLAN.md`, `DECISIONS.md`, `README.md`, `.env.example`, `package.json`, `server.js`, `index.html`, `test/`, `TRACKER.md`, `tracker/`, `docs/`.
-- **Next row: A3** (`tracker/PHASE-A-foundation.md`), size **M, so the next "do next" splits it first** (tracker-only session).
+- Last delivered: A3 split into A3a to A3g (2026-12-16). Repo has `LICENSE`, `PLAN.md`, `DECISIONS.md`, `README.md`, `.env.example`, `package.json`, `server.js`, `index.html`, `test/`, `TRACKER.md`, `tracker/`, `docs/`.
+- **Next row: A3a** (`tracker/PHASE-A-foundation.md`), size S.
 - Open phase: A. All others LOCKED.
 - Decisions PD-1 to PD-18 and the section 3 answers: **ACCEPTED 2026-12-16** (all defaults). No open questions. Phase I-cases still needs its own "start phase I-cases".
 
@@ -34,7 +35,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 
 | Phase | Name | File | Status | Rows | Need split first (M/L) |
 |-------|------|------|--------|------|------------------------|
-| A | Foundation | `tracker/PHASE-A-foundation.md` | OPEN | 3 | 2 |
+| A | Foundation | `tracker/PHASE-A-foundation.md` | OPEN | 9 | 1 |
 | B | Data in, contextual elements | `tracker/PHASE-B-data-in-contextual-elements.md` | LOCKED | 9 | 3 |
 | C | Pattern Miner | `tracker/PHASE-C-pattern-miner.md` | LOCKED | 15 | 8 |
 | D | Pattern Registry | `tracker/PHASE-D-pattern-registry.md` | LOCKED | 9 | 3 |
@@ -48,7 +49,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 | K | Links to other apps | `tracker/PHASE-K-links-to-other-apps.md` | LOCKED | 3 | 2 |
 | L | Hardening and docs | `tracker/PHASE-L-hardening-and-docs.md` | LOCKED | 5 | 3 |
 
-Total 78 rows. Rows marked M or L are split by a "do next" session before they are built, so expect extra child rows to appear.
+Total 82 live rows (SPLIT parents not counted). Rows marked M or L are split by a "do next" session before they are built, so expect extra child rows to appear.
 
 ## Logs
 
