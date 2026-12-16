@@ -935,33 +935,15 @@ module.exports.selftest = () => {
     assert.strictEqual(stableStringify({ b: 1, a: [2, { d: 1, c: 2 }] }), '{"a":[2,{"c":2,"d":1}],"b":1}');
     assert.strictEqual(csvCell('=HYPERLINK("x")'), '"\'=HYPERLINK(""x"")"'); assert.strictEqual(csvCell('a,b'), '"a,b"'); assert.strictEqual(csvCell(null), ''); assert.strictEqual(csvCell('-1+1'), "'-1+1");
     assert.deepStrictEqual([200, 302, 401, 403, 429, 404, 500].map(outcomeOf), ['success', 'success', 'denied', 'denied', 'denied', 'failure', 'failure']);
-    assert.strictEqual(classify('POST', '/api/import-fhir').action, 'data.import');
-    assert.strictEqual(classify('DELETE', '/api/batches/my%20batch').target, 'my batch');
-    assert.strictEqual(classify('POST', '/api/pico/parse').action, 'ai.request');
-    assert.strictEqual(classify('POST', '/api/research/plan').action, 'ai.request'); assert.strictEqual(classify('POST', '/api/research/run-step').action, 'research.step');
-    assert.strictEqual(classify('POST', '/api/case-file/check').action, 'case.file_check'); assert.strictEqual(classify('POST', '/api/case-file/check').opts.capture, undefined); assert.strictEqual(classify('POST', '/api/readiness/check').action, 'readiness.check'); assert.ok(classify('POST', '/api/readiness/profile').ignore);
-    for (const a of ['sync', 'install', 'on', 'off', 'remove']) { const c = classify('POST', '/api/market/' + a); assert.strictEqual(c.action, 'market.' + a); assert.strictEqual(c.opts.capture, undefined); }   // S3.11b: action only
-    assert.strictEqual(classify('GET', '/api/market/items'), null);
-    assert.strictEqual(classify('POST', '/api/analytics/catalog/run').action, 'analytics.run'); assert.strictEqual(classify('POST', '/api/analytics/custom/run').action, 'analytics.custom_sql');
-    assert.strictEqual(classify('GET', '/api/demographics/population-details').action, 'data.view'); assert.strictEqual(classify('GET', '/api/analytics/catalog'), null);
-    assert.deepStrictEqual(CAPTURE.analytic({ id: 'pico_study', mode: 'v4', args: { concept: 'diabetes', iv: '861007', nested: { a: 1 } } }), { analytic: 'pico_study', mode: 'v4', params: { concept: 'diabetes', iv: '861007' }, enrich: undefined });
-    const cs = CAPTURE.sql({ mode: 'v2', sql: 'SELECT  1\n FROM t', password: 'x' }); assert.strictEqual(cs.sql, 'SELECT 1 FROM t'); assert.ok(!('password' in cs) && cs.sql_sha256.length === 16);
-    assert.strictEqual(classify('PUT', '/api/enrichment/dx/chest%20pain').action, 'enrichment.review');
-    assert.strictEqual(classify('PUT', '/api/enrichment/dx/chest%20pain').target, 'dx');
-    assert.strictEqual(classify('POST', '/api/enrichment/bulk-approve').action, 'enrichment.bulk_approve');
-    assert.strictEqual(classify('POST', '/api/enrichment/propose').action, 'ai.request');
-    // P13: Pattern Builder routes are audited by name, any signed-in person may use them, and no body text is captured by the rule
-    for (const [path, action, cat] of [['ask', 'pbuilder.ask', 'external'], ['compile', 'pbuilder.compile', 'analytics'], ['run', 'pbuilder.run', 'analytics'], ['compare', 'pbuilder.compare', 'analytics']]) {
-      const c = classify('POST', '/api/pbuilder/' + path); assert.strictEqual(c.action, action, path); assert.strictEqual(c.category, cat, path); assert.strictEqual(c.opts.capture, undefined, path + ' captures nothing from the body');
-    }
-    assert.strictEqual(classify('POST', '/api/pbuilder/cohort').action, 'cohort.create');
-
-    assert.ok(classify('POST', '/api/enrichment/candidates').ignore);
-    assert.strictEqual(classify('GET', '/api/hello'), null);
-    assert.deepStrictEqual(['POST /api/patterns/p_one/status', 'POST /api/patterns/p_one/certainty']
-      .map(x => { const [m, p] = x.split(' '); const c = classify(m, p); return c.action + ':' + c.category + ':' + c.target; }),
-      ['pattern.status:pattern:p_one', 'pattern.certainty:pattern:p_one']);
-    assert.strictEqual(classify('GET', '/api/patterns'), null);
+    // A3e: a rule for every action of this app (categories and targets: test/audit-rules.test.js)
+    for (const [m, p, action] of [['GET', '/api/audit/export.csv', 'audit.export'], ['GET', '/api/audit/verify', 'audit.verify'], ['GET', '/api/audit', 'audit.view'], ['POST', '/api/import/fhir', 'data.import'],
+      ['POST', '/api/discover', 'pattern.run'], ['POST', '/api/revalidate', 'pattern.revalidate'], ['POST', '/api/patterns', 'pattern.save'], ['POST', '/api/patterns/PAT-1/ai-preview', 'pattern.review.ai'],
+      ['POST', '/api/patterns/PAT-1/ai-result', 'pattern.review.ai'], ['POST', '/api/patterns/PAT-1/human-review', 'pattern.review.human'], ['POST', '/api/relations', 'relation.change'],
+      ['POST', '/api/packages', 'package.export'], ['POST', '/api/packages/cases', 'package.export.cases'], ['POST', '/api/external-evals', 'eval.record']]) assert.strictEqual(classify(m, p).action, action, m + ' ' + p);
+    assert.strictEqual(classify('DELETE', '/api/relations/my%20rel').target, 'my rel');
+    assert.strictEqual(classify('GET', '/api/hello'), null); assert.strictEqual(classify('GET', '/api/patterns'), null);
+    assert.ok(classify('GET', '/api/packages/cases').ignore, 'a case package listing is not an export');
+    assert.deepStrictEqual(CAPTURE, {}, 'no per-rule capture: counts and ids only');
     const n1 = normalize({ ts: 't', action: 'x', outcome: 'success', details: { z: 1, a: 'x\u0000y' } });
     assert.strictEqual(n1.details.a, 'xy'); assert.strictEqual(n1.status, null);
     assert.notStrictEqual(hashRow(GENESIS, n1), hashRow(GENESIS, Object.assign({}, n1, { path: '/x' })));
@@ -995,19 +977,24 @@ module.exports.selftest = () => {
     const auth = authSetup(app, () => null, { importToken: 'tok-tok-tok-tok-tok-tok-tok-tok-1', store: memAuth, audit, env: { ADMIN_EMAIL: 'admin@example.org', ADMIN_PASSWORD: 'a very long password' }, logger: quiet });
     audit.routes();
     app.use(express.json());
-    app.post('/api/import-fhir', (req, res) => res.json({ success: true }));
-    app.delete('/api/cohorts/:id', (req, res) => res.json({ success: true }));
-    app.delete('/api/batches/:id', (req, res) => res.json({ success: true }));
-    app.delete('/api/batch-groups/:id', (req, res) => res.json({ success: true }));
-    app.get('/api/explorer/patient', (req, res) => res.json({ success: true }));
-    app.get('/api/ping', (req, res) => res.json({ success: true }));
-    app.post('/api/brand-new-write', (req, res) => res.json({ success: true }));
-    // P13: what the Pattern Builder routes put in req.auditDetails is counts only; the question and the model travel in the body and must never reach the log
-    app.post('/api/pbuilder/ask', (req, res) => { req.auditDetails = { mode: 'v2', question_chars: String(req.body.question).length, blocks: 2, unmatched: 1, ai_model: 'm/x' }; res.json({ success: true }); });
-    app.post('/api/pbuilder/run', (req, res) => { req.auditDetails = { mode: 'v4', cohort_id: 7, blocks: 3, ids_returned: 25, total: 31, hidden: false }; res.json({ success: true }); });
-    app.post('/api/pbuilder/compile', (req, res) => { req.auditDetails = { mode: 'v2', blocks: 1, warnings: 0 }; res.json({ success: true }); });
-    app.post('/api/patterns/p_one/status', (req, res) => { req.auditDetails = { from_status: 'draft', to_status: 'reviewed', note: 'checked against the guideline', nested: { x: 1 } }; res.json({ success: true }); });
-    app.post('/api/patterns/p_two/status', (req, res) => { req.auditDetails = { to_status: 'active' }; res.status(409).json({ success: false }); });
+    const ok = (req, res) => res.json({ success: true });
+    app.post('/api/import/:kind', ok);
+    app.get('/api/ping', ok);
+    app.post('/api/brand-new-write', ok);
+    // A3e: what a route puts in req.auditDetails is ids and counts only; the body (a prompt, a note, a patient field, a file) must never reach the log
+    app.post('/api/discover', (req, res) => { req.auditDetails = { run_id: 'r1', candidates: 12 }; res.json({ success: true }); });
+    app.post('/api/revalidate', ok);
+    app.post('/api/patterns', ok);
+    app.post('/api/patterns/:id/ai-preview', ok);
+    app.post('/api/patterns/:id/ai-result', ok);
+    app.post('/api/patterns/PAT-1/human-review', (req, res) => { req.auditDetails = { from_status: 'draft', to_status: 'reviewed' }; res.json({ success: true }); });
+    app.post('/api/patterns/PAT-2/human-review', (req, res) => { req.auditDetails = { to_status: 'active' }; res.status(409).json({ success: false }); });
+    app.get('/api/relations', ok);
+    app.post('/api/relations', ok);
+    app.delete('/api/relations/:id', ok);
+    app.post('/api/packages', ok);
+    app.post('/api/packages/cases', ok);
+    app.post('/api/external-evals', ok);
     await audit.ready(); await auth.ready();
     const srv = await new Promise(r => { const s = app.listen(0, '127.0.0.1', () => r(s)); });
     const port = srv.address().port;
@@ -1020,21 +1007,26 @@ module.exports.selftest = () => {
     });
     const find = (action, pred = () => true) => rows.filter(r => r.action === action && pred(r));
     try {
-      await call('POST', '/api/import-fhir', { body: { batchId: 'b1', bundle: { entry: [{}, {}] } } });                   // anonymous
+      await call('POST', '/api/import/fhir', { body: { batchId: 'b1', bundle: { entry: [{}, {}] } } });                  // anonymous
       await call('POST', '/api/auth/login', { body: { email: 'admin@example.org', password: 'wrong wrong wrong' } });
       let r = await call('POST', '/api/auth/login', { body: { email: 'admin@example.org', password: 'a very long password' } });
       const cookie = r.headers['set-cookie'][0].split(';')[0];
-      await call('POST', '/api/import-fhir', { cookie, body: { batchId: 'b1', password: 'SECRET-IN-BODY', bundle: { entry: [{ patient: 'Jane Doe' }, {}] } } });
-      await call('DELETE', '/api/cohorts/7', { cookie });
-      await call('GET', '/api/explorer/patient?id=p-123&batchId=b1', { cookie });
+      await call('POST', '/api/import/fhir', { cookie, body: { batchId: 'b1', password: 'SECRET-IN-BODY', bundle: { entry: [{ patient: 'Jane Doe' }, {}] } } });
       await call('GET', '/api/ping', { cookie });
-      await call('POST', '/api/pbuilder/ask', { cookie, body: { question: 'patients named JANE-DOE-QUESTION with HIV', mode: 'v2', enrich: [] } });
-      await call('POST', '/api/pbuilder/run', { cookie, body: { model: { mode: 'v4', root: { children: [{ block: 'condition', codes: [{ code: 'SECRET-CODE-123' }] }] } }, page: 0 } });
-      await call('POST', '/api/pbuilder/compile', { cookie, body: { model: { mode: 'v2' } } });
-      await call('POST', '/api/pbuilder/run', { body: { model: {} } });                                                // anonymous
+      await call('POST', '/api/discover', { cookie, body: { batchId: 'b1', miner: 'assoc', codes: ['SECRET-CODE-123'], patientId: 'PT-SECRET-1' } });
+      await call('POST', '/api/discover', { body: { batchId: 'b1' } });                                                // anonymous
+      await call('POST', '/api/revalidate', { cookie, body: { runId: 'r1', patientId: 'PT-SECRET-2' } });
+      await call('POST', '/api/patterns', { cookie, body: { runId: 'r1', candidate: 'c1', note: 'NOTE-WITH-PT-SECRET' } });
+      await call('POST', '/api/patterns/PAT-1/ai-preview', { cookie, body: { prompt: 'TEXT-SENT-TO-MODEL PT-SECRET' } });
+      await call('POST', '/api/patterns/PAT-1/ai-result', { cookie, body: { reply: 'MODEL-REPLY-TEXT' } });
+      await call('POST', '/api/patterns/PAT-1/human-review', { cookie, body: { decision: 'approved', note: 'NOTE-WITH-PT-SECRET', patientId: 'PT-SECRET-3' } });
+      await call('POST', '/api/patterns/PAT-2/human-review', { cookie, body: {} });
+      await call('POST', '/api/relations', { cookie, body: { from: 'PAT-1', to: 'PAT-2', type: 'refines' } });
+      await call('DELETE', '/api/relations/7', { cookie });
+      await call('POST', '/api/packages', { cookie, body: { patternId: 'PAT-1', version: 2, mode: 'aggregate' } });
+      await call('POST', '/api/packages/cases', { cookie, body: { patternId: 'PAT-1', version: 2, mode: 'cases', count: 5, cases: [{ name: 'Jane Doe' }] } });
+      await call('POST', '/api/external-evals', { cookie, body: { patternId: 'PAT-1', version: 2, file: 'EVAL-FILE-CONTENT' } });
       await call('POST', '/api/brand-new-write', { cookie, body: {} });
-      await call('POST', '/api/patterns/p_one/status', { cookie, body: {} });
-      await call('POST', '/api/patterns/p_two/status', { cookie, body: {} });
       await call('POST', '/api/auth/change-password', { cookie, body: { currentPassword: 'a very long password', newPassword: 'another long password' } });
       await audit.flush();
 
@@ -1044,25 +1036,44 @@ module.exports.selftest = () => {
       assert.strictEqual(find('data.import', x => x.outcome === 'denied')[0].status, 401, 'anonymous import attempt is recorded');
       const imp = find('data.import', x => x.outcome === 'success')[0];
       assert.strictEqual(imp.actor_email, 'admin@example.org'); assert.strictEqual(imp.details.entries, 2); assert.strictEqual(imp.details.batchId, 'b1'); assert.strictEqual(imp.actor_role, 'admin');
-      assert.ok(!JSON.stringify(rows).includes('SECRET-IN-BODY') && !JSON.stringify(rows).includes('Jane Doe') && !JSON.stringify(rows).includes('wrong wrong') && !JSON.stringify(rows).includes('long password'), 'no secrets or payloads stored');
-      assert.strictEqual(find('cohort.delete')[0].details.target, '7');
-      const pa = find('pbuilder.ask')[0]; assert.ok(pa && pa.category === 'external' && pa.outcome === 'success' && pa.details.question_chars === 'patients named JANE-DOE-QUESTION with HIV'.length && pa.details.mode === 'v2' && pa.details.blocks === 2 && pa.details.unmatched === 1, JSON.stringify(pa));
-      assert.ok(!JSON.stringify(rows).includes('JANE-DOE-QUESTION') && !JSON.stringify(rows).includes('SECRET-CODE-123'), 'neither the question nor code lists are stored');
-      const pr = find('pbuilder.run', x => x.outcome === 'success')[0]; assert.ok(pr && pr.details.total === 31 && pr.details.ids_returned === 25 && pr.details.cohort_id === 7, JSON.stringify(pr));
-      assert.strictEqual(find('pbuilder.compile')[0].details.blocks, 1);
-      assert.ok(find('pbuilder.run', x => x.outcome === 'denied').length === 1, 'a run without sign-in is recorded as denied');
-      assert.strictEqual(find('phi.view')[0].details.query.id, 'p-123');
+      assert.strictEqual(imp.details.target, 'fhir');
+      const SECRETS = ['SECRET-IN-BODY', 'Jane Doe', 'wrong wrong', 'long password', 'SECRET-CODE-123', 'PT-SECRET', 'NOTE-WITH-PT-SECRET', 'TEXT-SENT-TO-MODEL', 'MODEL-REPLY-TEXT', 'EVAL-FILE-CONTENT'];
+      const noLeaks = () => { const j = JSON.stringify(rows); for (const x of SECRETS) assert.ok(!j.includes(x), 'never stored: ' + x); };
+      noLeaks();
+      // discovery: ids and counts only; the miner settings, code lists and patient fields in the body are not stored
+      const pr = find('pattern.run', x => x.outcome === 'success')[0];
+      assert.ok(pr && pr.category === 'pattern' && pr.details.batchId === 'b1' && pr.details.run_id === 'r1' && pr.details.candidates === 12, JSON.stringify(pr));
+      assert.ok(!('miner' in pr.details) && !('codes' in pr.details) && !('patientId' in pr.details), 'run settings and patient fields are not stored');
+      assert.ok(find('pattern.run', x => x.outcome === 'denied').length === 1, 'a run without sign-in is recorded as denied');
+      assert.strictEqual(find('pattern.revalidate')[0].details.runId, 'r1'); assert.ok(!('patientId' in find('pattern.revalidate')[0].details));
+      assert.ok(find('pattern.save').length === 1 && find('pattern.save')[0].details.runId === 'r1' && !('note' in find('pattern.save')[0].details));
+      // AI review: the preview (aggregate data leaves for a model) is "external", the result is not; neither stores the prompt or the reply
+      const ai = find('pattern.review.ai');
+      assert.ok(ai.length === 2 && ai[0].category === 'external' && ai[1].category === 'pattern' && ai.every(x => x.details.target === 'PAT-1' && x.outcome === 'success'), JSON.stringify(ai));
+      // human review: names the pattern, the decision and what changed; a failed call records no change
+      const hr = find('pattern.review.human');
+      assert.strictEqual(hr.length, 2);
+      assert.ok(hr[0].details.target === 'PAT-1' && hr[0].details.decision === 'approved' && hr[0].details.from_status === 'draft' && hr[0].details.to_status === 'reviewed' && !('note' in hr[0].details) && !('patientId' in hr[0].details) && hr[0].outcome === 'success' && hr[0].category === 'pattern');
+      assert.ok(hr[1].details.target === 'PAT-2' && hr[1].outcome === 'failure' && !('to_status' in hr[1].details), 'a refused change is not recorded as a change');
+      const rc = find('relation.change'); assert.ok(rc.length === 2 && rc[0].details.target === undefined && rc[1].details.target === '7' && rc.every(x => x.category === 'pattern'));
+      // sharing: aggregate packages are "sharing", case packages are "phi"; the case list in the body is never stored
+      const pk = find('package.export')[0]; assert.ok(pk && pk.category === 'sharing' && pk.details.patternId === 'PAT-1' && pk.details.version === 2 && pk.details.mode === 'aggregate', JSON.stringify(pk));
+      const pc = find('package.export.cases')[0]; assert.ok(pc && pc.category === 'phi' && pc.details.count === 5 && pc.details.mode === 'cases' && !('cases' in pc.details), JSON.stringify(pc));
+      const ev = find('eval.record')[0]; assert.ok(ev && ev.category === 'pattern' && ev.details.patternId === 'PAT-1' && ev.details.version === 2 && !('file' in ev.details), JSON.stringify(ev));
       assert.strictEqual(find('api.write')[0].path, '/api/brand-new-write', 'unknown write routes are still caught');
       assert.ok(!rows.some(x => x.path === '/api/ping'), 'plain reads are not recorded at the standard level');
       assert.ok(find('password.change').length === 1);
 
-      r = await call('GET', '/api/audit?action=phi.', { cookie }); assert.strictEqual(r.status, 200); assert.ok(r.json.rows.length === 1 && r.json.rows[0].action === 'phi.view');
+      r = await call('GET', '/api/audit?action=package.', { cookie }); assert.strictEqual(r.status, 200); assert.ok(r.json.rows.length === 2 && r.json.rows.every(x => x.action.startsWith('package.')));
       r = await call('GET', '/api/audit?outcome=denied&limit=1', { cookie }); assert.strictEqual(r.json.rows.length, 1); assert.ok(r.json.nextBefore > 0);
       r = await call('GET', '/api/audit?outcome=bogus', { cookie }); assert.strictEqual(r.status, 400);
       r = await call('GET', '/api/audit?from=not-a-date', { cookie }); assert.strictEqual(r.status, 400);
       r = await call('GET', '/api/audit'); assert.strictEqual(r.status, 401, 'viewer needs a session');
-      r = await call('GET', '/api/audit/export.csv?action=data.', { cookie }); assert.strictEqual(r.status, 200); assert.ok(/^id,time,actor/.test(r.text) && r.text.includes('data.import') && !r.text.includes('phi.view'));
+      r = await call('GET', '/api/audit/export.csv?action=pattern.', { cookie }); assert.strictEqual(r.status, 200); assert.ok(/^id,time,actor/.test(r.text) && r.text.includes('pattern.review.human') && !r.text.includes('package.export'));
       r = await call('GET', '/api/audit/verify', { cookie }); assert.ok(r.json.ok && r.json.checked >= 10 && r.json.head.hash.length === 64, 'chain verifies');
+      await audit.flush();
+      assert.strictEqual(find('audit.view', x => x.outcome === 'success')[0].details.query.action, 'package.', 'viewing the log is recorded with its filter');
+      assert.ok(find('audit.verify').length >= 1 && find('audit.export').length === 1 && find('audit.export')[0].details.query.action === 'pattern.', 'verify and export are recorded');
 
       // tampering is found
       const keep = rows[2].path; rows[2].path = '/api/other';
@@ -1071,32 +1082,29 @@ module.exports.selftest = () => {
       r = await call('GET', '/api/audit/verify', { cookie }); assert.ok(!r.json.ok, 'removed row found'); rows.splice(3, 0, gone);
       r = await call('GET', '/api/audit/verify', { cookie }); assert.ok(r.json.ok, 'restored chain verifies again');
 
-      // a role without audit:read is refused, and the refusal is recorded
+      // a role without audit:read is refused; a refusal on an unlisted route is recorded as access.denied
       users[0].role = 'viewer';
       r = await call('GET', '/api/audit', { cookie }); assert.strictEqual(r.status, 403);
-      await audit.flush(); assert.ok(find('access.denied').length >= 1, 'refusals are recorded');
+      r = await call('GET', '/api/ping', { cookie }); assert.strictEqual(r.status, 403, 'an unknown role is refused everywhere');
+      await audit.flush(); assert.ok(find('access.denied').some(x => x.path === '/api/ping'), 'refusals are recorded');
       users[0].role = 'admin';
 
-      // pattern review: the audit row names the pattern and what changed; a failed call records no change; roles decide who may review
-      const ps = find('pattern.status');
-      assert.strictEqual(ps.length, 2);
-      assert.ok(ps[0].details.target === 'p_one' && ps[0].details.from_status === 'draft' && ps[0].details.to_status === 'reviewed' && ps[0].details.note === 'checked against the guideline' && !('nested' in ps[0].details) && ps[0].outcome === 'success' && ps[0].category === 'pattern');
-      assert.ok(ps[1].details.target === 'p_two' && ps[1].outcome === 'failure' && !('to_status' in ps[1].details), 'a refused change is not recorded as a change');
+      // roles decide who may do what (PD-18); a refusal on a named route is recorded under that route's own action
+      const expectStatus = async (status, method, p, body) => { const x = await call(method, p, { cookie, body: method === 'GET' ? undefined : (body || {}) }); assert.strictEqual(x.status, status, method + ' ' + p + ' as ' + users[0].role); };
       users[0].role = 'reviewer';
-      r = await call('POST', '/api/patterns/p_one/status', { cookie, body: {} }); assert.strictEqual(r.status, 200, 'a reviewer may review');
-      r = await call('GET', '/api/audit', { cookie }); assert.strictEqual(r.status, 403, 'a reviewer may not read the audit log');
-      // S8.15g6b: a reviewer gets 403 on batch deletes and imports (and the refusal is recorded), an admin does not
-      r = await call('DELETE', '/api/batches/b1', { cookie }); assert.strictEqual(r.status, 403, 'reviewer: batch delete refused');
-      r = await call('DELETE', '/api/batch-groups/base', { cookie }); assert.strictEqual(r.status, 403, 'reviewer: batch group delete refused');
-      r = await call('POST', '/api/import-fhir', { cookie, body: { batchId: 'b1', bundle: { entry: [] } } }); assert.strictEqual(r.status, 403, 'reviewer: import refused');
-      r = await call('DELETE', '/api/cohorts/c1', { cookie }); assert.strictEqual(r.status, 200, 'reviewer: other routes unchanged');
+      await expectStatus(200, 'POST', '/api/patterns/PAT-1/human-review');                       // a reviewer may review, run discovery, ask for an AI review and edit relations
+      await expectStatus(200, 'POST', '/api/discover'); await expectStatus(200, 'POST', '/api/patterns/PAT-1/ai-preview'); await expectStatus(200, 'POST', '/api/relations');
+      await expectStatus(403, 'GET', '/api/audit'); await expectStatus(403, 'POST', '/api/import/fhir');          // but not read the log, import, share or record external results
+      await expectStatus(403, 'POST', '/api/packages'); await expectStatus(403, 'POST', '/api/packages/cases'); await expectStatus(403, 'POST', '/api/external-evals');
+      await audit.flush();
+      assert.ok(find('package.export', x => x.outcome === 'denied' && x.status === 403 && x.method === 'POST').length === 1, 'a refused export is recorded under its own action');
+      assert.ok(find('package.export.cases', x => x.outcome === 'denied' && x.status === 403).length === 1 && find('eval.record', x => x.outcome === 'denied' && x.status === 403).length === 1);
+      users[0].role = 'user';
+      await expectStatus(200, 'GET', '/api/ping'); await expectStatus(200, 'GET', '/api/relations');           // a plain user reads but changes nothing
+      await expectStatus(403, 'POST', '/api/discover'); await expectStatus(403, 'POST', '/api/patterns/PAT-1/human-review'); await expectStatus(403, 'POST', '/api/relations'); await expectStatus(403, 'POST', '/api/patterns/PAT-1/ai-preview');
       users[0].role = 'admin';
-      r = await call('DELETE', '/api/batches/b1', { cookie }); assert.strictEqual(r.status, 200, 'admin: batch delete allowed');
-      r = await call('DELETE', '/api/batch-groups/base', { cookie }); assert.strictEqual(r.status, 200, 'admin: batch group delete allowed');
-      r = await call('POST', '/api/import-fhir', { cookie, body: { batchId: 'b1', bundle: { entry: [] } } }); assert.strictEqual(r.status, 200, 'admin: import allowed');
-      users[0].role = 'viewer';
-      r = await call('POST', '/api/patterns/p_one/status', { cookie, body: {} }); assert.strictEqual(r.status, 403);
-      users[0].role = 'admin';
+      await expectStatus(200, 'POST', '/api/import/fhir'); await expectStatus(200, 'POST', '/api/packages'); await expectStatus(200, 'POST', '/api/packages/cases'); await expectStatus(200, 'POST', '/api/external-evals'); await expectStatus(200, 'GET', '/api/audit');
+      await audit.flush(); noLeaks();   // nothing from any body, in any call above, reached the log
     } finally { srv.close(); }
     console.log('audit.js self-test: all checks passed');
   })().catch(e => { console.error(e); process.exit(1); });
