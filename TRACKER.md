@@ -28,7 +28,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 - Last delivered: tracker split (2026-12-16). Repo has `LICENSE`, `PLAN.md`, `TRACKER.md`, `tracker/`, `docs/`.
 - **Next row: A1** (`tracker/PHASE-A-foundation.md`), size S.
 - Open phase: A. All others LOCKED.
-- Open questions: none blocking (defaults in `PLAN.md` section 3).
+- Decisions PD-1 to PD-18 and the section 3 answers: **ACCEPTED 2026-12-16** (all defaults). No open questions. Phase I-cases still needs its own "start phase I-cases".
 
 ## PHASES
 

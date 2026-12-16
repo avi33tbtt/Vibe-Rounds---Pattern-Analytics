@@ -18,9 +18,9 @@ Idea in one line: **FHIR (structure) + terminology (meaning) + context + time = 
 
 ## 2. Decisions (prefix `PD-`; row A1 copies these into `DECISIONS.md`)
 
-All are **proposed defaults** until the owner says "accept" (or edits). Never edit an accepted row; add a superseding row.
+**Status: ACCEPTED by the owner on 2026-12-16** ("accept recommended option"): PD-1 to PD-18 stand as written. Never edit an accepted row; add a superseding row (`PD-19 supersedes PD-x`) and say why.
 
-| ID | Decision | Proposed position |
+| ID | Decision | Accepted position |
 |----|----------|-------------------|
 | PD-1 | New repo or extend an app? | **New repo** `Vibe-Rounds---Pattern-Analytics` (the "next app in Vibe Rounds"). Copy needed modules from the cohort and Case apps at pinned commits with a staleness test (no submodules, as CD-2). Do not drag cohort features along. |
 | PD-2 | Stack | Same as the other apps: Node 18+, Express 5, `pg`, `dotenv`, one `index.html` with plain scripts, no build step, every module has `--selftest`, `npm test`, `npm run smoke`. No new dependency without the owner's OK. |
@@ -41,14 +41,14 @@ All are **proposed defaults** until the owner says "accept" (or edits). Never ed
 | PD-17 | Data-use rule | Only de-identified, ethically approved and legally permitted data (as CD-11). Import tab notice plus attestation checkbox that blocks import until ticked. |
 | PD-18 | Roles | Reuse `security.js` roles: `admin`, `reviewer` (`patterns:review`), ordinary user. New permissions: `patterns:run` (start discovery), `patterns:ai-review`, `patterns:share`, `patterns:share-cases` (admin only by default), `patterns:external-eval` (record external results). A reviewer cannot approve a pattern they themselves created if `REQUIRE_SECOND_REVIEWER=true` (default false in the prototype, true recommended for real use). |
 
-## 3. Open questions (defaults apply if the owner does not answer)
+## 3. Questions and answers (all answered 2026-12-16: the default was accepted for every row)
 
-| # | Question | Default |
+| # | Question | Accepted answer |
 |---|----------|---------|
 | 1 | Same database as the cohort app? | Separate database, same `fhir_*_<batch>` shape (PD-3). |
 | 2 | Pattern ID format | `PAT-` plus 6 digits, assigned by a database sequence. |
 | 3 | First data to demo on | The synthetic DM2 / HTN / CKD bundles from the cohort app fixtures; row C0 builds a small planted-pattern fixture so every algorithm has a known right answer. |
-| 4 | Is case-level sharing wanted in v1? | Built late (phase I, rows I8 to I10), off by default, and `LOCKED` until the owner says "start phase I-cases". |
+| 4 | Is case-level sharing wanted in v1? | Built late (phase I, rows I8 to I10), off by default, and `LOCKED` until the owner says "start phase I-cases" (the default is accepted, and that phase still needs its own go-ahead). |
 | 5 | Validation network: files only, or live exchange? | Files only in v1 (import an evaluation result file against a package checksum). Live exchange is out of scope. |
 | 6 | Second reviewer required? | Off by default (PD-18); switch in `.env`. |
 
