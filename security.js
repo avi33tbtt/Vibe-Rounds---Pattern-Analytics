@@ -194,7 +194,12 @@ const ROLES = {
   admin: { label: 'Administrator', permissions: ['*'] },
   // Clinical reviewer: everything an ordinary signed-in user can do (app:access) plus review of patterns
   // (patterns:review = change a pattern's status and raise or lower its certainty). It cannot read the audit log.
-  reviewer: { label: 'Clinical reviewer', permissions: ['app:access', 'patterns:review'] }
+  // Pattern Analytics (PD-18, row A3b): a reviewer may also start discovery runs (patterns:run) and request an AI
+  // review (patterns:ai-review). Sharing (patterns:share, patterns:share-cases) and recording external evaluation results
+  // (patterns:external-eval) are admin only; admin holds '*'.
+  reviewer: { label: 'Clinical reviewer', permissions: ['app:access', 'patterns:review', 'patterns:run', 'patterns:ai-review'] },
+  // Ordinary signed-in user (PD-18): the base permission only. Reads and works with patterns, changes nothing.
+  user: { label: 'User', permissions: ['app:access'] }
 };
 const DEFAULT_ROLE = 'admin';
 

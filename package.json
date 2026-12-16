@@ -10,7 +10,7 @@
   },
   "scripts": {
     "start": "node server.js",
-    "test": "node server.js --selftest && node --test test/server.test.js",
+    "test": "node server.js --selftest && node --test test/*.test.js",
     "smoke": "node -e \"console.log('smoke test: not built yet (row L3)')\""
   },
   "dependencies": {

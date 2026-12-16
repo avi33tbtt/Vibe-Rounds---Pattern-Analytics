@@ -5,3 +5,4 @@ Finished rows and old log lines are appended here with `>>`. **Never read this f
 | A1 | | S | DONE 2026-12-16: DECISIONS.md (PD-1..PD-18 accepted), README skeleton, .gitignore, .env.example | zip pa-A1-2026-12-16 |
 | A2 | A1 | S | DONE 2026-12-16: package.json (start, test, smoke), server.js skeleton (Express 5, /health, page), index.html shell with 10 tabs and BEGIN/END markers, test/server.test.js | zip pa-A2-2026-12-16 |
 | A3a | A2 | S | DONE 2026-12-16: security.js and login.html copied byte for byte from cohort app 5536c27; docs/COPIED.md started; unedited selftest passes | pushed direct |
+| A3b | A2 | S | DONE 2026-12-16: PD-18 permissions in ROLES (reviewer adds run and ai-review; share, share-cases, external-eval admin only via `*`), new `user` role (app:access only), test/roles.test.js, npm test globs test/*.test.js | zip pa-A3b-2026-12-16 |
