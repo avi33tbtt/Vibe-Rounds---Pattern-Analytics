@@ -26,8 +26,8 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 
 ## SNAPSHOT
 
-- Last delivered: A3 split into A3a to A3g (2026-12-16). Repo has `LICENSE`, `PLAN.md`, `DECISIONS.md`, `README.md`, `.env.example`, `package.json`, `server.js`, `index.html`, `test/`, `TRACKER.md`, `tracker/`, `docs/`.
-- **Next row: A3a** (`tracker/PHASE-A-foundation.md`), size S.
+- Last delivered: A3a (2026-12-16). Repo has `LICENSE`, `PLAN.md`, `DECISIONS.md`, `README.md`, `.env.example`, `security.js` (copy), `login.html` (copy), `package.json`, `server.js`, `index.html`, `test/`, `TRACKER.md`, `tracker/`, `docs/`.
+- **Next row: A3b** (`tracker/PHASE-A-foundation.md`), size S.
 - Open phase: A. All others LOCKED.
 - Decisions PD-1 to PD-18 and the section 3 answers: **ACCEPTED 2026-12-16** (all defaults). No open questions. Phase I-cases still needs its own "start phase I-cases".
 
@@ -35,7 +35,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 
 | Phase | Name | File | Status | Rows | Need split first (M/L) |
 |-------|------|------|--------|------|------------------------|
-| A | Foundation | `tracker/PHASE-A-foundation.md` | OPEN | 9 | 1 |
+| A | Foundation | `tracker/PHASE-A-foundation.md` | OPEN | 8 | 1 |
 | B | Data in, contextual elements | `tracker/PHASE-B-data-in-contextual-elements.md` | LOCKED | 9 | 3 |
 | C | Pattern Miner | `tracker/PHASE-C-pattern-miner.md` | LOCKED | 15 | 8 |
 | D | Pattern Registry | `tracker/PHASE-D-pattern-registry.md` | LOCKED | 9 | 3 |
@@ -49,7 +49,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 | K | Links to other apps | `tracker/PHASE-K-links-to-other-apps.md` | LOCKED | 3 | 2 |
 | L | Hardening and docs | `tracker/PHASE-L-hardening-and-docs.md` | LOCKED | 5 | 3 |
 
-Total 82 live rows (SPLIT parents not counted). Rows marked M or L are split by a "do next" session before they are built, so expect extra child rows to appear.
+Total 81 live rows (SPLIT parents not counted). Rows marked M or L are split by a "do next" session before they are built, so expect extra child rows to appear.
 
 ## Logs
 

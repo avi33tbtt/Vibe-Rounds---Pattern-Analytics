@@ -1,0 +1,14 @@
+# Copied modules
+
+Modules copied from other VibeRounds repos (PD-1): copy, do not edit in place; every edit is listed here by the row that made it. Row A4 adds the staleness test.
+
+Sources: cohort app https://github.com/avi33tbtt/VibeRounds-Clinical-Analytics-App (pinned `5536c27`, 2026-12-15).
+
+| File | Source repo | Pinned commit | Base sha256 (as copied) | Edited? | Edits (row) |
+|------|-------------|---------------|-------------------------|---------|-------------|
+| `security.js` | cohort app | `5536c27` | `72ab5a1404e8aa3390b93f89b9e9e47e5f1b2bf5924f0b04b288b8a9ddfa170a` | not yet | none yet (A3b roles, A3c route permissions, A3d audit rules, A3e audit selftest are planned) |
+| `login.html` | cohort app | `5536c27` | `2a4fd49d036798f2a89933f7de5ea8f230a1530e99509ac4430f7bf9f4754d31` | not yet | none yet (A3g branding is planned) |
+
+## Notes
+
+- A3a (2026-12-16): both files copied byte for byte (`cmp` identical). `node security.js --selftest` passes unedited with only this repo's dependencies (express, dotenv): sql-guard, auth and audit sections all pass, no database and no network.
