@@ -13,6 +13,8 @@ const TABLE = [
   ['GET', '/api/audit/verify', 'audit.verify', 'security', null],
   ['GET', '/api/audit', 'audit.view', 'security', null],
   ['GET', '/api/audit/facets', 'audit.view', 'security', null],
+  ['GET', '/api/elements', 'elements.view', 'data', null],
+  ['GET', '/api/elements/batches', 'elements.view', 'data', null],
   ['POST', '/api/import/fhir', 'data.import', 'data', 'fhir'],
   ['POST', '/api/import', 'data.import', 'data', null],
   ['POST', '/api/discover', 'pattern.run', 'pattern', null],
@@ -48,7 +50,7 @@ test('every action the row names has a rule', () => {
 });
 
 test('reads that are not exports are not audited by a rule, and cohort routes are gone', () => {
-  for (const [m, p] of [['GET', '/api/patterns'], ['GET', '/api/patterns/PAT-1'], ['GET', '/api/runs'], ['GET', '/api/elements'], ['GET', '/api/relations'], ['GET', '/api/external-evals'],
+  for (const [m, p] of [['GET', '/api/patterns'], ['GET', '/api/patterns/PAT-1'], ['GET', '/api/runs'], ['GET', '/api/relations'], ['GET', '/api/external-evals'],
     ['POST', '/api/import-fhir'], ['DELETE', '/api/batches/b1'], ['POST', '/api/pbuilder/run'], ['POST', '/api/analytics/custom/run'], ['POST', '/api/patterns/PAT-1/status'], ['POST', '/api/market/install'], ['GET', '/api/explorer/patient']]) {
     assert.strictEqual(classify(m, p), null, `${m} ${p}`);
   }

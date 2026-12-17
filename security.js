@@ -662,6 +662,8 @@ const RULES = [
   ['GET',    /^\/api\/audit\/export\.csv$/, 'audit.export', 'security'],
   ['GET',    /^\/api\/audit\/verify$/, 'audit.verify', 'security'],
   ['GET',    /^\/api\/audit(?:\/facets)?$/, 'audit.view', 'security', { query: true, throttle: 30000 }],
+  // reading the element dictionary (aggregate counts): the query string names the batch
+  ['GET',    /^\/api\/elements(?:\/batches)?\/?$/, 'elements.view', 'data', { query: true }],
   // adding data: counts only (opts.entries = number of Bundle entries), never the Bundle
   ['POST',   /^\/api\/import(?:\/([^/]+))?(?:\/.*)?$/, 'data.import', 'data', { entries: true }],
   // pattern discovery and the registry: ids and counts only; a route adds more through req.auditDetails
