@@ -11,4 +11,3 @@
 | 2026-12-18 | plan | branch plan-final-shape | Final shape: §17, PD-31 to PD-34 proposed, flagship rows, BP, view and year fixes, phases reordered. Next: B10. |
 | 2026-12-18 | B7 | pushed direct | cce-quality.js missingness counts and dataset version hash; selftest and 2 tests pass on PostgreSQL 16. Next: B8. |
 | 2026-12-18 | B6 | pushed direct | cce.js medication, procedure, immunization, allergy parts; selftest, 5 tests and PostgreSQL test pass. Next: B7. |
-| 2026-12-18 | B5e | pushed direct | cce-pg test from fixtures passes on PostgreSQL 16; skips without SMOKE_DATABASE_URL. Next: B6. |

@@ -94,7 +94,8 @@ async function start({ env = process.env, Pool, logger = console, app: given, ..
     throw e;
   }
   const port = env.PORT === undefined || env.PORT === '' ? 3057 : Number(env.PORT);
-  const host = env.HOST || '127.0.0.1';
+  // Render only reaches a server that listens on all interfaces; elsewhere stay local unless HOST says otherwise.
+  const host = env.HOST || (env.RENDER ? '0.0.0.0' : '127.0.0.1');
   return new Promise((resolve, reject) => {
     const srv = app.listen(port, host, (err) => {
       if (err) return reject(err);
@@ -141,6 +142,8 @@ if (require.main === module) {
   if (process.argv.includes('--selftest')) selftest().catch((e) => { console.error(e); process.exit(1); });
   else {
     require('dotenv').config({ quiet: true });
+    // Owner's choice (2026-12-18, synthetic data only): off unless the environment or .env sets it. db.js still fails closed by itself.
+    process.env.REQUIRE_READONLY ??= 'false';
     start().catch((e) => { console.error('Start failed:', e.message); process.exit(1); });
   }
 }
