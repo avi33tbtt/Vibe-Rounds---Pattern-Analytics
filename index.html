@@ -261,7 +261,8 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 (function () {
   var pick = document.getElementById('el-batch'), status = document.getElementById('el-status');
   var latest = 0;   // a slow answer for an earlier choice is dropped
-  function read(r) { return r.ok ? r.json() : Promise.reject(); }
+  function read(r) { return r.ok ? r.json() : r.json().catch(function () { return {}; }).then(function (j) { return Promise.reject({ status: r.status, code: j.code, db: j.db_code }); }); }
+  function why(e) { return e && e.status ? ' (HTTP ' + e.status + (e.code ? ', ' + e.code : '') + (e.db ? ', database code ' + e.db : '') + ')' : ''; }
   function fill(id, rows) {
     var body = document.getElementById(id);
     body.textContent = '';
@@ -285,7 +286,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
       note.textContent = 'Ranges marked "demo default" are: ' + j.demo_range_note + '.';
       fill('el-miss', j.missingness.map(function (m) { return [m.resource, m.total, m.no_time, m.no_code, m.numeric_values, m.no_unit]; }));
       status.textContent = j.elements.length ? j.elements.length + ' elements' + (j.truncated ? ' (list cut off: there are more)' : '') + '.' : 'This batch has no elements.';
-    }).catch(function () { if (mine === latest) status.textContent = 'The elements could not be read.'; });
+    }).catch(function (e) { if (mine === latest) status.textContent = 'The elements could not be read' + why(e) + '.'; });
   }
   function load() {   // each time the tab is opened, so a new import shows up
     var keep = pick.value;
@@ -295,7 +296,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
       if (j.batches.indexOf(keep) >= 0) pick.value = keep;
       status.textContent = j.batches.length ? '' : 'No batch yet: import data in the Data tab.';
       show();
-    }).catch(function () { status.textContent = 'The batch list could not be read.'; });
+    }).catch(function (e) { status.textContent = 'The batch list could not be read' + why(e) + '.'; });
   }
   pick.addEventListener('change', show);
   document.getElementById('tab-elements').addEventListener('click', load);

@@ -30,8 +30,10 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
     try {
       await handler(req, res, db);
     } catch (e) {
-      logger.error('Elements failed:', e.code || e.name);   // the message can quote record values
-      res.status(500).json({ success: false, code: 'ELEMENTS_FAILED', error: 'Could not read the elements.' });
+      // The message can quote record values, so only the database error code and the names of the table, column and routine are kept.
+      const where = [e.code || e.name, e.routine, e.table, e.column].filter(Boolean).join(' ');
+      logger.error('Elements failed:', where);
+      res.status(500).json({ success: false, code: 'ELEMENTS_FAILED', error: 'Could not read the elements.', db_code: String(e.code || e.name || '').slice(0, 20) });
     }
   });
   const batchesOf = async (db) => (await db.query(BATCHES_SQL)).rows.map((r) => r.batch).filter(validSuffix);
