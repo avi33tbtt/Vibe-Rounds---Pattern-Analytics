@@ -9,6 +9,7 @@ const { validSuffix } = require('./fhir-tables');
 const { BATCHES_SQL } = require('./elements-routes');
 const { validateHypothesis, hypothesisHash, describe, LABELS } = require('./cascade-def');
 const { loadBatch, runCascade } = require('./cascade-test');
+const { answerState } = require('./cascade-state');
 const { strength, compareOrders, hide, MIN_CELL, LIMITS } = require('./cascade-strength');
 
 const hideAll = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, hide(v)]));
@@ -22,7 +23,12 @@ function maskGap(g) {
 // The whole answer from loaded rows. Pure, so it can be tested without a server.
 function answer(events, patients, hypothesis) {
   const run = runCascade(events, patients, hypothesis);
+  const raw = strength(run, { mask: false });
+  const excluded = run.excluded_by_reason;
+  const state = answerState({ ...raw.table, not_followed_up: raw.left_out.not_followed_up, unusable_dates: (excluded.unusable_dates || 0) + (excluded.imprecise_dates || 0), eligible: run.eligible },
+    validateHypothesis(hypothesis).definition.parameters);
   return {
+    answer_state: state,                                        // one of six (PD-32), with the reason
     label: LABELS.hypothesis,                                   // "pre-specified"
     hypothesis_hash: hypothesisHash(hypothesis), description: describe(hypothesis),
     total: hide(run.total), eligible: hide(run.eligible), by_class: hideAll(run.by_class),

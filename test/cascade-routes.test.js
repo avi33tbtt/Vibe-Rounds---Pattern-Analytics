@@ -60,6 +60,7 @@ test('A: the answer carries the planted counts, only reads, and holds no patient
     assert.strictEqual(j.by_class.alternative_order, '<5');                 // 0 is under 5: hidden
     assert.strictEqual(j.by_class.not_followed_up, '<5');                   // 4 planted
     assert.deepStrictEqual(j.strength.table, { a: 24, b: 6, c: 6, d: 46 });
+    assert.strictEqual(j.answer_state.state, 'found');
     assert.strictEqual(j.intervals.gaps[0].median, f.lag_days_median_day_precision);
     assert.strictEqual(j.alternative_orders.length, 2); assert.strictEqual(j.alternative_orders[1].by_class.complete, '<5');
     assert.ok(db.seen.every((s) => /^\s*SELECT/i.test(s)));
