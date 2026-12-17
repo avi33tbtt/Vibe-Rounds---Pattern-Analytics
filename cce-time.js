@@ -24,7 +24,9 @@ const PRIMARY = Object.freeze({
 });
 
 const get = (o, p) => p.split('.').reduce((v, k) => (v === null || v === undefined ? undefined : v[k]), o);
-const daysIn = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();   // m is 1..12
+// Date.UTC reads the years 0 to 99 as 1900 to 1999, so the year is set separately. mo is 0-based; overflow rolls over.
+const utc = (y, mo, d, h = 0, mi = 0, s = 0, ms = 0) => { const x = new Date(0); x.setUTCFullYear(y, mo, d); return x.setUTCHours(h, mi, s, ms); };
+const daysIn = (y, m) => new Date(utc(y, m, 0)).getUTCDate();   // m is 1..12
 
 // FHIR date / dateTime / instant text -> { t, precision, startMs, endMs } or null. endMs is exclusive.
 function parseTime(text) {
@@ -35,9 +37,9 @@ function parseTime(text) {
   const y = +m[1], mo = m[2] === undefined ? null : +m[2], d = m[3] === undefined ? null : +m[3];
   if (y < 1 || (mo !== null && (mo < 1 || mo > 12)) || (d !== null && (d < 1 || d > daysIn(y, mo)))) return null;
   const ymd = (yy, mm, dd) => `${String(yy).padStart(4, '0')}-${String(mm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`;
-  if (mo === null) return { t: ymd(y, 1, 1), precision: 'year', startMs: Date.UTC(y, 0, 1), endMs: Date.UTC(y + 1, 0, 1) };
-  if (d === null) return { t: ymd(y, mo, 1), precision: 'month', startMs: Date.UTC(y, mo - 1, 1), endMs: Date.UTC(y, mo, 1) };
-  if (m[4] === undefined) return { t: ymd(y, mo, d), precision: 'day', startMs: Date.UTC(y, mo - 1, d), endMs: Date.UTC(y, mo - 1, d + 1) };
+  if (mo === null) return { t: ymd(y, 1, 1), precision: 'year', startMs: utc(y, 0, 1), endMs: utc(y + 1, 0, 1) };
+  if (d === null) return { t: ymd(y, mo, 1), precision: 'month', startMs: utc(y, mo - 1, 1), endMs: utc(y, mo, 1) };
+  if (m[4] === undefined) return { t: ymd(y, mo, d), precision: 'day', startMs: utc(y, mo - 1, d), endMs: utc(y, mo - 1, d + 1) };
   const hh = +m[4], mi = +m[5], ss = m[6] === undefined ? 0 : +m[6];
   if (hh > 23 || mi > 59 || ss > 60) return null;
   let off = 0;
@@ -47,7 +49,7 @@ function parseTime(text) {
     off = (m[8][0] === '-' ? -1 : 1) * (oh * 60 + om) * 60000;
   }
   const ms = m[7] === undefined ? 0 : Math.floor(+('0.' + m[7]) * 1000);
-  const startMs = Date.UTC(y, mo - 1, d, hh, mi, Math.min(ss, 59), ms) - off;
+  const startMs = utc(y, mo - 1, d, hh, mi, Math.min(ss, 59), ms) - off;
   return { t: new Date(startMs).toISOString(), precision: 'instant', startMs, endMs: startMs + 1 };
 }
 
@@ -90,8 +92,8 @@ function span(p, precision) {   // the period an event covers, from its start an
   const d = new Date(p.startMs), y = d.getUTCFullYear(), mo = d.getUTCMonth();
   if (precision === 'instant') return [p.startMs, p.startMs + 1];
   if (precision === 'day') { const s = dayStart(p.startMs) * 86400000; return [s, s + 86400000]; }
-  if (precision === 'month') return [Date.UTC(y, mo, 1), Date.UTC(y, mo + 1, 1)];
-  return [Date.UTC(y, 0, 1), Date.UTC(y + 1, 0, 1)];
+  if (precision === 'month') return [utc(y, mo, 1), utc(y, mo + 1, 1)];
+  return [utc(y, 0, 1), utc(y + 1, 0, 1)];
 }
 
 // Whole days from a to b (b minus a) when both are day precision or finer; otherwise null (a month cannot give a day count).
@@ -116,6 +118,10 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.deepStrictEqual(P('2020-03-05T10:30:00.250-02:00'), ['2020-03-05T12:30:00.250Z', 'instant']);
   assert.deepStrictEqual(P('2024-02-29'), ['2024-02-29', 'day']);
   for (const bad of ['2023-02-29', '2020-13', '2020-00-10', '2020-03-32', '2020-03-05T25:00:00Z', '20200305', 'yesterday', '', null, 5, '2020-03-05T10:30:00+15:00']) assert.strictEqual(parseTime(bad), null, String(bad));
+  // early years are not moved into the 1900s
+  assert.deepStrictEqual(P('0050-01-01T00:00:00Z'), ['0050-01-01T00:00:00.000Z', 'instant']);
+  assert.strictEqual(parseTime('0050').startMs, Date.parse('0050-01-01T00:00:00Z'));
+  assert.strictEqual(compare({ t: '0050-01-01', t_precision: 'year' }, { t: '1900-01-01', t_precision: 'day' }), 'before');
   // primary time per type; kinds are never substituted
   assert.deepStrictEqual(timeOf({ resourceType: 'Condition', onsetDateTime: '2019-06', recordedDate: '2021-01-01' }), { t_kind: 'onset', t: '2019-06-01', t_precision: 'month', t_end: null, source_field: 'onsetDateTime', reason: null });
   const noOnset = timeOf({ resourceType: 'Condition', recordedDate: '2021-01-01' });

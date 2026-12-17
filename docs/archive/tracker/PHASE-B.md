@@ -23,3 +23,4 @@
 | B7 | B6 | S | `cce-quality.js`: missingness report (time, code, unit per element), dataset version hash; test | DONE | 2026-12-17 | §5.1, §5.2 | cce-quality.js missingness counts and dataset version hash; selftest and 2 tests pass on PostgreSQL 16 |
 | B10 | B6 | S | Observation `component` values as their own elements (blood pressure systolic and diastolic); test | DONE | 2026-12-17 | §5.1 | cce.js component elements (BP systolic, diastolic); selftest and 9 tests pass on PostgreSQL 16 |
 | B11 | B6 | S | Create or refresh `cce_<batch>` after an import; test on PostgreSQL | DONE | 2026-12-17 | §5.1 | import creates cce_<batch> in the same transaction; route tests pass on PostgreSQL 16 |
+| B12 | B4 | S | Fix years 0000 to 0099 in `cce-time.js` (read as 19xx); test | DONE | 2026-12-17 | §5.1 | cce-time.js keeps years 0001 to 0099; selftest and tests pass, matches cce-sql.js on PostgreSQL 16 |

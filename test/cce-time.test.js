@@ -48,3 +48,13 @@ test('the same-day rule and the ordering of coarse values', () => {
   assert.strictEqual(T.compare(E('2020-03-05', 'day'), E('2020-03-06', 'day')), 'before');
   assert.strictEqual(T.compare(E('2020-03-01', 'month'), E('2020-03-20', 'day')), 'indeterminate');
 });
+
+test('years 0001 to 0099 stay as written (row B12)', () => {
+  for (const [text, iso] of [['0050', '0050-01-01'], ['0099-12', '0099-12-01'], ['0004-02-29', '0004-02-29']]) {
+    const x = T.parseTime(text);
+    assert.strictEqual(x.t, iso);
+    assert.strictEqual(x.startMs, Date.parse(`${iso}T00:00:00Z`), text);
+  }
+  assert.strictEqual(T.parseTime('0099-12-31T23:30:00-01:00').t, '0100-01-01T00:30:00.000Z');
+  assert.strictEqual(T.diffDays({ t: '0099-12-31', t_precision: 'day' }, { t: '0100-01-01', t_precision: 'day' }), 1);
+});

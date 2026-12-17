@@ -37,3 +37,4 @@
 | 2026-12-18 | B3c | pushed direct | Terminology status strip and GET /api/terminology/status (demo label, counts). 44 related tests pass. B3 done. |
 | 2026-12-18 | B4 | pushed direct | cce-time.js: primary-time table, precision parser, compare (same day = simultaneous); selftest and 5 tests pass. |
 | 2026-12-18 | B5 | pushed direct | Split B5 (L) into B5a to B5e (all S); tracker only, no code. Next: B5a. |
+| 2026-12-18 | B5a | pushed direct | cce-sql.js: SQL for t, t_kind, t_precision, t_end; selftest and 3 tests pass; matched timeOf on PostgreSQL 16. Next: B5b. |
