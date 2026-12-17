@@ -61,3 +61,4 @@
 | 2026-12-18 | C1 | pushed direct | stats.js: 2x2 measures, OR with CI, Fisher, BH-FDR, sign test, median/MAD; hand-computed tests pass. Next: C2. |
 | 2026-12-18 | C15 | pushed direct | tools/make-flagship.js: seeded datasets A and B, 200 patients each, planted answers in expected.json; counted independently in tests. Next: N1. |
 | 2026-12-18 | N1 | pushed direct | cascade-def.js: hypothesis as sequence definition with cohort require, step rules, alternative orders, neutral wording; scope.require added. Next: N2. |
+| 2026-12-18 | N2 | pushed direct | Split N2 into N2a to N2d (matcher, classification, intervals, batch test); tracker only, no code. Next: N2a. |

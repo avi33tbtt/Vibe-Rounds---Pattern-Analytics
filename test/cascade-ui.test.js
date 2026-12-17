@@ -84,3 +84,34 @@ test('the preview follows the fields', async () => {
   p.set('tc-steps', 0, 1, key('1')); p.set('tc-steps', 1, 1, key('2'));
   assert.match(p.$('tc-words').textContent, /c1, followed by c2 within 365 days\. pre-specified/);
 });
+
+const answer = { success: true, total: 20, eligible: 12, by_class: { complete: '<5', partial: 6, alternative_order: 0, not_followed_up: '<5', no_first_step: '<5', excluded: 8 },
+  excluded_by_reason: { cohort_missing: 8 }, partial_by_stop: { 1: 6 } };
+async function ran(reply) {
+  const p = page(reply);
+  await p.open();
+  p.set('tc-steps', 0, 1, key('1')); p.set('tc-steps', 1, 1, key('2'));
+  p.$('tc-run').on.click();
+  for (let i = 0; i < 4; i++) await tick();
+  return p;
+}
+
+test('Run posts the batch and hypothesis and shows counts with denominators, <5 as is', async () => {
+  const p = await ran(() => ({ ok: true, status: 200, json: async () => answer }));
+  assert.strictEqual(p.sent[0].url, '/api/cascade/test');
+  assert.strictEqual(p.sent[0].body.batch, 'demo');
+  assert.ok(require('../cascade-def').validateHypothesis(p.sent[0].body.hypothesis).ok);
+  assert.match(p.$('tc-eligible').textContent, /12 of 20/);
+  assert.match(p.$('tc-classes').textContent, /Complete <5 12 eligible/);
+  assert.match(p.$('tc-excluded').textContent, /Cohort requirement not recorded: 8/);
+  assert.match(p.$('tc-partial').textContent, /Before step 2: 6/);
+  assert.strictEqual(p.$('tc-result').hidden, false);
+  p.set('tc-steps', 1, 1, key('3'));
+  assert.strictEqual(p.$('tc-result').hidden, true, 'a changed hypothesis clears the old result');
+});
+
+test('errors are shown in plain words', async () => {
+  const p = await ran(() => ({ ok: false, status: 503, json: async () => ({ success: false, error: 'The database is not available.' }) }));
+  assert.match(p.$('tc-run-status').textContent, /database is not available/);
+  assert.strictEqual(p.$('tc-run').disabled, false);
+});

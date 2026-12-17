@@ -116,10 +116,23 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <label for="tc-age-max">Oldest age<input type="number" id="tc-age-max" min="0"></label>
 <label for="tc-sex">Sex<select id="tc-sex"><option value="">Any</option><option value="female">Female</option><option value="male">Male</option><option value="other">Other</option><option value="unknown">Unknown</option></select></label>
 </div>
+<p class="hint">Age limits do not work yet: the server has no date to count age from, so it excludes every patient when an age is set. Leave both empty.</p>
 <h3>Your hypothesis</h3>
 <p><strong>pre-specified</strong>: written before seeing results. Changing it afterwards makes a new version.</p>
 <p id="tc-words" role="status"></p>
 <ul id="tc-errors" class="bad"></ul>
+<p><button type="button" class="primary" id="tc-run" disabled>Run</button></p>
+<p id="tc-run-status" role="status"></p>
+<div id="tc-result" hidden>
+<h3>Result (pre-specified)</h3>
+<p id="tc-eligible"></p>
+<div class="wide"><table><thead><tr><th>Outcome</th><th>Patients</th><th>Out of</th></tr></thead><tbody id="tc-classes"></tbody></table></div>
+<h4>Why patients were excluded</h4>
+<ul id="tc-excluded"></ul>
+<h4>Where partial patients stopped</h4>
+<ul id="tc-partial"></ul>
+<p class="hint">Counts under 5 show as &lt;5. Missing records are not proof that something did not happen.</p>
+</div>
 </section>
 <!-- END:cascade -->
 <!-- BEGIN:discover -->
@@ -428,7 +441,53 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
   }
   var current = null;   // the hypothesis as the fields say now, or null while something is wrong
   function fields(r) { return { key: r.code.value, op: r.op.value, value: r.value.value, unit: r.unit.value, episodes: r.episodes.value }; }
+  var CLASS = { complete: 'Complete', partial: 'Partial (stopped before the last step)', alternative_order: 'Steps seen in another order', not_followed_up: 'Not followed up long enough', no_first_step: 'Step 1 not recorded', excluded: 'Excluded' };
+  var REASON = { cohort_missing: 'Cohort requirement not recorded', unusable_dates: 'Dates missing or unusable', imprecise_dates: 'Dates too imprecise to order', cohort_filter: 'Outside the age or sex filter', cohort_unknown: 'Age or sex could not be checked' };
+  var asked = 0;   // an answer for fields that have changed since is dropped
+  function clearResult() { asked++; $('tc-result').hidden = true; $('tc-run-status').textContent = ''; }
+  function items(id, counts, label) {
+    var list = $(id), keys = Object.keys(counts || {});
+    list.textContent = '';
+    keys.forEach(function (k) { list.appendChild(el('li', label(k) + ': ' + counts[k])); });
+    if (!keys.length) list.appendChild(el('li', 'None.'));
+  }
+  function showResult(j) {
+    $('tc-eligible').textContent = 'Eligible: ' + j.eligible + ' of ' + j.total + ' patients in the batch.';
+    var body = $('tc-classes');
+    body.textContent = '';
+    Object.keys(CLASS).forEach(function (k) {
+      var tr = el('tr');
+      [CLASS[k], j.by_class[k], k === 'excluded' ? j.total + ' in the batch' : j.eligible + ' eligible'].forEach(function (v) { tr.appendChild(el('td', v)); });
+      body.appendChild(tr);
+    });
+    items('tc-excluded', j.excluded_by_reason, function (k) { return REASON[k] || k; });
+    items('tc-partial', j.partial_by_stop, function (k) { return 'Before step ' + (Number(k) + 1); });
+    $('tc-result').hidden = false;
+  }
+  function plainError(status, j) {
+    if (status === 401) return 'Sign in again, then run the test.';
+    if (status === 403) return 'Your account may not run tests.';
+    return [j.error || 'The test could not be run.'].concat(j.errors || []).join(' ');
+  }
+  function run() {
+    if (!current || !pick.value) return;
+    clearResult();
+    var mine = asked;
+    $('tc-run').disabled = true;
+    $('tc-run-status').textContent = 'Running...';
+    fetch('/api/cascade/test', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch: pick.value, hypothesis: current }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
+      .then(function (a) {
+        if (mine !== asked) return;
+        $('tc-run').disabled = false;
+        if (!a.ok || !a.j.success) { $('tc-run-status').textContent = plainError(a.status, a.j); return; }
+        $('tc-run-status').textContent = 'Done.';
+        showResult(a.j);
+      })
+      .catch(function () { if (mine !== asked) return; $('tc-run').disabled = false; $('tc-run-status').textContent = 'The server could not be reached.'; });
+  }
   function changed() {
+    clearResult();
     $('tc-days').disabled = $('tc-window').value !== 'custom';
     var made = build({ cohort: rows.cohort.map(fields), steps: rows.steps.map(fields), window: $('tc-window').value, days: $('tc-days').value,
       gap: $('tc-gap').value, ageMin: $('tc-age-min').value, ageMax: $('tc-age-max').value, sex: $('tc-sex').value });
@@ -439,6 +498,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
     var list = $('tc-errors');
     list.textContent = '';
     made.errors.forEach(function (t) { list.appendChild(el('li', t)); });
+    $('tc-run').disabled = !current || !pick.value;
   }
   function buttons() {
     $('tc-add-cohort').disabled = rows.cohort.length >= 3;
@@ -497,6 +557,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
     }).catch(function () { status.textContent = 'The batch list could not be read.'; });
   }
   pick.addEventListener('change', loadElements);
+  $('tc-run').addEventListener('click', run);
   $('tab-cascade').addEventListener('click', load);
   $('tc-add-cohort').addEventListener('click', function () { addRow('cohort'); changed(); });
   $('tc-add-step').addEventListener('click', function () { addRow('steps'); changed(); });

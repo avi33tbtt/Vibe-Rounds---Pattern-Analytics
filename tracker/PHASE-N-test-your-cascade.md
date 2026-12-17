@@ -4,7 +4,6 @@ Status: **OPEN** (flagship, §17, 2026-12-18). Rules: `TRACKER.md`. Ref files: `
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| N5c | N5b | S | Same tab: Run button calling `POST /api/cascade/test`; show eligible, exclusion reasons and the class counts with denominators; `<5` shown as is; errors in plain words | TODO |  | CS4 | stub fetch in the test |
 | N5d | N5c | S | Same tab: time between steps, strength table with limitations, alternative orders side by side, and the batch data-quality report (reuse the missingness already served by `/api/elements`) | TODO |  | CS4 | wording: association, not cause |
 | N6 | N5 | S | Supporting and contradicting example patients (signed-in, capped) | TODO |  | CS5 |  |
 | N7 | N6, D2 | S | Save a tested cascade as Draft (kind `hypothesis`, "pre-specified") | TODO |  | CS6 |  |
