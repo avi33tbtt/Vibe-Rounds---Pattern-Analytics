@@ -24,6 +24,11 @@ const TABLE = [
   ['POST', '/api/patterns', 'patterns:run'],
   ['POST', '/api/patterns/', 'patterns:run'],
   ['POST', '/api/revalidate', 'patterns:run'],
+  // Test Your Cascade (N4)
+  ['POST', '/api/cascade/test', 'patterns:run'],
+  ['POST', '/api/cascade/test/', 'patterns:run'],
+  ['GET', '/api/cascade/test', 'app:access'],
+  ['POST', '/api/cascade/tests', 'app:access'],
   // AI review (any method on any ai-* route)
   ['POST', '/api/patterns/PAT-1/ai-preview', 'patterns:ai-review'],
   ['POST', '/api/patterns/PAT-1/ai-result', 'patterns:ai-review'],

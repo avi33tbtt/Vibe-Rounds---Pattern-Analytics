@@ -4,7 +4,6 @@ Status: **OPEN** (flagship, §17, 2026-12-18). Rules: `TRACKER.md`. Ref files: `
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| N4 | N3 | S | Route `POST /api/cascade/test`: permission, audit, test | TODO |  | CS4 | add to ROUTE_PERMISSIONS |
 | N5 | N4, B8 | M | Test Your Cascade tab: step builder, window, results with denominators and quality | TODO |  | CS4 |  |
 | N6 | N5 | S | Supporting and contradicting example patients (signed-in, capped) | TODO |  | CS5 |  |
 | N7 | N6, D2 | S | Save a tested cascade as Draft (kind `hypothesis`, "pre-specified") | TODO |  | CS6 |  |

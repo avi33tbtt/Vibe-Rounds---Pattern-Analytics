@@ -210,6 +210,7 @@ const DEFAULT_ROLE = 'admin';
 const ROUTE_PERMISSIONS = [
   ['*', /^\/api\/audit(\/|$)/, 'audit:read'],                                       // the audit log: admin only (admin has '*')
   ['*', /^\/api\/import(\/|$)/, 'data:import'],                                     // POST /api/import/*: adding data, admin only
+  ['POST', /^\/api\/cascade\/test\/?$/, 'patterns:run'],                           // Test Your Cascade: run a hypothesis over one batch (counts only)
   ['*', /^\/api\/(discover|revalidate)(\/|$)/, 'patterns:run'],                      // start a discovery run; revalidate with new evidence
   ['POST', /^\/api\/patterns\/?$/, 'patterns:run'],                                 // save a candidate as a Draft pattern (new PAT or new version)
   ['*', /^\/api\/patterns\/[^/]+\/ai-[^/]+$/, 'patterns:ai-review'],                // ai-preview, ai-result (any ai-* route)
@@ -667,6 +668,7 @@ const RULES = [
   // adding data: counts only (opts.entries = number of Bundle entries), never the Bundle
   ['POST',   /^\/api\/import(?:\/([^/]+))?(?:\/.*)?$/, 'data.import', 'data', { entries: true }],
   // pattern discovery and the registry: ids and counts only; a route adds more through req.auditDetails
+  ['POST',   /^\/api\/cascade\/test\/?$/, 'cascade.test', 'pattern'],                           // batch, hypothesis hash and counts only (req.auditDetails)
   ['POST',   /^\/api\/discover(?:\/.*)?$/, 'pattern.run', 'pattern'],
   ['POST',   /^\/api\/revalidate(?:\/.*)?$/, 'pattern.revalidate', 'pattern'],
   ['POST',   /^\/api\/patterns\/?$/, 'pattern.save', 'pattern'],

@@ -56,3 +56,4 @@
 | 2026-12-18 | plan | branch plan-final-shape | Final shape: §17, PD-31 to PD-34 proposed, flagship rows, BP, view and year fixes, phases reordered. Next: B10. |
 | 2026-12-18 | M3 | pushed direct | cce-events.js: duplicates counted once, originals kept; repeated-import test passes on PostgreSQL 16. Next: M4. |
 | 2026-12-18 | M4 | pushed direct | cascade-time.js: windows, episodes, direction, six outcomes (PD-24); selftest and tests pass. Next: C0. |
+| 2026-12-18 | C0 | pushed direct | tools/make-planted.js builds test/fixtures/planted (40 patients, expected.json); 7 tests pass. Next: C1. |
