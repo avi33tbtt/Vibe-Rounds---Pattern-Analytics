@@ -131,3 +131,32 @@ test('intervals, strength, other orders, data quality and limitations are shown;
   assert.match(p.$('tc-quality').textContent, /Condition 30 2 0 0 0/);
   assert.match(p.$('tc-limits').textContent, /not a cause/);
 });
+
+const found = { success: true, groups: { supporting: [{ class: 'complete', stopped_at: null, steps: [{ date: '2020-01-01' }, { date: '2020-02-01' }] }],
+  contradicting: [{ class: 'partial', stopped_at: 1, steps: [{ date: '2020-03-01' }, null] }], incomplete: [] } };
+async function shown(status, body) {
+  let first = true;
+  const p = await ran(() => { const run = first; first = false; return { ok: run || status === 200, status: run ? 200 : status, json: async () => (run ? answer : body) }; });
+  p.$('tc-show').on.click();
+  for (let i = 0; i < 4; i++) await tick();
+  return p;
+}
+
+test('the button shows three groups of examples, cleared when a field changes', async () => {
+  const p = await shown(200, found);
+  assert.strictEqual(p.sent[1].url, '/api/cascade/examples');
+  assert.deepStrictEqual(p.sent[1].body, p.sent[0].body);
+  assert.strictEqual(p.$('tc-examples').children.length, 3);
+  const text = p.$('tc-examples').textContent;
+  assert.match(text, /Supporting.*Step 1: 2020-01-01; Step 2: 2020-02-01/);
+  assert.match(text, /Step 2: not recorded \(step 2 not reached in time\)/);
+  assert.match(text, /Not followed up long enough None\./);
+  p.set('tc-steps', 1, 1, key('3'));
+  assert.strictEqual(p.$('tc-examples').children.length, 0);
+});
+
+test('a refused examples request says so in plain words', async () => {
+  const p = await shown(403, { success: false, error: 'Your role is not allowed to do this.' });
+  assert.match(p.$('tc-ex-status').textContent, /Only an administrator/);
+  assert.strictEqual(p.$('tc-examples').children.length, 0);
+});

@@ -143,6 +143,11 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <div class="wide"><table><thead><tr><th>Resource</th><th>Total</th><th>No time</th><th>No code</th><th>Numeric values</th><th>Numeric without unit</th></tr></thead><tbody id="tc-quality"></tbody></table></div>
 <h4>Limitations</h4>
 <ul id="tc-limits"></ul>
+<h4>Example patients</h4>
+<p class="hint">Up to 5 of each, without patient ids. Administrators only. The dates come from the data.</p>
+<p><button type="button" id="tc-show">Show example patients</button></p>
+<p id="tc-ex-status" role="status"></p>
+<div id="tc-examples" class="tc-row"></div>
 <p class="hint">Counts under 5 show as &lt;5. Missing records are not proof that something did not happen.</p>
 </div>
 </section>
@@ -456,7 +461,38 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
   var CLASS = { complete: 'Complete', partial: 'Partial (stopped before the last step)', alternative_order: 'Steps seen in another order', not_followed_up: 'Not followed up long enough', no_first_step: 'Step 1 not recorded', excluded: 'Excluded' };
   var REASON = { cohort_missing: 'Cohort requirement not recorded', unusable_dates: 'Dates missing or unusable', imprecise_dates: 'Dates too imprecise to order', cohort_filter: 'Outside the age or sex filter', cohort_unknown: 'Age or sex could not be checked' };
   var asked = 0;   // an answer for fields that have changed since is dropped
-  function clearResult() { asked++; $('tc-result').hidden = true; $('tc-run-status').textContent = ''; }
+  function clearExamples() { $('tc-examples').textContent = ''; $('tc-ex-status').textContent = ''; $('tc-show').disabled = false; }
+  var GROUP = { supporting: 'Supporting (complete)', contradicting: 'Contradicting (partial)', incomplete: 'Not followed up long enough' };
+  function showExamples(groups) {
+    Object.keys(GROUP).forEach(function (g) {
+      var box = el('div'), list = el('ol');
+      box.appendChild(el('strong', GROUP[g]));
+      groups[g].forEach(function (p) {
+        var steps = p.steps.map(function (x, i) { return 'Step ' + (i + 1) + ': ' + (x ? x.date || 'no date' : 'not recorded'); }).join('; ');
+        list.appendChild(el('li', steps + (p.class === 'partial' ? ' (step ' + (p.stopped_at + 1) + ' not reached in time)' : '')));
+      });
+      box.appendChild(groups[g].length ? list : el('p', 'None.'));
+      $('tc-examples').appendChild(box);
+    });
+  }
+  function examples() {
+    if (!current || !pick.value) return;
+    clearExamples();
+    var mine = asked;   // dropped when a field changes or a new run starts
+    $('tc-show').disabled = true;
+    $('tc-ex-status').textContent = 'Loading...';
+    fetch('/api/cascade/examples', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch: pick.value, hypothesis: current }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
+      .then(function (a) {
+        if (mine !== asked) return;
+        $('tc-show').disabled = false;
+        if (!a.ok || !a.j.success) { $('tc-ex-status').textContent = a.status === 403 ? 'Only an administrator may see example patients.' : plainError(a.status, a.j); return; }
+        $('tc-ex-status').textContent = '';
+        showExamples(a.j.groups);
+      })
+      .catch(function () { if (mine !== asked) return; $('tc-show').disabled = false; $('tc-ex-status').textContent = 'The server could not be reached.'; });
+  }
+  function clearResult() { asked++; clearExamples(); $('tc-result').hidden = true; $('tc-run-status').textContent = ''; }
   function items(id, counts, label) {
     var list = $(id), keys = Object.keys(counts || {});
     list.textContent = '';
@@ -604,6 +640,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
   }
   pick.addEventListener('change', loadElements);
   $('tc-run').addEventListener('click', run);
+  $('tc-show').addEventListener('click', examples);
   $('tab-cascade').addEventListener('click', load);
   $('tc-add-cohort').addEventListener('click', function () { addRow('cohort'); changed(); });
   $('tc-add-step').addEventListener('click', function () { addRow('steps'); changed(); });
