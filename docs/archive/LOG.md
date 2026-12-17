@@ -43,3 +43,4 @@
 | 2026-12-18 | B5d | pushed direct | cce.js Encounter part and viewSql; selftest and 4 tests pass. Next: B5e. |
 | 2026-12-18 | B5e | pushed direct | cce-pg test from fixtures passes on PostgreSQL 16; skips without SMOKE_DATABASE_URL. Next: B6. |
 | 2026-12-18 | B6 | pushed direct | cce.js medication, procedure, immunization, allergy parts; selftest, 5 tests and PostgreSQL test pass. Next: B7. |
+| 2026-12-18 | B7 | pushed direct | cce-quality.js missingness counts and dataset version hash; selftest and 2 tests pass on PostgreSQL 16. Next: B8. |

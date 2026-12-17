@@ -54,7 +54,15 @@ function timeColumns(resourceType, column = 'json_content') {
   ].join(',\n  ');
 }
 
-module.exports = { timeColumns };
+// The recorded time (when it was written down), kept apart from the clinical time t. Same parsing; null when the type has none.
+function recordedColumn(resourceType, column = 'json_content') {
+  if (!Object.prototype.hasOwnProperty.call(PRIMARY, resourceType)) throw new Error('No time rule for this resource type');
+  const paths = PRIMARY[resourceType].kinds.recorded || [];
+  const ts = paths.map((p) => parsed(column, p, T));
+  return `${ts.length ? (ts.length === 1 ? ts[0] : `COALESCE(${ts.join(', ')})`) : 'NULL::text'} AS recorded`;
+}
+
+module.exports = { timeColumns, recordedColumn };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
