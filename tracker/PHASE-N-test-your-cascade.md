@@ -4,7 +4,10 @@ Status: **OPEN** (flagship, §17, 2026-12-18). Rules: `TRACKER.md`. Ref files: `
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| N5 | N4, B8 | M | Test Your Cascade tab: step builder, window, results with denominators and quality | TODO |  | CS4 |  |
+| N5a | N4, B8 | S | Test Your Cascade tab shell in `index.html`: tab and panel, batch picker (reuse `/api/elements/batches`), cohort requirement and ordered step builder (2 to 4 steps: code, optional value rule, minimum episodes); no run yet | TODO |  | CS4 | one UI section; the page test that counts sections (ten) is updated |
+| N5b | N5a | S | Same tab: window, maximum step gap, age and sex inputs; build the hypothesis object and check it with the same rules as `cascade-def.js` (copy, no new route); show the plain wording and the "pre-specified" label | TODO |  | CS4 | client-side only; test with `vm` as in elements-ui.test.js |
+| N5c | N5b | S | Same tab: Run button calling `POST /api/cascade/test`; show eligible, exclusion reasons and the class counts with denominators; `<5` shown as is; errors in plain words | TODO |  | CS4 | stub fetch in the test |
+| N5d | N5c | S | Same tab: time between steps, strength table with limitations, alternative orders side by side, and the batch data-quality report (reuse the missingness already served by `/api/elements`) | TODO |  | CS4 | wording: association, not cause |
 | N6 | N5 | S | Supporting and contradicting example patients (signed-in, capped) | TODO |  | CS5 |  |
 | N7 | N6, D2 | S | Save a tested cascade as Draft (kind `hypothesis`, "pre-specified") | TODO |  | CS6 |  |
 | N8 | N3 | S | Answer state for a tested question (six states) with the reason; table-driven test | TODO |  | §17 | PD-32 |
