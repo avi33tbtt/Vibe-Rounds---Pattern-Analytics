@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | C2 | pushed direct | pattern-def.js: canonical JSON, validator per kind, SHA-256 definition_hash (PD-4); hash checked against Python; tests pass. Next: C15. |
 | 2026-12-18 | C1 | pushed direct | stats.js: 2x2 measures, OR with CI, Fisher, BH-FDR, sign test, median/MAD; hand-computed tests pass. Next: C2. |
 | 2026-12-18 | C0 | pushed direct | tools/make-planted.js builds test/fixtures/planted (40 patients, expected.json); 7 tests pass. Next: C1. |
 | 2026-12-18 | M4 | pushed direct | cascade-time.js: windows, episodes, direction, six outcomes (PD-24); selftest and tests pass. Next: C0. |
@@ -11,4 +12,3 @@
 | 2026-12-18 | B9b | pushed direct | Elements tab: lab flag and range source columns, demo ranges labelled; tests pass. |
 | 2026-12-18 | B9 | pushed direct | Lab flag counts (copied lab-ranges.js, demo labelled) in elements route; tests pass on PostgreSQL 16. Tab columns split to B9b. Next: B9b. |
 | 2026-12-18 | B8a-B8c | pushed direct | Audit rule, element routes, Elements tab; tests pass on PostgreSQL 16; .env.example REQUIRE_READONLY=false. Next: B9. |
-| 2026-12-18 | B8 | pushed direct | Split B8 into B8a to B8c (audit rule, routes, tab); tracker only, no code. Next: B8a. |

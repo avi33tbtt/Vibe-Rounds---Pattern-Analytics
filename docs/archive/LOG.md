@@ -1,5 +1,6 @@
 # Old log lines (write only)
 
+| 2026-12-18 | B8 | pushed direct | Split B8 into B8a to B8c (audit rule, routes, tab); tracker only, no code. Next: B8a. |
 | 2026-12-18 | B12 | pushed direct | cce-time.js keeps years 0001 to 0099; selftest and tests pass, matches cce-sql.js on PostgreSQL 16. Next: B8. |
 | 2026-12-18 | B11 | pushed direct | import creates cce_<batch> in the same transaction; route tests pass on PostgreSQL 16. Next: B12. |
 | 2026-12-18 | B10 | pushed direct | cce.js component elements (BP systolic, diastolic); selftest and 9 tests pass on PostgreSQL 16. Next: B11. |
