@@ -1,6 +1,6 @@
 // VibeRounds Pattern Analytics: server (rows A2, A3f).
 // Express 5. /health is public. Everything else sits behind the sign-in gate from security.js (audit recorder first, then
-// the gate, then the audit viewer routes). Only /health and the page shell exist so far. At start (row A5d) the server
+// the gate, then the audit viewer routes). Data routes so far: FHIR import (row B1d). At start (row A5d) the server
 // makes the database pools, creates the tables and the first admin, and checks the read-only role before it listens.
 // Self-test:  node server.js --selftest
 'use strict';
@@ -36,6 +36,8 @@ function createApp({ auditStore, authStore, getPool = () => null, env = process.
   const audit = security.audit(app, getPool, { store: auditStore, env, logger });
   const auth = security.auth(app, getPool, { store: authStore, env, logger, audit });
   audit.routes();
+  // Data routes come after the gate and the audit viewer. The import route reads its own body, after its password check.
+  require('./import-routes').register(app, { getPool, env, logger });
   // initDatabase() calls `ready()` once the pool exists (creates the sign-in and audit tables and the first admin).
   app.locals.security = { audit, auth, ready: async () => { await audit.ready(); await auth.ready(); } };
 
