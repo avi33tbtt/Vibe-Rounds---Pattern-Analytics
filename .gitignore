@@ -8,3 +8,5 @@ node_modules/
 coverage/
 tmp/
 packages-out/
+test/fixtures/flagship/A.json
+test/fixtures/flagship/B.json

@@ -1,0 +1,183 @@
+{
+  "note": "Synthetic planted answers (plan 17, PD-34); not clinical. Patients are a001.. and b001..",
+  "A": {
+    "patients": 200,
+    "seed": 20261218,
+    "flagship_dm2_repeated_htn_then_ckd": {
+      "table": {
+        "a_and_b": 30,
+        "a_only": 10,
+        "b_only": 6,
+        "neither": 54
+      },
+      "odds_ratio": 27,
+      "lag_days_median_day_precision": 315,
+      "lag_days_n_day_precision": 24,
+      "ckd_onset_month_only": 6,
+      "short_follow_up_no_ckd": 4,
+      "undated_htn_patients": 8,
+      "duplicate_ckd_resources": 6,
+      "ckd_after_patients": [
+        "a008",
+        "a012",
+        "a017",
+        "a018",
+        "a023",
+        "a029",
+        "a032",
+        "a054",
+        "a060",
+        "a061",
+        "a090",
+        "a097",
+        "a101",
+        "a102",
+        "a103",
+        "a106",
+        "a111",
+        "a114",
+        "a115",
+        "a126",
+        "a129",
+        "a133",
+        "a141",
+        "a159",
+        "a173",
+        "a177",
+        "a185",
+        "a186",
+        "a197",
+        "a199"
+      ]
+    },
+    "no_effect_rhinitis_sprain": {
+      "table": {
+        "a_and_b": 50,
+        "a_only": 50,
+        "b_only": 50,
+        "neither": 50
+      },
+      "odds_ratio": 1
+    },
+    "age_only_cataract_oa": {
+      "crude": {
+        "a_and_b": 40,
+        "a_only": 40,
+        "b_only": 40,
+        "neither": 80
+      },
+      "crude_odds_ratio": 2,
+      "old": {
+        "a_and_b": 36,
+        "a_only": 24,
+        "b_only": 24,
+        "neither": 16
+      },
+      "old_odds_ratio": 1,
+      "young": {
+        "a_and_b": 4,
+        "a_only": 16,
+        "b_only": 16,
+        "neither": 64
+      },
+      "young_odds_ratio": 1
+    },
+    "lipid_retinopathy": {
+      "table": {
+        "a_and_b": 40,
+        "a_only": 40,
+        "b_only": 20,
+        "neither": 100
+      },
+      "odds_ratio": 5,
+      "note": "effect present in A"
+    }
+  },
+  "B": {
+    "patients": 200,
+    "seed": 20261219,
+    "flagship_dm2_repeated_htn_then_ckd": {
+      "table": {
+        "a_and_b": 24,
+        "a_only": 16,
+        "b_only": 5,
+        "neither": 55
+      },
+      "odds_ratio": 16.5,
+      "lag_days_median_day_precision": 235,
+      "lag_days_n_day_precision": 18,
+      "ckd_onset_month_only": 6,
+      "short_follow_up_no_ckd": 4,
+      "undated_htn_patients": 8,
+      "duplicate_ckd_resources": 6,
+      "ckd_after_patients": [
+        "b015",
+        "b027",
+        "b028",
+        "b039",
+        "b050",
+        "b061",
+        "b063",
+        "b068",
+        "b072",
+        "b089",
+        "b097",
+        "b110",
+        "b111",
+        "b113",
+        "b114",
+        "b122",
+        "b132",
+        "b144",
+        "b154",
+        "b157",
+        "b161",
+        "b177",
+        "b178",
+        "b191"
+      ]
+    },
+    "no_effect_rhinitis_sprain": {
+      "table": {
+        "a_and_b": 50,
+        "a_only": 50,
+        "b_only": 50,
+        "neither": 50
+      },
+      "odds_ratio": 1
+    },
+    "age_only_cataract_oa": {
+      "crude": {
+        "a_and_b": 40,
+        "a_only": 40,
+        "b_only": 40,
+        "neither": 80
+      },
+      "crude_odds_ratio": 2,
+      "old": {
+        "a_and_b": 36,
+        "a_only": 24,
+        "b_only": 24,
+        "neither": 16
+      },
+      "old_odds_ratio": 1,
+      "young": {
+        "a_and_b": 4,
+        "a_only": 16,
+        "b_only": 16,
+        "neither": 64
+      },
+      "young_odds_ratio": 1
+    },
+    "lipid_retinopathy": {
+      "table": {
+        "a_and_b": 24,
+        "a_only": 56,
+        "b_only": 36,
+        "neither": 84
+      },
+      "odds_ratio": 1,
+      "note": "effect absent in B"
+    }
+  }
+}
