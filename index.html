@@ -19,6 +19,17 @@ nav button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px;
 main { padding:16px; max-width:960px; }
 .soon { color:var(--muted); font-style:italic; }
 code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
+.imp label { display:block; margin:12px 0 4px; font-weight:600; }
+.imp input[type=text] { width:100%; max-width:24rem; padding:8px; font:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:6px; }
+.imp .attest { display:flex; gap:8px; align-items:flex-start; font-weight:400; padding:8px; border:1px solid var(--line); border-radius:6px; }
+.imp .attest input { margin-top:5px; width:1.1rem; height:1.1rem; }
+.imp .pick { display:flex; flex-wrap:wrap; gap:12px; margin:8px 0; }
+.imp button, .imp .pick input::file-selector-button { font:inherit; padding:8px 12px; border:1px solid var(--line); border-radius:6px; background:var(--bg); color:var(--fg); cursor:pointer; }
+.imp button.primary { background:var(--accent); color:var(--bg); border-color:var(--accent); }
+.imp button:disabled { opacity:.5; cursor:not-allowed; }
+.imp input:focus-visible, .imp button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+.imp ul { padding-left:1.2rem; margin:8px 0; word-break:break-all; }
+.imp .hint { color:var(--muted); font-size:.9rem; }
 </style>
 </head>
 <body>
@@ -30,7 +41,21 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <section role="tabpanel" id="panel-data" aria-labelledby="tab-data">
 <h2>Data</h2>
 <p>Import FHIR data, batches, dataset version and data-quality summary.</p>
-<p class="soon">Not built yet (row B2).</p>
+<div class="imp">
+<p>Use only de-identified data that is ethically approved and legally permitted (PD-17).</p>
+<label for="imp-batch">Batch name</label>
+<input type="text" id="imp-batch" maxlength="40" autocomplete="off" aria-describedby="imp-batch-hint">
+<p class="hint" id="imp-batch-hint">Letters and digits. The name <code>emr</code> is reserved.</p>
+<label class="attest" for="imp-attest"><input type="checkbox" id="imp-attest"><span>I confirm this data is de-identified, ethically approved and legally permitted to use here. Not for clinical use.</span></label>
+<div class="pick">
+<div><label for="imp-files">Files</label><input type="file" id="imp-files" accept=".json,.ndjson,.jsonl" multiple></div>
+<div><label for="imp-folder">Folder</label><input type="file" id="imp-folder" webkitdirectory multiple></div>
+</div>
+<p id="imp-count" role="status" aria-live="polite">No files chosen.</p>
+<ul id="imp-list" aria-label="Chosen files"></ul>
+<p><button type="button" class="primary" id="imp-send" disabled aria-describedby="imp-why">Check and send</button> <button type="button" id="imp-clear" disabled>Clear files</button></p>
+<p class="hint" id="imp-why">Sending is switched on in a later step (B2c). Tick the confirmation, name the batch and choose files first.</p>
+</div>
 </section>
 <!-- END:data -->
 <!-- BEGIN:elements -->
@@ -98,6 +123,41 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <!-- END:about -->
 </main>
 <script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var batch = $('imp-batch'), attest = $('imp-attest'), files = [];
+  var NAME = /\.(json|ndjson|jsonl)$/i;
+  function ready() { return attest.checked && /^[A-Za-z0-9]+$/.test(batch.value.trim()) && files.length > 0; }
+  function render() {
+    var list = $('imp-list');
+    while (list.firstChild) list.removeChild(list.firstChild);
+    files.forEach(function (f) {
+      var li = document.createElement('li');
+      li.textContent = (f.webkitRelativePath || f.name) + ' (' + Math.max(1, Math.round(f.size / 1024)) + ' KB)';
+      list.appendChild(li);
+    });
+    $('imp-count').textContent = files.length ? files.length + (files.length === 1 ? ' file chosen.' : ' files chosen.') : 'No files chosen.';
+    $('imp-clear').disabled = !files.length;
+    $('imp-send').disabled = true;   // wired in B2c; until then the gate is shown but nothing is sent
+    $('imp-send').setAttribute('data-ready', ready() ? 'yes' : 'no');
+  }
+  function add(input) {
+    var seen = {};
+    files.forEach(function (f) { seen[(f.webkitRelativePath || f.name) + '|' + f.size] = 1; });
+    Array.prototype.forEach.call(input.files, function (f) {
+      var k = (f.webkitRelativePath || f.name) + '|' + f.size;
+      if (NAME.test(f.name) && !seen[k]) { files.push(f); seen[k] = 1; }
+    });
+    input.value = '';
+    render();
+  }
+  $('imp-files').addEventListener('change', function () { add(this); });
+  $('imp-folder').addEventListener('change', function () { add(this); });
+  $('imp-clear').addEventListener('click', function () { files = []; render(); });
+  batch.addEventListener('input', render);
+  attest.addEventListener('change', render);
+  render();
+})();
 (function () {
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[role=tab]'));
   function show(key) {

@@ -16,3 +16,4 @@
 | 2026-12-17 | ENHANCE | zip pa-enhance-2026-12-17 | Added future locked phases U to Z (29 rows), plan §14 to §16, PD-27 to PD-30. Docs only, no code. |
 | 2026-12-16 | CASCADE | pushed direct | Cascade plan and phases M to T added; plan split into plan/; archive under docs/archive/; tools/tracker.js added. |
 | 2026-12-16 | A3f | zip pa-A3f-2026-12-16 | security wired into server.js (audit, gate, viewer); case-sensitive routing closes a /API/ gate bypass; auth-wiring.test.js 5 pass; npm test + security selftest ok. |
+| 2026-12-17 | A4 | zip pa-A5-2026-12-17 | copy-staleness.test.js and CI workflow added; npm test 29 pass locally, CI not yet run on GitHub. |
