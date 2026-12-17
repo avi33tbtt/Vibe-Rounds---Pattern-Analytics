@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | N2c | pushed direct | cascade-intervals.js: gap days, median and quartiles; month or year dates counted as not measurable, never guessed. Next: N2d. |
 | 2026-12-18 | N2b | pushed direct | classifyPatient and tally in cascade-match.js: six classes, exclusion reasons, age and sex filters; counts equal planted A and B. Next: N2c. |
 | 2026-12-18 | N2a | pushed direct | cascade-match.js: per-patient step matching, k-th episode time, unit-exact value rules; counts match planted A and B. Next: N2b. |
 | 2026-12-18 | N2 | pushed direct | Split N2 into N2a to N2d (matcher, classification, intervals, batch test); tracker only, no code. Next: N2a. |

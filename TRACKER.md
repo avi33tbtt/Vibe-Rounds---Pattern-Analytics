@@ -32,8 +32,8 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 
 ## SNAPSHOT
 
-- Last delivered: N2b (2026-12-18).
-- **Next row: N2c** (`tracker/PHASE-N-test-your-cascade.md`), size S.
+- Last delivered: N2c (2026-12-18).
+- **Next row: N2d** (`tracker/PHASE-N-test-your-cascade.md`), size S.
 - A, B, M done; N, D open (D4 on stays LOCKED rows); rest LOCKED.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16. Phase I-cases needs its own "start phase I-cases".
 - PD-23, PD-25, PD-31 to PD-34 proposed.

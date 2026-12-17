@@ -4,7 +4,6 @@ Status: **OPEN** (flagship, §17, 2026-12-18). Rules: `TRACKER.md`. Ref files: `
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| N2c | N2b, C1 | S | `cascade-intervals.js`: time between steps (median, quartiles) from day-precision pairs; coarser dates counted as not measurable, never guessed | TODO |  | CS4 | pure; hand-computed values |
 | N2d | N2c, M3, C15 | S | `cascade-test.js`: load one batch (`eventsSql`), run matcher and intervals over all patients, return counts, intervals, exclusion reasons; check against datasets A and B in `expected.json` | TODO |  | CS4 | PostgreSQL test as in cce-pg.test.js |
 | N3 | N2, C1 | S | Strength and uncertainty against patients without step 1; small cells; alternative orders | TODO |  | CS4 |  |
 | N4 | N3 | S | Route `POST /api/cascade/test`: permission, audit, test | TODO |  | CS4 | add to ROUTE_PERMISSIONS |
