@@ -4,7 +4,6 @@ Status: **OPEN** (flagship, §17, 2026-12-18). Rules: `TRACKER.md`. Ref files: `
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| N2a | N1, M3 | S | `cascade-match.js`: pure matcher for one patient: resolve each step to matching episodes (system and code, value rule with unit, min episodes via `groupEpisodes`) and give step times; hand-made events | TODO |  | CS4 | no DB; uses cascade-def.js, cascade-time.js |
 | N2b | N2a, M4 | S | `cascade-match.js`: classify each patient as complete, partial (stopped at step k), alternative order, not followed up, or excluded with a reason (cohort missing, unusable dates); tests incl. missing dates, short follow-up | TODO |  | CS4 | same file as N2a; one test file |
 | N2c | N2b, C1 | S | `cascade-intervals.js`: time between steps (median, quartiles) from day-precision pairs; coarser dates counted as not measurable, never guessed | TODO |  | CS4 | pure; hand-computed values |
 | N2d | N2c, M3, C15 | S | `cascade-test.js`: load one batch (`eventsSql`), run matcher and intervals over all patients, return counts, intervals, exclusion reasons; check against datasets A and B in `expected.json` | TODO |  | CS4 | PostgreSQL test as in cce-pg.test.js |
