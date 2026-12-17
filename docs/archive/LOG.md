@@ -1,5 +1,8 @@
 # Old log lines (write only)
 
+| 2026-12-18 | B12 | pushed direct | cce-time.js keeps years 0001 to 0099; selftest and tests pass, matches cce-sql.js on PostgreSQL 16. Next: B8. |
+| 2026-12-18 | B11 | pushed direct | import creates cce_<batch> in the same transaction; route tests pass on PostgreSQL 16. Next: B12. |
+| 2026-12-18 | B10 | pushed direct | cce.js component elements (BP systolic, diastolic); selftest and 9 tests pass on PostgreSQL 16. Next: B11. |
 | 2026-12-16 | DECISIONS | pushed direct | Owner accepted all proposed decisions PD-1 to PD-18 and the section 3 defaults. Marked ACCEPTED in `PLAN.md`; no code. |
 | 2026-12-16 | TRACKER | pushed direct | Tracker split into `TRACKER.md` index and one file per phase under `tracker/`; Size column added. |
 | 2026-12-16 | PLAN | pushed direct | `PLAN.md` written. No code yet. |

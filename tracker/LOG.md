@@ -2,6 +2,9 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | C1 | pushed direct | stats.js: 2x2 measures, OR with CI, Fisher, BH-FDR, sign test, median/MAD; hand-computed tests pass. Next: C2. |
+| 2026-12-18 | C0 | pushed direct | tools/make-planted.js builds test/fixtures/planted (40 patients, expected.json); 7 tests pass. Next: C1. |
+| 2026-12-18 | M4 | pushed direct | cascade-time.js: windows, episodes, direction, six outcomes (PD-24); selftest and tests pass. Next: C0. |
 | 2026-12-18 | M3 | pushed direct | cce-events.js: duplicates counted once, originals kept; repeated-import test passes on PostgreSQL 16. Next: M4. |
 | 2026-12-18 | M2 | pushed direct | CS2 fields added at the end of cce_<batch>; tests pass on PostgreSQL 16. Older batches get them on their next import. Next: M3. |
 | 2026-12-18 | M1 | pushed direct | docs/CASCADE-REUSE.md: what to adapt or build new, and which resources import; no code. |
@@ -9,6 +12,3 @@
 | 2026-12-18 | B9 | pushed direct | Lab flag counts (copied lab-ranges.js, demo labelled) in elements route; tests pass on PostgreSQL 16. Tab columns split to B9b. Next: B9b. |
 | 2026-12-18 | B8a-B8c | pushed direct | Audit rule, element routes, Elements tab; tests pass on PostgreSQL 16; .env.example REQUIRE_READONLY=false. Next: B9. |
 | 2026-12-18 | B8 | pushed direct | Split B8 into B8a to B8c (audit rule, routes, tab); tracker only, no code. Next: B8a. |
-| 2026-12-18 | B12 | pushed direct | cce-time.js keeps years 0001 to 0099; selftest and tests pass, matches cce-sql.js on PostgreSQL 16. Next: B8. |
-| 2026-12-18 | B11 | pushed direct | import creates cce_<batch> in the same transaction; route tests pass on PostgreSQL 16. Next: B12. |
-| 2026-12-18 | B10 | pushed direct | cce.js component elements (BP systolic, diastolic); selftest and 9 tests pass on PostgreSQL 16. Next: B11. |

@@ -4,8 +4,5 @@ Status: **OPEN** (flagship, §17, 2026-12-18). Rules: `TRACKER.md`. Ref files: `
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| M4 | B4 | S | `cascade-time.js`: windows, max gap, direction, episode grouping, six follow-up outcomes; `--selftest` | TODO |  | CS2 | pure, PD-24, PD-25 |
-| C0 | B6 | S | `fixtures/planted/`: small synthetic dataset with planted patterns (association, order, anomaly, no-effect pairs) and the expected numbers in `expected.json` | TODO |  | §3 Q3 | needed by every miner test |
-| C1 | B5 | S | `stats.js`: 2x2 measures, odds ratio and CI, Fisher exact, BH-FDR, sign test, median/MAD; every function checked against hand-computed values | TODO |  | §5.2 | pure, no DB |
 | C2 | C1 | S | `pattern-def.js`: canonical definition JSON, validator, `definition_hash`, kind-specific schema; test | TODO |  | PD-4 |  |
 | C15 | C0 | S | Seeded synthetic generator for datasets A and B with the §17 planted answers in `expected.json`; test | TODO |  | §17 | flagship data |

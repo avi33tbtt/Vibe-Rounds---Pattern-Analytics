@@ -1,0 +1,5066 @@
+{
+  "resourceType": "Bundle",
+  "type": "collection",
+  "meta": {
+    "tag": [
+      {
+        "system": "urn:vcf:tag",
+        "code": "synthetic",
+        "display": "Synthetic test data, not a real patient"
+      }
+    ]
+  },
+  "entry": [
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp01",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1951-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp02",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1952-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp03",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1953-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp04",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1954-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp05",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1955-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp06",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1956-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp07",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1957-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp08",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1958-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp09",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1959-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp10",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1960-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp11",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1961-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp12",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1962-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp13",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1963-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp14",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1964-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp15",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1965-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp16",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1966-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp17",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1967-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp18",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1968-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp19",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1969-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp20",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1970-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp21",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1971-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp22",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1972-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp23",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1973-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp24",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1974-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp25",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1975-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp26",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1976-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp27",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1977-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp28",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1978-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp29",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1979-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp30",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1980-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp31",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1981-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp32",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1982-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp33",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1983-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp34",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1984-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp35",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1985-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp36",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1986-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp37",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1987-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp38",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1988-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp39",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "male",
+        "birthDate": "1989-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Patient",
+        "id": "pp40",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "gender": "female",
+        "birthDate": "1990-01-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp01",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp01"
+        },
+        "onsetDateTime": "2018-06-02"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp02",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp02"
+        },
+        "onsetDateTime": "2018-06-03"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp03",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp03"
+        },
+        "onsetDateTime": "2018-06-04"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp04",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp04"
+        },
+        "onsetDateTime": "2018-06-05"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp05",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp05"
+        },
+        "onsetDateTime": "2018-06-06"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp06",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp06"
+        },
+        "onsetDateTime": "2018-06-07"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp07",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp07"
+        },
+        "onsetDateTime": "2018-06-08"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp08",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp08"
+        },
+        "onsetDateTime": "2018-06-09"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp09",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp09"
+        },
+        "onsetDateTime": "2018-06-10"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp10",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp10"
+        },
+        "onsetDateTime": "2018-06-11"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp11",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp11"
+        },
+        "onsetDateTime": "2018-06-12"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp12",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp12"
+        },
+        "onsetDateTime": "2018-06-13"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp13",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp13"
+        },
+        "onsetDateTime": "2018-06-14"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp14",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp14"
+        },
+        "onsetDateTime": "2018-06-15"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp15",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp15"
+        },
+        "onsetDateTime": "2018-06-16"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp16",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp16"
+        },
+        "onsetDateTime": "2018-06-17"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp17",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp17"
+        },
+        "onsetDateTime": "2018-06-18"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp18",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp18"
+        },
+        "onsetDateTime": "2018-06-19"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp19",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp19"
+        },
+        "onsetDateTime": "2018-06-20"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-dm2-pp20",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44054006",
+              "display": "Diabetes mellitus type 2"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp20"
+        },
+        "onsetDateTime": "2018-06-21"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp01",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp01"
+        },
+        "effectiveDateTime": "2020-01-02",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp02",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp02"
+        },
+        "effectiveDateTime": "2020-01-03",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp03",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp03"
+        },
+        "effectiveDateTime": "2020-01-04",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp04",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp04"
+        },
+        "effectiveDateTime": "2020-01-05",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp05",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp05"
+        },
+        "effectiveDateTime": "2020-01-06",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp06",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp06"
+        },
+        "effectiveDateTime": "2020-01-07",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp07",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp07"
+        },
+        "effectiveDateTime": "2020-01-08",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp08",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp08"
+        },
+        "effectiveDateTime": "2020-01-09",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp09",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp09"
+        },
+        "effectiveDateTime": "2020-01-10",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp10",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp10"
+        },
+        "effectiveDateTime": "2020-01-11",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp11",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp11"
+        },
+        "effectiveDateTime": "2020-01-12",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp12",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp12"
+        },
+        "effectiveDateTime": "2020-01-13",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp13",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp13"
+        },
+        "effectiveDateTime": "2020-01-14",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp14",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp14"
+        },
+        "effectiveDateTime": "2020-01-15",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp15",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp15"
+        },
+        "effectiveDateTime": "2020-01-16",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp16",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp16"
+        },
+        "effectiveDateTime": "2020-01-17",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp21",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp21"
+        },
+        "effectiveDateTime": "2020-01-22",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp22",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp22"
+        },
+        "effectiveDateTime": "2020-01-23",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp23",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp23"
+        },
+        "effectiveDateTime": "2020-01-24",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Observation",
+        "id": "o-hba1c-pp24",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "status": "final",
+        "code": {
+          "coding": [
+            {
+              "system": "http://loinc.org",
+              "code": "4548-4",
+              "display": "Hemoglobin A1c"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp24"
+        },
+        "effectiveDateTime": "2020-01-25",
+        "valueQuantity": {
+          "value": 8.2,
+          "unit": "%",
+          "system": "http://unitsofmeasure.org",
+          "code": "%"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-obesity-pp21",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "414916001",
+              "display": "Obesity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp21"
+        },
+        "onsetDateTime": "2015-01-22"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-obesity-pp22",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "414916001",
+              "display": "Obesity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp22"
+        },
+        "onsetDateTime": "2015-01-23"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-obesity-pp23",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "414916001",
+              "display": "Obesity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp23"
+        },
+        "onsetDateTime": "2015-01-24"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-obesity-pp24",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "414916001",
+              "display": "Obesity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp24"
+        },
+        "onsetDateTime": "2015-01-25"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-obesity-pp25",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "414916001",
+              "display": "Obesity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp25"
+        },
+        "onsetDateTime": "2015-01-26"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-obesity-pp26",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "414916001",
+              "display": "Obesity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp26"
+        },
+        "onsetDateTime": "2015-01-27"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-obesity-pp27",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "414916001",
+              "display": "Obesity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp27"
+        },
+        "onsetDateTime": "2015-01-28"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-obesity-pp28",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "414916001",
+              "display": "Obesity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp28"
+        },
+        "onsetDateTime": "2015-01-29"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-obesity-pp29",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "414916001",
+              "display": "Obesity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp29"
+        },
+        "onsetDateTime": "2015-01-30"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-obesity-pp30",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "414916001",
+              "display": "Obesity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp30"
+        },
+        "onsetDateTime": "2015-01-31"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-obesity-pp31",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "414916001",
+              "display": "Obesity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp31"
+        },
+        "onsetDateTime": "2015-02-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-obesity-pp32",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "414916001",
+              "display": "Obesity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp32"
+        },
+        "onsetDateTime": "2015-02-02"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-obesity-pp33",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "414916001",
+              "display": "Obesity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp33"
+        },
+        "onsetDateTime": "2015-02-03"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-obesity-pp34",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "414916001",
+              "display": "Obesity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp34"
+        },
+        "onsetDateTime": "2015-02-04"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-obesity-pp35",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "414916001",
+              "display": "Obesity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp35"
+        },
+        "onsetDateTime": "2015-02-05"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-obesity-pp36",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "414916001",
+              "display": "Obesity"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp36"
+        },
+        "onsetDateTime": "2015-02-06"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-htn-pp25",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "38341003",
+              "display": "Hypertensive disorder"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp25"
+        },
+        "onsetDateTime": "2016-03-26"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-htn-pp26",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "38341003",
+              "display": "Hypertensive disorder"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp26"
+        },
+        "onsetDateTime": "2016-03-27"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-htn-pp27",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "38341003",
+              "display": "Hypertensive disorder"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp27"
+        },
+        "onsetDateTime": "2016-03-28"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-htn-pp28",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "38341003",
+              "display": "Hypertensive disorder"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp28"
+        },
+        "onsetDateTime": "2016-03-29"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-htn-pp29",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "38341003",
+              "display": "Hypertensive disorder"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp29"
+        },
+        "onsetDateTime": "2016-03-30"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-htn-pp30",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "38341003",
+              "display": "Hypertensive disorder"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp30"
+        },
+        "onsetDateTime": "2016-03-31"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-htn-pp31",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "38341003",
+              "display": "Hypertensive disorder"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp31"
+        },
+        "onsetDateTime": "2016-04-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-htn-pp32",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "38341003",
+              "display": "Hypertensive disorder"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp32"
+        },
+        "onsetDateTime": "2016-04-02"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-htn-pp33",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "38341003",
+              "display": "Hypertensive disorder"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp33"
+        },
+        "onsetDateTime": "2016-04-03"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-htn-pp34",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "38341003",
+              "display": "Hypertensive disorder"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp34"
+        },
+        "onsetDateTime": "2016-04-04"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-htn-pp35",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "38341003",
+              "display": "Hypertensive disorder"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp35"
+        },
+        "onsetDateTime": "2016-04-05"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-htn-pp36",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "38341003",
+              "display": "Hypertensive disorder"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp36"
+        },
+        "onsetDateTime": "2016-04-06"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-htn-pp37",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "38341003",
+              "display": "Hypertensive disorder"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp37"
+        },
+        "onsetDateTime": "2017-02-07"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-htn-pp38",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "38341003",
+              "display": "Hypertensive disorder"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp38"
+        }
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-htn-pp39",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "38341003",
+              "display": "Hypertensive disorder"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp39"
+        },
+        "onsetDateTime": "2017-02-09"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-htn-pp40",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "38341003",
+              "display": "Hypertensive disorder"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp40"
+        },
+        "onsetDateTime": "2017-02-10"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-ckd-pp25",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "709044004",
+              "display": "Chronic kidney disease"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp25"
+        },
+        "onsetDateTime": "2018-01-26"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-ckd-pp26",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "709044004",
+              "display": "Chronic kidney disease"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp26"
+        },
+        "onsetDateTime": "2018-01-27"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-ckd-pp27",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "709044004",
+              "display": "Chronic kidney disease"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp27"
+        },
+        "onsetDateTime": "2018-01-28"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-ckd-pp28",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "709044004",
+              "display": "Chronic kidney disease"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp28"
+        },
+        "onsetDateTime": "2018-01-29"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-ckd-pp29",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "709044004",
+              "display": "Chronic kidney disease"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp29"
+        },
+        "onsetDateTime": "2018-01-30"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-ckd-pp30",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "709044004",
+              "display": "Chronic kidney disease"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp30"
+        },
+        "onsetDateTime": "2018-01-31"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-ckd-pp31",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "709044004",
+              "display": "Chronic kidney disease"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp31"
+        },
+        "onsetDateTime": "2018-02-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-ckd-pp32",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "709044004",
+              "display": "Chronic kidney disease"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp32"
+        },
+        "onsetDateTime": "2018-02-02"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp01",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp01"
+        },
+        "onsetDateTime": "2019-04-02"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp02",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp02"
+        },
+        "onsetDateTime": "2019-04-03"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp03",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp03"
+        },
+        "onsetDateTime": "2019-04-04"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp04",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp04"
+        },
+        "onsetDateTime": "2019-04-05"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp05",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp05"
+        },
+        "onsetDateTime": "2019-04-06"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp06",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp06"
+        },
+        "onsetDateTime": "2019-04-07"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp07",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp07"
+        },
+        "onsetDateTime": "2019-04-08"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp08",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp08"
+        },
+        "onsetDateTime": "2019-04-09"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp09",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp09"
+        },
+        "onsetDateTime": "2019-04-10"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp10",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp10"
+        },
+        "onsetDateTime": "2019-04-11"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp21",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp21"
+        },
+        "onsetDateTime": "2019-04-22"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp22",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp22"
+        },
+        "onsetDateTime": "2019-04-23"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp23",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp23"
+        },
+        "onsetDateTime": "2019-04-24"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp24",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp24"
+        },
+        "onsetDateTime": "2019-04-25"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp25",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp25"
+        },
+        "onsetDateTime": "2019-04-26"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp26",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp26"
+        },
+        "onsetDateTime": "2019-04-27"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp27",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp27"
+        },
+        "onsetDateTime": "2019-04-28"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp28",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp28"
+        },
+        "onsetDateTime": "2019-04-29"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp29",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp29"
+        },
+        "onsetDateTime": "2019-04-30"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-rhinitis-pp30",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "367498001",
+              "display": "Seasonal allergic rhinitis"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp30"
+        },
+        "onsetDateTime": "2019-05-01"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp01",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp01"
+        },
+        "onsetDateTime": "2019-09-02"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp02",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp02"
+        },
+        "onsetDateTime": "2019-09-03"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp03",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp03"
+        },
+        "onsetDateTime": "2019-09-04"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp04",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp04"
+        },
+        "onsetDateTime": "2019-09-05"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp05",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp05"
+        },
+        "onsetDateTime": "2019-09-06"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp11",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp11"
+        },
+        "onsetDateTime": "2019-09-12"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp12",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp12"
+        },
+        "onsetDateTime": "2019-09-13"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp13",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp13"
+        },
+        "onsetDateTime": "2019-09-14"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp14",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp14"
+        },
+        "onsetDateTime": "2019-09-15"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp15",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp15"
+        },
+        "onsetDateTime": "2019-09-16"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp21",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp21"
+        },
+        "onsetDateTime": "2019-09-22"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp22",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp22"
+        },
+        "onsetDateTime": "2019-09-23"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp23",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp23"
+        },
+        "onsetDateTime": "2019-09-24"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp24",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp24"
+        },
+        "onsetDateTime": "2019-09-25"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp25",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp25"
+        },
+        "onsetDateTime": "2019-09-26"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp31",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp31"
+        },
+        "onsetDateTime": "2019-10-02"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp32",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp32"
+        },
+        "onsetDateTime": "2019-10-03"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp33",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp33"
+        },
+        "onsetDateTime": "2019-10-04"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp34",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp34"
+        },
+        "onsetDateTime": "2019-10-05"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-sprain-pp35",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "44465007",
+              "display": "Sprain of ankle"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp35"
+        },
+        "onsetDateTime": "2019-10-06"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-fever-pp05",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "386661006",
+              "display": "Fever"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp05"
+        },
+        "onsetDateTime": "2021-02-10"
+      }
+    },
+    {
+      "resource": {
+        "resourceType": "Condition",
+        "id": "c-hypothermia-pp05",
+        "meta": {
+          "tag": [
+            {
+              "system": "urn:vcf:tag",
+              "code": "synthetic",
+              "display": "Synthetic test data, not a real patient"
+            }
+          ]
+        },
+        "clinicalStatus": {
+          "coding": [
+            {
+              "system": "http://terminology.hl7.org/CodeSystem/condition-clinical",
+              "code": "active"
+            }
+          ]
+        },
+        "code": {
+          "coding": [
+            {
+              "system": "http://snomed.info/sct",
+              "code": "386689009",
+              "display": "Hypothermia"
+            }
+          ]
+        },
+        "subject": {
+          "reference": "Patient/pp05"
+        },
+        "onsetDateTime": "2021-02-10"
+      }
+    }
+  ]
+}

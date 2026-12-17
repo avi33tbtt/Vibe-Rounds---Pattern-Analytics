@@ -1,0 +1,98 @@
+{
+  "note": "Synthetic, planted answers (PD-34). Patient numbers are pp01..pp40. Counts are patients. Nothing here is clinical.",
+  "patients": 40,
+  "codes": {
+    "dm2": {
+      "system": "http://snomed.info/sct",
+      "code": "44054006"
+    },
+    "obesity": {
+      "system": "http://snomed.info/sct",
+      "code": "414916001"
+    },
+    "htn": {
+      "system": "http://snomed.info/sct",
+      "code": "38341003"
+    },
+    "ckd": {
+      "system": "http://snomed.info/sct",
+      "code": "709044004"
+    },
+    "rhinitis": {
+      "system": "http://snomed.info/sct",
+      "code": "367498001"
+    },
+    "sprain": {
+      "system": "http://snomed.info/sct",
+      "code": "44465007"
+    },
+    "fever": {
+      "system": "http://snomed.info/sct",
+      "code": "386661006"
+    },
+    "hypothermia": {
+      "system": "http://snomed.info/sct",
+      "code": "386689009"
+    }
+  },
+  "association_dm2_hba1c": {
+    "loinc": "4548-4",
+    "table": {
+      "a_and_b": 16,
+      "a_only": 4,
+      "b_only": 4,
+      "neither": 16
+    },
+    "odds_ratio": 16,
+    "how": "(16*16)/(4*4)"
+  },
+  "order_obesity_before_htn": {
+    "both": 12,
+    "obesity_first": 12,
+    "htn_first": 0,
+    "same_time": 0,
+    "how": "every obesity onset is on 2015, every HTN onset on 2016 or later, for patients 25..36"
+  },
+  "sequence_obesity_htn_ckd": {
+    "patients": 8,
+    "patient_numbers": [
+      25,
+      26,
+      27,
+      28,
+      29,
+      30,
+      31,
+      32
+    ],
+    "how": "CKD 2018 after HTN 2016 after obesity 2015, patients 25..32"
+  },
+  "no_effect_rhinitis_sprain": {
+    "table": {
+      "a_and_b": 10,
+      "a_only": 10,
+      "b_only": 10,
+      "neither": 10
+    },
+    "odds_ratio": 1,
+    "must_not_be_supported": true,
+    "how": "(10*10)/(10*10)"
+  },
+  "patient_anomaly": {
+    "patient": "pp05",
+    "codes": [
+      "386661006",
+      "386689009"
+    ],
+    "only_this_patient": true
+  },
+  "missing_date": {
+    "patient": "pp38",
+    "element": "htn",
+    "excluded_from_time_analysis": true
+  },
+  "fixed_dates": {
+    "dm2_onset": "day(2018-06-01, patient number)",
+    "note": "dates are base date plus the patient number in days; see tools/make-planted.js"
+  }
+}
