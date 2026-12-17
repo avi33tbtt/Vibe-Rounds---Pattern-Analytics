@@ -4,7 +4,6 @@ Status: **OPEN** (started 2026-12-17). Rules: `TRACKER.md`. Ref files: `PLAN.md`
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| B5a | B4 | S | `cce-sql.js`: SQL text for the time columns (`t`, `t_kind`, `t_precision`, `t_end`) from the `cce-time.js` table; regex-guarded casts so bad text gives null, never an error; `--selftest` on the generated text | TODO |  | §5.1 | no DB; precision from text length (4, 7, 10, else instant) |
 | B5b | B5a | S | `cce.js`: Condition part of `cce_<batch>` (from `fhir_diagnosis_<batch>` and `json_content`: system, code, display, encounter ref) | TODO |  | §5.1 | batch suffix checked with `validSuffix`; no values in SQL text |
 | B5c | B5a | S | `cce.js`: Observation part (value_num, unit, value_code from `json_content`; `flag` null until B9) | TODO |  | §5.1 | same column list as B5b |
 | B5d | B5b, B5c | S | `cce.js`: Encounter part, `viewSql(batch)` joining the parts with UNION ALL, `--selftest` | TODO |  | §5.1 | one fixed column list; `CREATE OR REPLACE VIEW` |

@@ -32,8 +32,8 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 
 ## SNAPSHOT
 
-- Last delivered: B5 split (2026-12-18).
-- **Next row: B5a** (`tracker/PHASE-B-data-in-contextual-elements.md`), size S.
+- Last delivered: B5a (2026-12-18).
+- **Next row: B5b** (`tracker/PHASE-B-data-in-contextual-elements.md`), size S.
 - A done, B open, rest LOCKED.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16. Phase I-cases needs its own "start phase I-cases".
 - PD-23, PD-25 proposed.
