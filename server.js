@@ -16,6 +16,15 @@ const APP_NAME = 'VibeRounds Pattern Analytics';
 const APP_VERSION = require('./package.json').version;
 const PAGE = path.join(__dirname, 'index.html');
 const CLIENT = path.join(__dirname, 'import-client.js');
+const TERM = require('./terminology');
+
+// Counts of the copied demo dictionary, by code system (row B3c). Static data, nothing from the database.
+function terminologyStatus() {
+  const n = (o) => Object.keys(o).length;
+  const bySystem = { snomed: n(TERM.CONDITIONS) + n(TERM.PROCEDURES) + n(TERM.ALLERGENS) + n(TERM.REACTIONS), rxnorm: n(TERM.MEDICATIONS), loinc: n(TERM.LABS), cvx: n(TERM.IMMUNIZATIONS) };
+  const systems = Object.keys(TERM.SYSTEMS).map((k) => ({ key: k, uri: TERM.SYSTEMS[k], codes: bySystem[k] || 0 }));
+  return { kind: 'demo', label: 'Demo dictionary: representative codes, not a terminology server. Verify codes before any use beyond demos.', systems, total: systems.reduce((a, s) => a + s.codes, 0) };
+}
 
 // Options: `auditStore` and `authStore` replace the database stores (tests, no database), `getPool` returns the owner pool, `env` and `logger` default to the process ones.
 function createApp({ auditStore, authStore, getPool = () => null, env = process.env, logger = console } = {}) {
@@ -50,6 +59,11 @@ function createApp({ auditStore, authStore, getPool = () => null, env = process.
   app.get('/', (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.type('html').send(fs.readFileSync(PAGE, 'utf8'));
+  });
+
+  app.get('/api/terminology/status', (req, res) => {   // read by every signed-in user (app:access)
+    res.set('Cache-Control', 'no-store');
+    res.json({ success: true, ...terminologyStatus() });
   });
 
   app.get('/import-client.js', (req, res) => {   // browser helpers for the Import tab: code only, no data

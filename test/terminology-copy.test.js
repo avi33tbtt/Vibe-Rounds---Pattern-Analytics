@@ -11,9 +11,9 @@ for (const [file, expect] of [['terminology.js', /all checks passed/], ['termino
   });
 }
 
-test('the copies are not wired into the server yet', () => {
+test('only terminology.js is wired into the server (read-only counts, B3c); the file loader is not', () => {
   const server = require('fs').readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
-  assert.ok(!/terminology/.test(server));
+  assert.ok(!/terminology-files/.test(server));
 });
 
 // Row B3b

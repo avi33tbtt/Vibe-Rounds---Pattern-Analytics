@@ -29,7 +29,7 @@ test('send button starts disabled and is gated on the attestation, batch, passwo
 });
 
 test('send posts only to the import route, always with attested:true and the password header', () => {
-  assert.deepStrictEqual([...html.matchAll(/fetch\('([^']*)'/g)].map((m) => m[1]), ['/api/import/fhir']);
+  assert.deepStrictEqual([...html.matchAll(/fetch\('([^']*)'/g)].map((m) => m[1]).filter((u) => u.startsWith('/api/import')), ['/api/import/fhir']);   // the status strip (B3c) has its own read-only fetch
   assert.match(html, /attested: true/);
   assert.match(html, /'x-import-password': pw\.value/);
   assert.ok(!/XMLHttpRequest|sendBeacon/.test(html));

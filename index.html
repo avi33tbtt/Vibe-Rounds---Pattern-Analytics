@@ -34,6 +34,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 @media (prefers-color-scheme: dark) { .imp .bad { color:#ff8b7e; } }
 .imp li:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
 @media (max-width:480px) { .imp button { width:100%; margin:4px 0; } .imp input[type=text], .imp input[type=password] { max-width:100%; } }
+.strip { border:1px solid var(--line); border-radius:6px; padding:8px 12px; margin:8px 0; font-size:.9rem; }
 .imp .hint { color:var(--muted); font-size:.9rem; }
 </style>
 </head>
@@ -46,6 +47,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <section role="tabpanel" id="panel-data" aria-labelledby="tab-data">
 <h2>Data</h2>
 <p>Import FHIR data, batches, dataset version and data-quality summary.</p>
+<div class="strip" id="term-strip" role="note" aria-label="Terminology status"><strong>Terminology:</strong> <span id="term-text">checking…</span></div>
 <div class="imp">
 <p>Use only de-identified data that is ethically approved and legally permitted (PD-17).</p>
 <label for="imp-batch">Batch name</label>
@@ -235,6 +237,15 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
   batch.addEventListener('input', render);
   attest.addEventListener('change', render);
   render();
+})();
+(function () {
+  var el = document.getElementById('term-text');
+  fetch('/api/terminology/status', { credentials: 'same-origin' })
+    .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+    .then(function (j) {
+      el.textContent = j.label + ' ' + j.total + ' codes: ' + j.systems.map(function (s) { return s.key + ' ' + s.codes; }).join(', ') + '.';
+    })
+    .catch(function () { el.textContent = 'status not available.'; });
 })();
 (function () {
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[role=tab]'));
