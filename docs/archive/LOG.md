@@ -40,3 +40,4 @@
 | 2026-12-18 | B5a | pushed direct | cce-sql.js: SQL for t, t_kind, t_precision, t_end; selftest and 3 tests pass; matched timeOf on PostgreSQL 16. Next: B5b. |
 | 2026-12-18 | B5b | pushed direct | cce.js Condition part; selftest and 2 tests pass. Next: B5c. |
 | 2026-12-18 | B5c | pushed direct | cce.js Observation part; selftest and 3 tests pass. Next: B5d. |
+| 2026-12-18 | B5d | pushed direct | cce.js Encounter part and viewSql; selftest and 4 tests pass. Next: B5e. |

@@ -5,6 +5,7 @@
 
 const { validSuffix } = require('./fhir-tables');
 const { missingness } = require('./cce-quality');
+const { labFlags, SEED_NOTE } = require('./cce-flags');
 
 const LIMIT = 2000;   // dictionary rows per answer; `truncated` says when there are more
 
@@ -44,7 +45,9 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
     if (!validSuffix(batch)) return res.status(400).json({ success: false, code: 'BAD_BATCH', error: 'Choose a valid batch.' });
     if (!(await batchesOf(db)).includes(batch)) return res.status(404).json({ success: false, code: 'NO_BATCH', error: 'This batch has no elements.' });
     const { rows } = await db.query(dictionarySql(batch));
-    res.json({ success: true, batch, elements: rows.slice(0, LIMIT), truncated: rows.length > LIMIT, missingness: await missingness(db, batch) });
+    const labs = await labFlags(db, batch);
+    const elements = rows.slice(0, LIMIT).map((e) => ({ ...e, ...(e.resource === 'Observation' && labs.get(`${e.system}\n${e.code}`)) }));
+    res.json({ success: true, batch, demo_range_note: SEED_NOTE, elements, truncated: rows.length > LIMIT, missingness: await missingness(db, batch) });
   });
 }
 

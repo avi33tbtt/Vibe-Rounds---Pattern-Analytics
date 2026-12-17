@@ -1,0 +1,75 @@
+// VibeRounds Pattern Analytics: lab flags on the Observation elements of one batch (row B9, plan 5.1).
+// Ranges come from the copied lab-ranges.js: the range stored on the result, then its interpretation flag, then a demo
+// default (LOINC only). Vital signs are not labs and are left out. `db` is anything with query(sql) -> { rows }.
+// Only the checked batch suffix goes into SQL text. Only counts leave this module.
+// Self-test: node cce-flags.js --selftest
+'use strict';
+
+const { validSuffix } = require('./fhir-tables');
+const { resolveRange, judge, SEED_NOTE } = require('./lab-ranges');
+
+const LOINC = 'http://loinc.org';
+
+function rowsSql(batch) {
+  if (!validSuffix(batch)) throw new Error('Invalid batch id');
+  return `SELECT c.system, c.code, c.unit, c.value_num, c.t, p.gender, p.birth_date::text AS birth_date, o.json_content AS resource
+FROM cce_${batch} c
+JOIN fhir_observation_${batch} o ON o.fhir_resource_id = c.source_ref
+LEFT JOIN fhir_patient_${batch} p ON p.patient_id = c.patient
+WHERE c.resource = 'Observation' AND c.value_num IS NOT NULL`;
+}
+
+// Whole years at the time of the result; null when either date is missing or less than a full date.
+function ageAt(birth, t) {
+  if (!/^\d{4}-\d\d-\d\d/.test(birth || '') || !/^\d{4}-\d\d-\d\d/.test(t || '')) return null;
+  const years = Number(t.slice(0, 4)) - Number(birth.slice(0, 4));
+  return t.slice(5, 10) < birth.slice(5, 10) ? years - 1 : years;
+}
+
+const list = (v) => (Array.isArray(v) ? v : v ? [v] : []);
+const isVital = (r) => list(r.category).some((c) => list(c && c.coding).some((x) => x && x.code === 'vital-signs'));
+
+// -> { flag: 'low' | 'normal' | 'high' | 'abnormal' | 'not judged', source } or null when the element is not a lab.
+function flagOf(row) {
+  const res = row.resource || {};
+  if (isVital(res)) return null;
+  // a component element has its own range and flag, never the parent's
+  const part = list(res.component).find((c) => c && c.code && c.code.coding && c.code.coding[0] && c.code.coding[0].code === row.code);
+  const own = part || res;
+  // only a plain range: one limited by age or another group is not applied to everyone
+  const ref = list(own.referenceRange).find((r) => r && !r.age && !r.appliesTo && (!r.type || list(r.type.coding).some((x) => x.code === 'normal')));
+  const low = (ref && ref.low) || {};
+  const high = (ref && ref.high) || {};
+  const coded = list(own.interpretation).flatMap((i) => list(i && i.coding))[0];
+  const range = resolveRange({
+    code: row.code, unit: row.unit, sex: row.gender, ageYears: ageAt(row.birth_date, row.t),
+    sourceLow: low.value, sourceHigh: high.value, sourceUnit: low.unit || low.code || high.unit || high.code,
+    sourceFlag: coded && coded.code, useDemo: row.system === LOINC
+  });
+  return { flag: judge(row.value_num, range, row.unit), source: range.source };
+}
+
+// Map of "system\ncode" -> { flags: { low: n, ... }, range_sources: { 'demo default': n, ... } }
+async function labFlags(db, batch) {
+  const out = new Map();
+  for (const row of (await db.query(rowsSql(batch))).rows) {
+    const f = flagOf(row);
+    if (!f) continue;
+    const key = `${row.system}\n${row.code}`;
+    if (!out.has(key)) out.set(key, { flags: {}, range_sources: {} });
+    const e = out.get(key);
+    e.flags[f.flag] = (e.flags[f.flag] || 0) + 1;
+    e.range_sources[f.source] = (e.range_sources[f.source] || 0) + 1;
+  }
+  return out;
+}
+
+module.exports = { LOINC, SEED_NOTE, rowsSql, ageAt, flagOf, labFlags };
+
+if (require.main === module && process.argv.includes('--selftest')) {
+  const assert = require('assert');
+  assert.strictEqual(ageAt('2000-06-15', '2020-06-14'), 19);
+  assert.deepStrictEqual(flagOf({ system: LOINC, code: '2951-2', unit: 'mmol/L', value_num: '150' }), { flag: 'high', source: 'demo default' });
+  assert.throws(() => rowsSql('x;'), /Invalid batch/);
+  console.log('cce-flags.js selftest: ok');
+}

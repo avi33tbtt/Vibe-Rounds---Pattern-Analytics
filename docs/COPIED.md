@@ -16,6 +16,7 @@ Sources: cohort app https://github.com/avi33tbtt/VibeRounds-Clinical-Analytics-A
 | `terminology-files.js` | cohort app | `5536c27` | `291e54370ad125d130b0b05730d9316cf7f516d393821a3d91ab0ad0024b6817` | `291e54370ad125d130b0b05730d9316cf7f516d393821a3d91ab0ad0024b6817` | no | none (B3a) |
 | `population.js` | cohort app | `5536c27` | `fb5e1044d1aba5556c2e7b1e8418fcc288f28da277e5ea1a0084e84a579c41fc` | `fb5e1044d1aba5556c2e7b1e8418fcc288f28da277e5ea1a0084e84a579c41fc` | no | none (B3b) |
 | `knowledge.js` | cohort app | `5536c27` | `0f78ad7c505f463f727e08ff0f0c53cd0cc1739777c350999f7d162569fff6fd` | `0f78ad7c505f463f727e08ff0f0c53cd0cc1739777c350999f7d162569fff6fd` | no | none (B3b) |
+| `lab-ranges.js` | case app | `52a724f` | `e608edca8a2463ce35ca4a08a44d00c2f14b93f2a6ea3a213c245653a7f56d92` | `e608edca8a2463ce35ca4a08a44d00c2f14b93f2a6ea3a213c245653a7f56d92` | no | none (B9) |
 
 ## Notes
 
