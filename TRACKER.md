@@ -1,7 +1,7 @@
 # VibeRounds Pattern Analytics: Tracker (index)
 
 Prototype. Synthetic or de-identified, ethically approved and legally permitted data only. Not for clinical use.
-Repo: https://github.com/avi33tbtt/Vibe-Rounds---Pattern-Analytics. Plan index: `PLAN.md` (open only the file a row's Ref names).
+Plan index: `PLAN.md` (open only the file a row's Ref names).
 Reference repos (clone only when a row's Notes name a file to copy): cohort app `5536c27`, Case app `52a724f`.
 
 ## READ THIS FIRST (rules for Claude; this index stays under about 6 KB)
@@ -32,11 +32,11 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 
 ## SNAPSHOT
 
-- Last delivered: A3f (2026-12-16). Repo has `LICENSE`, `PLAN.md`, `DECISIONS.md`, `README.md`, `.env.example`, `security.js` (copy), `login.html` (copy), `package.json`, `server.js`, `index.html`, `test/`, `TRACKER.md`, `tracker/`, `docs/`.
+- Last delivered: A3f (2026-12-16).
 - **Next row: A3g** (`tracker/PHASE-A-foundation.md`), size S.
 - Open phase: A. All others LOCKED.
-- Decisions PD-1 to PD-18 and the section 3 answers: **ACCEPTED 2026-12-16** (all defaults). No open questions. Phase I-cases still needs its own "start phase I-cases".
-- 2026-12-16: Cascade planned (phases M to T, `plan/cascade/`), PD-19 to PD-26 added; PD-23 and PD-25 are proposed.
+- PD-1 to PD-18 and section 3 answers accepted 2026-12-16. Phase I-cases needs its own "start phase I-cases".
+- PD-23, PD-25 proposed.
 
 ## PHASES (recommended order; "do next" follows this table)
 
@@ -63,9 +63,15 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 | J | External validation | `tracker/PHASE-J-external-validation.md` | LOCKED | 4 | 2 |
 | K | Links to other apps | `tracker/PHASE-K-links-to-other-apps.md` | LOCKED | 3 | 2 |
 | L | Hardening and docs | `tracker/PHASE-L-hardening-and-docs.md` | LOCKED | 5 | 3 |
+| U | Evidence robustness | `tracker/PHASE-U-evidence-robustness.md` | LOCKED | 6 | 4 |
+| V | Cohort comparison | `tracker/PHASE-V-cohort-comparison.md` | LOCKED | 5 | 3 |
+| W | Research workbench | `tracker/PHASE-W-research-workbench.md` | LOCKED | 5 | 4 |
+| X | Cross-dataset knowledge | `tracker/PHASE-X-cross-dataset.md` | LOCKED | 5 | 4 |
+| Y | Trajectories and treatments | `tracker/PHASE-Y-trajectories-treatments.md` | LOCKED | 5 | 5 |
+| Z | Pattern assistant | `tracker/PHASE-Z-pattern-assistant.md` | LOCKED | 3 | 3 |
 
-Total 108 live rows. For Test Your Cascade: phases A, B, then M, then rows C0 to C2, then N (N7 also needs D2).
+Total 137 live rows. For Test Your Cascade: phases A, B, then M, then rows C0 to C2, then N (N7 also needs D2).
 
 ## Logs
 
-`tracker/LOG.md` (last 10 lines, newest first). Older: `docs/archive/LOG.md` (write only).
+`tracker/LOG.md` (newest first); older: `docs/archive/LOG.md` (write only).

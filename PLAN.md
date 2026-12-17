@@ -23,5 +23,8 @@ Owner and content owner: Avinash (`avi33tbtt`). Reference repos: cohort app `553
 | CS5 views, evidence, quality | `plan/cascade/CS5-views-evidence.md` |
 | CS6 registry, AI review, sharing, incremental | `plan/cascade/CS6-knowledge.md` |
 | CS7 acceptance tests, out of scope | `plan/cascade/CS7-acceptance.md` |
+| §14 robustness, comparison | `plan/13-evidence-comparison.md` |
+| §15 workbench, cross-dataset | `plan/14-workbench-crossdataset.md` |
+| §16 trajectories, assistant, not to add | `plan/15-trajectory-meds-assistant.md` |
 
 Tracker: `TRACKER.md` and `tracker/`. Archiving rules: `TRACKER.md`, "Archiving".

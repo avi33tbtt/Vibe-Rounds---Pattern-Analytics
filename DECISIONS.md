@@ -44,6 +44,17 @@ PD-19 to PD-22, PD-24 and PD-26 come from the owner's Cascade specification. PD-
 | PD-25 | Episodes (PROPOSED) | Same patient and code within the episode gap = one episode. Demo gaps: Observation 1 day, Condition 30 days. |
 | PD-26 | Population vs patient | Association mining and patient anomaly detection are separate operations; one patient is never a population finding. |
 
+## Enhancement decisions (added 2026-12-17)
+
+Added at the owner's request from a review of the plan and tracker. Detail is Claude's wording; a change is a new row.
+
+| ID | Decision | Position |
+|----|----------|----------|
+| PD-27 | Future phases and variations | Phases U to Z come after the existing phases, U (robustness) first. A sensitivity variation is stored against the base version: it is not a new version (clarifies PD-4) and never changes a status by itself. |
+| PD-28 | Evidence presentation | Dimensions are shown separately, with no combined confidence score. Conflicting results are surfaced, never replaced by the newest. |
+| PD-29 | Comparisons | Cohort comparisons are crude and labelled so (PD-9). Adjusted analysis is a later, separately validated capability and needs a new decision. |
+| PD-30 | Scope limits | No diagnosis, treatment or prescribing recommendation, unvalidated risk prediction, real-time alerts, general chatbot, second FHIR pipeline or live multi-site exchange. |
+
 ## Answers to the open questions (from plan section 3)
 
 | # | Question | Accepted answer |

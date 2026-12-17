@@ -13,7 +13,7 @@ Core idea: FHIR (structure) + terminology (meaning) + context + time = a Context
 **Planning stage, no application code yet.** Programme stage: phase A (foundation). Read these first:
 
 - [`PLAN.md`](PLAN.md): plan index; the plan is in small files under `plan/`, including Cascade in `plan/cascade/`.
-- [`DECISIONS.md`](DECISIONS.md): decisions PD-1 to PD-26.
+- [`DECISIONS.md`](DECISIONS.md): decisions PD-1 to PD-30.
 - [`TRACKER.md`](TRACKER.md): rules, split-first rule, snapshot, phase list. Task rows are in `tracker/PHASE-*.md`.
 
 Related apps (read-only references): [cohort app](https://github.com/avi33tbtt/VibeRounds-Clinical-Analytics-App), [case app](https://github.com/avi33tbtt/VibeRounds-Case-Based-Clinical-Analytics-App).

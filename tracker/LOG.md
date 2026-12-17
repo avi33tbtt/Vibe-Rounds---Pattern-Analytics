@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-17 | ENHANCE | zip pa-enhance-2026-12-17 | Added future locked phases U to Z (29 rows), plan §14 to §16, PD-27 to PD-30. Docs only, no code. |
 | 2026-12-16 | CASCADE | pushed direct | Cascade plan and phases M to T added; plan split into plan/; archive under docs/archive/; tools/tracker.js added. |
 | 2026-12-16 | A3f | zip pa-A3f-2026-12-16 | security wired into server.js (audit, gate, viewer); case-sensitive routing closes a /API/ gate bypass; auth-wiring.test.js 5 pass; npm test + security selftest ok. |
 | 2026-12-16 | A3e | zip pa-A3e-2026-12-16 | Audit selftest fixtures now this app's routes and roles; no body or patient field logged (mutation-checked). security.js --selftest passes all 3 sections. |
@@ -11,4 +12,3 @@
 | 2026-12-16 | A3a | pushed direct | `security.js`, `login.html` copied unchanged from 5536c27 (cmp identical); `docs/COPIED.md` started. Unedited `security.js --selftest` passes (3 sections). |
 | 2026-12-16 | A3 | pushed direct | A3 was size M: split into A3a to A3g (copy, roles, route permissions, audit rules, audit tests, wiring, login page). Tracker only, no code. |
 | 2026-12-16 | A2 | zip pa-A2-2026-12-16 | Express 5 skeleton: /health, page shell (10 tabs, markers), package.json; deps express and dotenv only. 3 tests + selftest pass. No data routes. |
-| 2026-12-16 | A1 | zip pa-A1-2026-12-16 | `DECISIONS.md` (PD-1 to PD-18 accepted), `README.md` skeleton, `.gitignore`, `.env.example`. Docs only; no tests needed. |
