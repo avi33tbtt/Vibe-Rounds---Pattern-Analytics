@@ -26,5 +26,6 @@ Owner and content owner: Avinash (`avi33tbtt`). Reference repos: cohort app `553
 | §14 robustness, comparison | `plan/13-evidence-comparison.md` |
 | §15 workbench, cross-dataset | `plan/14-workbench-crossdataset.md` |
 | §16 trajectories, assistant, not to add | `plan/15-trajectory-meds-assistant.md` |
+| §17 final shape, flagship, releases | `plan/16-final-shape.md` |
 
 Tracker: `TRACKER.md` and `tracker/`. Archiving rules: `TRACKER.md`, "Archiving".

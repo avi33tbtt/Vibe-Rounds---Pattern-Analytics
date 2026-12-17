@@ -20,7 +20,7 @@ Reference repos (clone only when a row's Notes name a file to copy): cohort app 
 8. **Deliver** one zip `pa-<id>-<date>.zip` of repo-relative new and changed files only, always including the updated phase and archive files, this index (snapshot line only) and `tracker/LOG.md`. Finished row: `node tools/tracker.js done <id> "what was done"` (moves it to the archive). One new log line, 200 characters max. Show `unzip -l`. Summary 2 to 4 sentences, then: "Extract at the repo root, commit, push." If the owner says "push direct", commit and push instead and log "pushed direct".
 9. Replies short: no recap of finished work, no long code echo. One row in flight at a time.
 
-Other commands: `status` (snapshot and next row only), `redo <id>`, `skip <id>`, `split <id>`, `start phase <X>`, `unlock all` (opens every phase except I-cases), `done <id>`, `do next x2` (only when both next rows are `S` and tiny: docs, tests or a few lines).
+Other commands: `status`, `redo <id>`, `skip <id>`, `split <id>`, `start phase <X>`, `unlock all` (opens every phase except I-cases), `done <id>`, `do next x2` (only when both next rows are `S` and tiny: docs, tests or a few lines).
 
 Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: `S` `M` `L`.
 
@@ -32,36 +32,34 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 
 ## SNAPSHOT
 
-- Last delivered: B7 (2026-12-18).
-- **Next row: B8** (`tracker/PHASE-B-data-in-contextual-elements.md`), size S.
-- A done, B open, rest LOCKED.
+- Last delivered: plan final shape (2026-12-18).
+- **Next row: B10** (`tracker/PHASE-B-data-in-contextual-elements.md`), size S.
+- A done; B, M, N, D open (D4 on stays LOCKED rows); rest LOCKED.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16. Phase I-cases needs its own "start phase I-cases".
-- PD-23, PD-25 proposed.
+- PD-23, PD-25, PD-31 to PD-34 proposed.
 
-## PHASES (recommended order; "do next" follows this table)
+## PHASES (release order, §17; "do next" follows this table)
 
 | Phase | Name | File | Status | Rows | M/L |
 |-------|------|------|--------|------|-----|
 | A | Foundation | `tracker/PHASE-A-foundation.md` | DONE | 0 | 0 |
-| B | Data in, contextual elements | `tracker/PHASE-B-data-in-contextual-elements.md` | OPEN | 2 | 0 |
-| M | Cascade event foundation | `tracker/PHASE-M-cascade-foundation.md` | LOCKED | 4 | 0 |
-| C | Pattern Miner | `tracker/PHASE-C-pattern-miner.md` | LOCKED | 15 | 8 |
-| N | Test Your Cascade | `tracker/PHASE-N-test-your-cascade.md` | LOCKED | 7 | 2 |
-| D | Pattern Registry | `tracker/PHASE-D-pattern-registry.md` | LOCKED | 9 | 3 |
+| B | Data in, contextual elements | `tracker/PHASE-B-data-in-contextual-elements.md` | OPEN | 5 | 0 |
+| M | Cascade event foundation | `tracker/PHASE-M-cascade-foundation.md` | OPEN | 8 | 0 |
+| N | Test Your Cascade | `tracker/PHASE-N-test-your-cascade.md` | OPEN | 12 | 2 |
+| D | Pattern Registry | `tracker/PHASE-D-pattern-registry.md` | OPEN | 9 | 3 |
+| F | Human review | `tracker/PHASE-F-human-review.md` | LOCKED | 5 | 1 |
+| E | AI review | `tracker/PHASE-E-ai-review.md` | LOCKED | 4 | 2 |
+| C | Pattern Miner | `tracker/PHASE-C-pattern-miner.md` | LOCKED | 12 | 8 |
+| G | Revalidation | `tracker/PHASE-G-revalidation.md` | LOCKED | 4 | 1 |
 | O | Cascade discovery | `tracker/PHASE-O-cascade-discovery.md` | LOCKED | 6 | 2 |
 | P | Recurrence | `tracker/PHASE-P-recurrence.md` | LOCKED | 3 | 0 |
 | Q | Unexpected and anomalies | `tracker/PHASE-Q-unexpected-anomalies.md` | LOCKED | 3 | 1 |
 | R | Cascade views and evidence | `tracker/PHASE-R-cascade-views.md` | LOCKED | 4 | 2 |
-| E | AI review | `tracker/PHASE-E-ai-review.md` | LOCKED | 4 | 2 |
-| F | Human review | `tracker/PHASE-F-human-review.md` | LOCKED | 5 | 1 |
 | S | Cascade in review, registry and sharing | `tracker/PHASE-S-cascade-knowledge.md` | LOCKED | 3 | 0 |
-| G | Revalidation | `tracker/PHASE-G-revalidation.md` | LOCKED | 4 | 1 |
-| T | Incremental discovery | `tracker/PHASE-T-incremental.md` | LOCKED | 2 | 1 |
 | H | Relationships | `tracker/PHASE-H-relationships.md` | LOCKED | 4 | 2 |
+| T | Incremental discovery | `tracker/PHASE-T-incremental.md` | LOCKED | 2 | 1 |
 | I | Research sharing | `tracker/PHASE-I-research-sharing.md` | LOCKED | 7 | 2 |
-| I-cases | De-identified case sharing | `tracker/PHASE-I-cases-de-identified-case-sharing.md` | LOCKED | 4 | 2 |
 | J | External validation | `tracker/PHASE-J-external-validation.md` | LOCKED | 4 | 2 |
-| K | Links to other apps | `tracker/PHASE-K-links-to-other-apps.md` | LOCKED | 3 | 2 |
 | L | Hardening and docs | `tracker/PHASE-L-hardening-and-docs.md` | LOCKED | 5 | 3 |
 | U | Evidence robustness | `tracker/PHASE-U-evidence-robustness.md` | LOCKED | 6 | 4 |
 | V | Cohort comparison | `tracker/PHASE-V-cohort-comparison.md` | LOCKED | 5 | 3 |
@@ -69,8 +67,10 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 | X | Cross-dataset knowledge | `tracker/PHASE-X-cross-dataset.md` | LOCKED | 5 | 4 |
 | Y | Trajectories and treatments | `tracker/PHASE-Y-trajectories-treatments.md` | LOCKED | 5 | 5 |
 | Z | Pattern assistant | `tracker/PHASE-Z-pattern-assistant.md` | LOCKED | 3 | 3 |
+| K | Links to other apps | `tracker/PHASE-K-links-to-other-apps.md` | LOCKED | 3 | 2 |
+| I-cases | De-identified case sharing | `tracker/PHASE-I-cases-de-identified-case-sharing.md` | LOCKED | 4 | 2 |
 
-Total 127 live rows. For Test Your Cascade: phases A, B, then M, then rows C0 to C2, then N (N7 also needs D2).
+Total 136 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
 
 ## Logs
 

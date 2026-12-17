@@ -4,9 +4,6 @@ Status: **LOCKED** (waits for "start phase C"). Rules: `TRACKER.md`. Ref files: 
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| C0 | B6 | S | `fixtures/planted/`: small synthetic dataset with planted patterns (association, order, anomaly, no-effect pairs) and the expected numbers in `expected.json` | LOCKED |  | §3 Q3 | needed by every miner test |
-| C1 | B5 | S | `stats.js`: 2x2 measures, odds ratio and CI, Fisher exact, BH-FDR, sign test, median/MAD; every function checked against hand-computed values | LOCKED |  | §5.2 | pure, no DB |
-| C2 | C1 | S | `pattern-def.js`: canonical definition JSON, validator, `definition_hash`, kind-specific schema; test | LOCKED |  | PD-4 |  |
 | C3 | C2, C0 | M | `miner-assoc.js` part 1: candidate generation from a chosen code scope; SQL for patient-level 2x2 counts with small-cell rule | LOCKED |  | §5.2 |  |
 | C4 | C3 | L | `miner-assoc.js` part 2: statistics, FDR across run, status assignment; planted-fixture test | LOCKED |  | §5.2, PD-11 |  |
 | C5 | C2, C0 | M | `miner-seq.js` part 1: first-A-then-first-B within window; counts for before, after, same day, neither | LOCKED |  | §5.2, PD-12 |  |

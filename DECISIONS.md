@@ -55,6 +55,15 @@ Added at the owner's request from a review of the plan and tracker. Detail is Cl
 | PD-29 | Comparisons | Cohort comparisons are crude and labelled so (PD-9). Adjusted analysis is a later, separately validated capability and needs a new decision. |
 | PD-30 | Scope limits | No diagnosis, treatment or prescribing recommendation, unvalidated risk prediction, real-time alerts, general chatbot, second FHIR pipeline or live multi-site exchange. |
 
+## Final-shape decisions (PROPOSED by Claude, 2026-12-18; change = new row)
+
+| ID | Decision | Position |
+|----|----------|----------|
+| PD-31 | Order of work | One complete path for one question (§17) is built before automatic discovery. Extends PD-21. |
+| PD-32 | Answer states | A tested question ends in one of the §17 states. Absence of a record is never a negative finding. |
+| PD-33 | Bias checks | Crude figures are shown beside strata; no adjusted model (PD-9, PD-23, PD-29 stand). |
+| PD-34 | Proof of correctness | Synthetic data with planted, null, confounded and non-replicating effects. It shows the machinery works, not that the app has clinical value. |
+
 ## Answers to the open questions (from plan section 3)
 
 | # | Question | Accepted answer |
