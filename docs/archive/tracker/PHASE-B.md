@@ -8,3 +8,4 @@
 | B2b | B2a | S | `import-client.js` (browser module, pure functions): read files, parse JSON/NDJSON, split bundles into chunks under the size limit, local check; `--selftest` | DONE | 2026-12-17 | §8 | import-client.js: parse JSON/NDJSON, local check, chunking under size limit; selftest and 4 tests |
 | B2c | B2a, B2b | S | Wire chunked send to the import route with progress and per-chunk result report | DONE | 2026-12-17 | §8 | Chunked send from Data tab: password, attested:true, progress, per-part report; helper served at /import-client.js; 6 UI tests |
 | B2d | B2c | S | Retry of failed chunks, summary counts, 390 px and 1280 px, keyboard line per result; route-level test of chunk retry | DONE | 2026-12-17 | §8 | Retry of failed parts, running totals, focusable result lines, 390 px CSS; route-level retry tests |
+| B3 | B1 | S | Copy `terminology.js`, `knowledge.js`; terminology status strip | SPLIT |  | §4.2 |  |
