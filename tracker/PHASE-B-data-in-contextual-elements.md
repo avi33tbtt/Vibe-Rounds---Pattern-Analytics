@@ -4,7 +4,6 @@ Status: **OPEN** (started 2026-12-17). Rules: `TRACKER.md`. Ref files: `PLAN.md`
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| B3b | B3a | S | Copy `population.js`, `knowledge.js` byte for byte (cohort `5536c27`); rows and a note in `docs/COPIED.md`; `node knowledge.js --selftest` passes | TODO |  | §4.2 | needs `population.js`, not in the plan list; `./analytics` is lazy and not copied; do not wire its routes (FHIR connector uses the network) |
 | B3c | B3a | S | Terminology status strip on the Data tab: demo dictionary label, systems and code counts from `terminology.js`; test | TODO |  | §8 | read-only, textContent only |
 | B4 | B1 | S | `cce-time.js`: primary-time table per resource type, kinds, precision parser, comparison rule (same-day = simultaneous); `--selftest` | TODO |  | §5.1, PD-12 | pure functions, no DB |
 | B5 | B4 | L | `cce.js` part 1: SQL builder for `cce_<batch>` from Condition, Encounter, Observation | TODO |  | §5.1 | parameterised, scoped views |

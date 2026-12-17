@@ -15,3 +15,17 @@ test('the copies are not wired into the server yet', () => {
   const server = require('fs').readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
   assert.ok(!/terminology/.test(server));
 });
+
+// Row B3b
+for (const [file, expect] of [['knowledge.js', /all self-tests passed/], ['population.js', /all checks passed/]]) {
+  test(`${file} --selftest passes`, () => {
+    assert.match(execFileSync('node', [path.join(__dirname, '..', file), '--selftest'], { timeout: 120000 }).toString(), expect);
+  });
+}
+
+test('knowledge.js and population.js are not wired into the server or any route file', () => {
+  const fs = require('fs');
+  for (const f of ['server.js', 'import-routes.js']) {
+    assert.ok(!/knowledge|population/.test(fs.readFileSync(path.join(__dirname, '..', f), 'utf8')), f);
+  }
+});

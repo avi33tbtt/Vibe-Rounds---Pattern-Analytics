@@ -10,3 +10,4 @@
 | B2d | B2c | S | Retry of failed chunks, summary counts, 390 px and 1280 px, keyboard line per result; route-level test of chunk retry | DONE | 2026-12-17 | §8 | Retry of failed parts, running totals, focusable result lines, 390 px CSS; route-level retry tests |
 | B3 | B1 | S | Copy `terminology.js`, `knowledge.js`; terminology status strip | SPLIT |  | §4.2 |  |
 | B3a | B1 | S | Copy `terminology.js`, `terminology-files.js` byte for byte from the cohort app `5536c27`; rows in `docs/COPIED.md`; both `--selftest` pass | DONE | 2026-12-17 | §4.2 | Copied terminology.js and terminology-files.js unedited from cohort 5536c27; selftests and 3 tests pass |
+| B3b | B3a | S | Copy `population.js`, `knowledge.js` byte for byte (cohort `5536c27`); rows and a note in `docs/COPIED.md`; `node knowledge.js --selftest` passes | DONE | 2026-12-17 | §4.2 | Copied population.js and knowledge.js unedited from cohort 5536c27; selftests pass; not wired |

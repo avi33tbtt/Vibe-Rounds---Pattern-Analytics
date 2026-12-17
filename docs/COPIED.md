@@ -14,6 +14,8 @@ Sources: cohort app https://github.com/avi33tbtt/VibeRounds-Clinical-Analytics-A
 | `interop/vibe-emr.json` | case app | `52a724f` | `7f66047eaeb8104d5f050de59c197d83fb552f276b74f1c3fbda53ed91625be3` | `7f66047eaeb8104d5f050de59c197d83fb552f276b74f1c3fbda53ed91625be3` | no | none (B1a) |
 | `terminology.js` | cohort app | `5536c27` | `e3ea588e645f304c024d9961357d71e008750adb4788144bf68d1750206a6680` | `e3ea588e645f304c024d9961357d71e008750adb4788144bf68d1750206a6680` | no | none (B3a) |
 | `terminology-files.js` | cohort app | `5536c27` | `291e54370ad125d130b0b05730d9316cf7f516d393821a3d91ab0ad0024b6817` | `291e54370ad125d130b0b05730d9316cf7f516d393821a3d91ab0ad0024b6817` | no | none (B3a) |
+| `population.js` | cohort app | `5536c27` | `fb5e1044d1aba5556c2e7b1e8418fcc288f28da277e5ea1a0084e84a579c41fc` | `fb5e1044d1aba5556c2e7b1e8418fcc288f28da277e5ea1a0084e84a579c41fc` | no | none (B3b) |
+| `knowledge.js` | cohort app | `5536c27` | `0f78ad7c505f463f727e08ff0f0c53cd0cc1739777c350999f7d162569fff6fd` | `0f78ad7c505f463f727e08ff0f0c53cd0cc1739777c350999f7d162569fff6fd` | no | none (B3b) |
 
 ## Notes
 
@@ -27,3 +29,4 @@ Sources: cohort app https://github.com/avi33tbtt/VibeRounds-Clinical-Analytics-A
 - B1a (2026-12-17): copied from the Case app https://github.com/avi33tbtt/VibeRounds-Case-Based-Clinical-Analytics-App. `interop/` comes originally from the EMR repo (`interop/PROVENANCE.json`).
 
 - B3a (2026-12-18): `terminology.js` and `terminology-files.js` copied byte for byte from the cohort app (`cmp` identical). Both `--selftest` pass unedited. Not wired into `server.js`. `terminology-files.js` can start child processes and read server paths: it is not reachable from any route until a row wires it.
+- B3b (2026-12-18): `population.js` and `knowledge.js` copied byte for byte from the cohort app (`cmp` identical). `knowledge.js` requires `./population` and `./terminology-files` when loaded, so `population.js` came along although the plan list does not name it. `node knowledge.js --selftest` and `node population.js --selftest` pass unedited. `./analytics` is only required lazily inside the enrichment-candidates section and is not copied: that section is unusable here until a row decides otherwise. Not wired into `server.js`: its routes (SNOMED query, cohort graph, FHIR server connector with outbound network calls) stay unreachable until a row reviews them against PD-13 and PD-17.
