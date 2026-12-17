@@ -1,4 +1,4 @@
-// VibeRounds Pattern Analytics: the Contextual Clinical Element view cce_<batch>, part 1 (rows B5b to B5d, plan 5.1).
+// VibeRounds Pattern Analytics: the Contextual Clinical Element view cce_<batch>, (rows B5b to B5d and B6, plan 5.1).
 // SQL text only, no database here. The only thing put into the SQL is a checked batch suffix; no data values.
 // system and code are the first coding, as the importer stores them. A missing value stays null.
 // Self-test: node cce.js --selftest
@@ -43,14 +43,36 @@ const encounterSql = (batch) => part('fhir_encounter', 'Encounter', batch, {
   system: json('class,system'), code: json('class,code'), display: json('class,display')
 });
 
-// Row B6 adds more parts. The column list must stay the same for CREATE OR REPLACE VIEW to work.
-const PARTS = [conditionSql, observationSql, encounterSql];
+// fhir_medication holds both types, and each has its own time rule, so each gets its own part.
+const medication = (type, over) => (batch) => `${part('fhir_medication', type, batch, {
+  system: json('medicationCodeableConcept,coding,0,system'), code: json('medicationCodeableConcept,coding,0,code'),
+  display: `COALESCE(${json('medicationCodeableConcept,coding,0,display')}, ${json('medicationCodeableConcept,text')})`,
+  ...over
+})}\nWHERE fhir_resource_type = '${type}'`;
+const medicationRequestSql = medication('MedicationRequest');
+const medicationStatementSql = medication('MedicationStatement', {   // R4 names the encounter `context` here
+  encounter: ENCOUNTER_REF.replace('{encounter,reference}', '{context,reference}')
+});
+const procedureSql = (batch) => part('fhir_procedure', 'Procedure', batch);
+const immunizationSql = (batch) => part('fhir_immunization', 'Immunization', batch, {
+  system: json('vaccineCode,coding,0,system'), code: json('vaccineCode,coding,0,code'),
+  display: `COALESCE(${json('vaccineCode,coding,0,display')}, ${json('vaccineCode,text')})`
+});
+// The importer leaves urn:uuid: on an allergy's patient id, so it is removed here to match the other parts.
+const allergySql = (batch) => part('fhir_allergy', 'AllergyIntolerance', batch, {
+  patient: `regexp_replace(patient_id, '^urn:uuid:', '')`
+});
+
+// The column list must stay the same for CREATE OR REPLACE VIEW to work.
+const PARTS = [conditionSql, observationSql, encounterSql, medicationRequestSql, medicationStatementSql,
+  procedureSql, immunizationSql, allergySql];
 function viewSql(batch) {
   if (!validSuffix(batch)) throw new Error('Invalid batch id');
   return `CREATE OR REPLACE VIEW cce_${batch} AS\n${PARTS.map((p) => p(batch)).join('\nUNION ALL\n')};`;
 }
 
-module.exports = { COLUMNS, conditionSql, observationSql, encounterSql, viewSql };
+module.exports = { COLUMNS, conditionSql, observationSql, encounterSql, medicationRequestSql,
+  medicationStatementSql, procedureSql, immunizationSql, allergySql, viewSql };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -62,9 +84,13 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.ok(observationSql('demo').endsWith('FROM fhir_observation_demo'));
   assert.throws(() => observationSql('x y'), /Invalid batch/);
   assert.deepStrictEqual(names(encounterSql('demo')), [...COLUMNS]);
+  for (const f of [medicationRequestSql, medicationStatementSql, procedureSql, immunizationSql, allergySql]) {
+    assert.deepStrictEqual(names(f('demo').split('\nWHERE ')[0]), [...COLUMNS]);
+    assert.throws(() => f('x y'), /Invalid batch/);
+  }
   const view = viewSql('demo');
   assert.ok(view.startsWith('CREATE OR REPLACE VIEW cce_demo AS\n'));
-  assert.strictEqual(view.split('\nUNION ALL\n').length, 3);
+  assert.strictEqual(view.split('\nUNION ALL\n').length, 8);
   assert.throws(() => viewSql('demo; --'), /Invalid batch/);
   console.log('cce.js selftest: ok');
 }

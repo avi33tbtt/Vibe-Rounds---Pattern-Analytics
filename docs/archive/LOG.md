@@ -32,3 +32,4 @@
 | 2026-12-18 | B2c | pushed direct | Data tab sends chunks with progress and per-part report; /import-client.js served. 21 tests pass; stubbed run ok. |
 | 2026-12-18 | B2d | pushed direct | Retry of failed parts, totals, focusable lines, narrow-screen CSS; 3 route retry tests. 26 related tests pass. B2 done. |
 | 2026-12-18 | B3 | pushed direct | Split B3 (M) into B3a to B3c (all S); knowledge.js needs population.js and terminology-files.js. Tracker only. Next: B3a. |
+| 2026-12-18 | B3a | pushed direct | Copied terminology.js, terminology-files.js unedited (cohort 5536c27); COPIED.md rows; selftests and 3 tests pass. |

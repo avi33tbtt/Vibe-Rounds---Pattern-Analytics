@@ -20,7 +20,13 @@ test('Observation part has the value columns and leaves flag null', () => {
   assert.ok(sql.includes("'{valueQuantity,value}'") && sql.includes('NULL::text AS flag'));
 });
 
-test('the view joins three parts over one batch', () => {
+test('the view joins all parts over one batch', () => {
   const sql = C.viewSql('b1');
-  for (const t of ['diagnosis', 'observation', 'encounter']) assert.ok(sql.includes(`FROM fhir_${t}_b1`), t);
+  for (const t of ['diagnosis', 'observation', 'encounter', 'medication', 'procedure', 'immunization', 'allergy']) assert.ok(sql.includes(`FROM fhir_${t}_b1`), t);
+});
+
+test('each medication type keeps its own rows and time kind', () => {
+  assert.ok(C.medicationRequestSql('b1').endsWith("WHERE fhir_resource_type = 'MedicationRequest'"));
+  assert.ok(C.medicationRequestSql('b1').includes("'recorded'::text AS t_kind"));
+  assert.ok(C.medicationStatementSql('b1').includes("'effective'::text AS t_kind"));
 });

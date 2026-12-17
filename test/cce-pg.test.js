@@ -13,11 +13,21 @@ const { COLUMNS, viewSql } = require('../cce');
 const url = process.env.SMOKE_DATABASE_URL;
 if (!url) console.log('SKIP cce-pg: SMOKE_DATABASE_URL is not set, nothing was checked on PostgreSQL.');
 
-const TYPES = ['Condition', 'Observation', 'Encounter'];
+const TYPES = ['Condition', 'Observation', 'Encounter', 'MedicationRequest', 'MedicationStatement',
+  'Procedure', 'Immunization', 'AllergyIntolerance'];
 const dir = path.join(__dirname, 'fixtures', 'bundles');
 const resources = fs.readdirSync(dir).flatMap((f) => JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')).entry.map((e) => e.resource));
+// One synthetic resource for each row B6 type, so none depends on what the fixtures happen to hold.
+const who = { reference: 'urn:uuid:p-extra' };
+const code = { coding: [{ system: 'urn:test', code: 'x1', display: 'Test item' }] };
+resources.push(
+  { resourceType: 'MedicationRequest', id: 'x-mr', subject: who, medicationCodeableConcept: code, authoredOn: '2020-01-02' },
+  { resourceType: 'MedicationStatement', id: 'x-ms', subject: who, medicationCodeableConcept: code, effectivePeriod: { start: '2020-02', end: '2020-03' } },
+  { resourceType: 'Procedure', id: 'x-pr', subject: who, code, performedDateTime: '2020-03-04T10:00:00+05:45' },
+  { resourceType: 'Immunization', id: 'x-im', patient: who, vaccineCode: code, occurrenceDateTime: '2020' },
+  { resourceType: 'AllergyIntolerance', id: 'x-al', patient: who, code, onsetDateTime: 'unknown' });
 
-test('cce_<batch> has one row per Condition, Observation and Encounter, with the times timeOf gives', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+test('cce_<batch> has one row per clinical resource, with the times timeOf gives', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
   const { Client } = require('pg');
   const batch = `ccetest_${process.pid}`;
   const db = new Client({ connectionString: url });
@@ -43,7 +53,8 @@ test('cce_<batch> has one row per Condition, Observation and Encounter, with the
       assert.ok(row, r.id);
       const t = timeOf(r);
       assert.deepStrictEqual([row.t, row.t_kind, row.t_precision, row.t_end], [t.t, t.t_kind, t.t_precision, t.t_end], r.id);
-      assert.strictEqual(row.patient, r.subject.reference.replace(/^(urn:uuid:|Patient\/)/, ''), r.id);
+      assert.strictEqual(row.patient, (r.subject || r.patient).reference.replace(/^(urn:uuid:|Patient\/)/, ''), r.id);
+      if (r.id.startsWith('x-')) assert.deepStrictEqual([row.system, row.code, row.display], ['urn:test', 'x1', 'Test item'], r.id);
       const q = r.valueQuantity;
       assert.strictEqual(row.value_num === null ? null : Number(row.value_num), q && typeof q.value === 'number' ? q.value : null, r.id);
     }
