@@ -1,13 +1,13 @@
 # Copied modules
 
-Modules copied from other VibeRounds repos (PD-1): copy, do not edit in place; every edit is listed here by the row that made it. Row A4 adds the staleness test.
+Modules copied from other VibeRounds repos (PD-1): copy, do not edit in place; every edit is listed here by the row that made it. `test/copy-staleness.test.js` checks every row: a file that differs from its current sha256 fails, so an edit must update this table.
 
 Sources: cohort app https://github.com/avi33tbtt/VibeRounds-Clinical-Analytics-App (pinned `5536c27`, 2026-12-15).
 
-| File | Source repo | Pinned commit | Base sha256 (as copied) | Edited? | Edits (row) |
-|------|-------------|---------------|-------------------------|---------|-------------|
-| `security.js` | cohort app | `5536c27` | `72ab5a1404e8aa3390b93f89b9e9e47e5f1b2bf5924f0b04b288b8a9ddfa170a` | yes | A3b: `ROLES` only (reviewer gains `patterns:run`, `patterns:ai-review`; new `user` role). A3c: `ROUTE_PERMISSIONS` replaced; route asserts in the auth selftest replaced. A3d: audit `RULES`, `BODY_KEYS`, `CAPTURE` replaced. A3e: audit selftest fixtures replaced |
-| `login.html` | cohort app | `5536c27` | `2a4fd49d036798f2a89933f7de5ea8f230a1530e99509ac4430f7bf9f4754d31` | not yet | none yet (A3g branding is planned) |
+| File | Source repo | Pinned commit | Base sha256 (as copied) | Current sha256 | Edited? | Edits (row) |
+|------|-------------|---------------|-------------------------|----------------|---------|-------------|
+| `security.js` | cohort app | `5536c27` | `72ab5a1404e8aa3390b93f89b9e9e47e5f1b2bf5924f0b04b288b8a9ddfa170a` | `1047504e9c1eb8c20d270776eacafc203fb6d439d92f828e6d5dcbd1af5ffbc7` | yes | A3b: `ROLES` only (reviewer gains `patterns:run`, `patterns:ai-review`; new `user` role). A3c: `ROUTE_PERMISSIONS` replaced; route asserts in the auth selftest replaced. A3d: audit `RULES`, `BODY_KEYS`, `CAPTURE` replaced. A3e: audit selftest fixtures replaced |
+| `login.html` | cohort app | `5536c27` | `2a4fd49d036798f2a89933f7de5ea8f230a1530e99509ac4430f7bf9f4754d31` | `1249d1b9d18c52e21e45dbd900a69cf871faeaa8067b2ed3db6f2f3611d5fb13` | yes | A3g: title, heading, data-use line; `/about` link and its style removed |
 
 ## Notes
 
@@ -17,3 +17,4 @@ Sources: cohort app https://github.com/avi33tbtt/VibeRounds-Clinical-Analytics-A
 - A3d (2026-12-16): audit rule tables replaced (rules, `BODY_KEYS`, `CAPTURE`); hash chain, middleware, store and viewer routes untouched. `BODY_KEYS` = `batchId`, `runId`, `patternId`, `version`, `mode`, `decision`, `count` (the cohort keys `name`, `cohortId`, `maxPatients` are gone). `CAPTURE` is empty (the SQL and analytic captures belonged to cohort routes; helpers `scalars`, `sqlInfo`, `sha16` stay, `scalars` is still used for `req.auditDetails`). Beyond the row's list I added `pattern.save` and `relation.change` (routes in PLAN section 10) and `audit.view` for the log viewer. Categories: case packages are `phi`, aggregate packages `sharing`, the AI preview `external`. The audit self-test still holds cohort fixtures and fails until A3e.
 - A3e (2026-12-16): only the audit self-test changed (fixture routes, driver calls, assertions; all after the `module.exports.selftest` of the audit section). It now checks a rule per action, role outcomes for admin, reviewer, user and an unknown role (a refused call on a named route is logged under that route's action), and that none of ten marker strings placed in request bodies reaches the log. Checked by mutation: adding `note` to `BODY_KEYS` or deleting the `ai-preview` rule makes it fail. `node security.js --selftest` passes all three sections. Known, left as is (rule table, A3d): `audit.view` is throttled to once per 30 s per user and path; a refused attempt has no user yet, so it shares the key `null` with anonymous attempts and repeated refusals inside 30 s are logged once. Remove `throttle` on that rule if every refusal should be logged.
 - A3f (2026-12-16, no edit to the copy): `security.js` assumes the host app uses case sensitive routing. Its gate and audit recorder only match `/api/`, and Express routes `/API/x` to `/api/x` by default, so with the default an anonymous `GET /API/audit` returned the audit log (shown by removing the setting in `test/auth-wiring.test.js`). `server.js` now sets `case sensitive routing`. The cohort app and the case app use the same module: check that their `server.js` sets it too.
+- A3g (2026-12-17): branding edits only. The page has no `?next=` handling: it always goes to `/`, so there is no redirect target to restrict (`test/login-page.test.js`).
