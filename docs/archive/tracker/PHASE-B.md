@@ -27,3 +27,4 @@
 | B8 | B7, B10, B11 | S | Elements tab: dictionary table, time kinds present, missingness | SPLIT | 2026-12-18 | §8 | split into B8a to B8c |
 | B8a | B7, B10, B11 | S | Audit rule `elements.view` for `GET /api/elements*` in `security.js`; update `docs/COPIED.md`; test | DONE | 2026-12-17 | §8 | elements.view audit rule for GET /api/elements*; COPIED.md updated; selftest and tests pass |
 | B8b | B8a | S | `elements-routes.js`, wired in `server.js`: `GET /api/elements/batches` and `GET /api/elements?batch=` (dictionary: resource, system, code, display, count, patients, time kinds, precision; missingness); read-only pool; test | DONE | 2026-12-17 | §10 | elements-routes.js batches and dictionary, read-only pool; tests pass on PostgreSQL 16 |
+| B8c | B8b | S | Elements tab in `index.html`: batch picker, dictionary table, time kinds, missingness; test | DONE | 2026-12-17 | §8 | Elements tab: batch picker, dictionary, time kinds, missingness; tests pass |
