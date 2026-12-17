@@ -37,6 +37,20 @@ const observationSql = (batch) => part('fhir_observation', 'Observation', batch,
   value_code: json('valueCodeableConcept,coding,0,code')
 });
 
+// Each component of an Observation (systolic and diastolic blood pressure) is its own element. It has its own code and
+// value; patient, encounter, time and source_ref are the parent's. The parent row from observationSql stays.
+const COMPONENTS = `CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(json_content -> 'component') = 'array'`
+  + ` THEN json_content -> 'component' ELSE '[]'::jsonb END) AS c(item)`;
+const item = (path) => `c.item #>> '{${path}}'`;
+const itemNumber = (path) => `CASE WHEN jsonb_typeof(c.item #> '{${path}}') = 'number' THEN (${item(path)})::numeric END`;
+const componentSql = (batch) => `${part('fhir_observation', 'Observation', batch, {
+  system: item('code,coding,0,system'), code: item('code,coding,0,code'),
+  display: `COALESCE(${item('code,coding,0,display')}, ${item('code,text')})`,
+  value_num: `COALESCE(${itemNumber('valueQuantity,value')}, ${itemNumber('valueInteger')})`,
+  unit: `COALESCE(${item('valueQuantity,unit')}, ${item('valueQuantity,code')})`,
+  value_code: item('valueCodeableConcept,coding,0,code')
+})}\n${COMPONENTS}`;
+
 // An Encounter is its own encounter; its code is the class.
 const encounterSql = (batch) => part('fhir_encounter', 'Encounter', batch, {
   encounter: 'fhir_resource_id::text',
@@ -64,14 +78,14 @@ const allergySql = (batch) => part('fhir_allergy', 'AllergyIntolerance', batch, 
 });
 
 // The column list must stay the same for CREATE OR REPLACE VIEW to work.
-const PARTS = [conditionSql, observationSql, encounterSql, medicationRequestSql, medicationStatementSql,
+const PARTS = [conditionSql, observationSql, componentSql, encounterSql, medicationRequestSql, medicationStatementSql,
   procedureSql, immunizationSql, allergySql];
 function viewSql(batch) {
   if (!validSuffix(batch)) throw new Error('Invalid batch id');
   return `CREATE OR REPLACE VIEW cce_${batch} AS\n${PARTS.map((p) => p(batch)).join('\nUNION ALL\n')};`;
 }
 
-module.exports = { COLUMNS, conditionSql, observationSql, encounterSql, medicationRequestSql,
+module.exports = { COLUMNS, conditionSql, observationSql, componentSql, encounterSql, medicationRequestSql,
   medicationStatementSql, procedureSql, immunizationSql, allergySql, viewSql };
 
 if (require.main === module && process.argv.includes('--selftest')) {
@@ -83,6 +97,8 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.deepStrictEqual(names(observationSql('demo')), [...COLUMNS]);
   assert.ok(observationSql('demo').endsWith('FROM fhir_observation_demo'));
   assert.throws(() => observationSql('x y'), /Invalid batch/);
+  assert.deepStrictEqual(names(componentSql('demo').split('\nCROSS JOIN ')[0]), [...COLUMNS]);
+  assert.throws(() => componentSql('x y'), /Invalid batch/);
   assert.deepStrictEqual(names(encounterSql('demo')), [...COLUMNS]);
   for (const f of [medicationRequestSql, medicationStatementSql, procedureSql, immunizationSql, allergySql]) {
     assert.deepStrictEqual(names(f('demo').split('\nWHERE ')[0]), [...COLUMNS]);
@@ -90,7 +106,7 @@ if (require.main === module && process.argv.includes('--selftest')) {
   }
   const view = viewSql('demo');
   assert.ok(view.startsWith('CREATE OR REPLACE VIEW cce_demo AS\n'));
-  assert.strictEqual(view.split('\nUNION ALL\n').length, 8);
+  assert.strictEqual(view.split('\nUNION ALL\n').length, 9);
   assert.throws(() => viewSql('demo; --'), /Invalid batch/);
   console.log('cce.js selftest: ok');
 }

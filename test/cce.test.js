@@ -30,3 +30,9 @@ test('each medication type keeps its own rows and time kind', () => {
   assert.ok(C.medicationRequestSql('b1').includes("'recorded'::text AS t_kind"));
   assert.ok(C.medicationStatementSql('b1').includes("'effective'::text AS t_kind"));
 });
+
+test('Observation components get their own rows with the parent time', () => {
+  const sql = C.componentSql('b1');
+  assert.ok(sql.includes('jsonb_array_elements') && sql.includes("c.item #>> '{code,coding,0,code}'"));
+  assert.ok(C.viewSql('b1').includes('AS c(item)'));
+});

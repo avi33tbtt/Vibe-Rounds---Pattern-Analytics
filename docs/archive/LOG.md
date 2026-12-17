@@ -35,3 +35,4 @@
 | 2026-12-18 | B3a | pushed direct | Copied terminology.js, terminology-files.js unedited (cohort 5536c27); COPIED.md rows; selftests and 3 tests pass. |
 | 2026-12-18 | B3b | pushed direct | Copied population.js, knowledge.js unedited (cohort 5536c27); selftests and 8 tests pass; not wired; analytics.js not copied. |
 | 2026-12-18 | B3c | pushed direct | Terminology status strip and GET /api/terminology/status (demo label, counts). 44 related tests pass. B3 done. |
+| 2026-12-18 | B4 | pushed direct | cce-time.js: primary-time table, precision parser, compare (same day = simultaneous); selftest and 5 tests pass. |
