@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | N2d | pushed direct | cascade-test.js: batch run over eventsSql; counts, reasons and lag (315 and 235 days) equal planted A and B, also on PostgreSQL 16. Next: N3. |
 | 2026-12-18 | N2c | pushed direct | cascade-intervals.js: gap days, median and quartiles; month or year dates counted as not measurable, never guessed. Next: N2d. |
 | 2026-12-18 | N2b | pushed direct | classifyPatient and tally in cascade-match.js: six classes, exclusion reasons, age and sex filters; counts equal planted A and B. Next: N2c. |
 | 2026-12-18 | N2a | pushed direct | cascade-match.js: per-patient step matching, k-th episode time, unit-exact value rules; counts match planted A and B. Next: N2b. |
@@ -12,4 +13,3 @@
 | 2026-12-18 | C1 | pushed direct | stats.js: 2x2 measures, OR with CI, Fisher, BH-FDR, sign test, median/MAD; hand-computed tests pass. Next: C2. |
 | 2026-12-18 | C0 | pushed direct | tools/make-planted.js builds test/fixtures/planted (40 patients, expected.json); 7 tests pass. Next: C1. |
 | 2026-12-18 | M4 | pushed direct | cascade-time.js: windows, episodes, direction, six outcomes (PD-24); selftest and tests pass. Next: C0. |
-| 2026-12-18 | M3 | pushed direct | cce-events.js: duplicates counted once, originals kept; repeated-import test passes on PostgreSQL 16. Next: M4. |

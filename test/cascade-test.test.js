@@ -1,0 +1,92 @@
+// Row N2d tests: one batch through matcher and intervals, checked against datasets A and B in expected.json.
+// Pure part always runs; the PostgreSQL part needs SMOKE_DATABASE_URL (a throwaway database). Run: node --test test/cascade-test.test.js
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const T = require('../cascade-test');
+const { generate } = require('../tools/make-flagship');
+const { FHIR_TABLES, ORG_TABLE, ddlFor } = require('../fhir-tables');
+const { DEFS, mapResource, safeJson } = require('../fhir-map');
+const { viewSql } = require('../cce');
+const X = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'flagship', 'expected.json'), 'utf8'));
+const S = 'http://snomed.info/sct', el = (code, more) => ({ system: S, code, ...more });
+// diabetes cohort, repeated hypertension (2 episodes), then CKD within 600 days (the planted lags are 150 to 490 days)
+const HYP = { scope: { require: [el('44054006')] }, steps: [el('38341003', { min_episodes: 2 }), el('709044004')], window: 600 };
+const url = process.env.SMOKE_DATABASE_URL;
+if (!url) console.log('SKIP cascade-test PostgreSQL part: SMOKE_DATABASE_URL is not set, nothing was checked on PostgreSQL.');
+
+test('selftest passes', () => {
+  assert.match(execFileSync('node', [path.join(__dirname, '..', 'cascade-test.js'), '--selftest']).toString(), /selftest: ok/);
+});
+
+// planted answers shared by the pure and the database check
+function check(r, name) {
+  const f = X[name].flagship_dm2_repeated_htn_then_ckd, a = f.table.a_and_b, rep = a + f.table.a_only;
+  assert.strictEqual(r.total, 200);
+  assert.strictEqual(Object.values(r.by_class).reduce((x, y) => x + y, 0), 200);
+  assert.strictEqual(r.by_class.complete, a - f.ckd_onset_month_only);
+  assert.strictEqual(r.by_class.not_followed_up, f.short_follow_up_no_ckd);
+  assert.strictEqual(r.by_class.partial, rep - a - f.short_follow_up_no_ckd);
+  assert.strictEqual(r.by_class.no_first_step, 100 - rep - f.undated_htn_patients);
+  assert.strictEqual(r.by_class.alternative_order, 0);
+  assert.deepStrictEqual(r.excluded_by_reason, { cohort_missing: 100, imprecise_dates: f.ckd_onset_month_only, unusable_dates: f.undated_htn_patients });
+  assert.strictEqual(r.eligible, 200 - r.by_class.excluded);
+  // time from the second hypertension episode to CKD: day-precision patients only (month-only CKD dates are excluded, not guessed)
+  assert.strictEqual(r.intervals.patients, f.lag_days_n_day_precision);
+  assert.strictEqual(r.intervals.gaps[0].n_measured, f.lag_days_n_day_precision);
+  assert.strictEqual(r.intervals.gaps[0].median, f.lag_days_median_day_precision);
+  assert.strictEqual(r.intervals.span.median, f.lag_days_median_day_precision);
+  const done = new Set(r.patients.filter((p) => p.class === 'complete').map((p) => p.id));
+  assert.deepStrictEqual([...done].sort(), f.ckd_after_patients.filter((id) => done.has(id)).sort());   // every complete patient is a planted "CKD after" patient
+}
+
+// events and patients straight from the bundle, shaped like cce-events.js rows (Conditions and the last Encounter, which is the follow-up end)
+function fromBundle(name) {
+  const events = [], patients = [];
+  for (const { resource: r } of generate()[name].bundle.entry) {
+    if (r.resourceType === 'Patient') patients.push({ id: r.id, birth: r.birthDate, gender: r.gender || null });
+    if (r.resourceType === 'Condition') { const t = r.onsetDateTime || null; events.push({ patient: r.subject.reference.slice(8), resource: 'Condition', system: S, code: r.code.coding[0].code, t, t_precision: t ? (t.length === 10 ? 'day' : 'month') : null, value_num: null, unit: null, status: 'active' }); }
+    if (r.resourceType === 'Encounter') events.push({ patient: r.subject.reference.slice(8), resource: 'Encounter', system: null, code: null, t: r.period.start, t_precision: 'day', value_num: null, unit: null, status: 'finished' });
+  }
+  return { events, patients };
+}
+
+for (const name of ['A', 'B']) {
+  test(`${name}: pure run matches the planted counts and the planted lag`, () => {
+    const { events, patients } = fromBundle(name);
+    check(T.runCascade(events, patients, HYP), name);
+  });
+}
+
+test('a hypothesis that does not validate is refused, not run', () => {
+  assert.throws(() => T.runCascade([], [], { steps: [] }), /invalid hypothesis/);
+});
+
+for (const name of ['A', 'B']) {
+  test(`${name}: PostgreSQL batch run (eventsSql) matches the planted counts and lag`, { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+    const { Client } = require('pg');
+    const batch = `casctest_${name.toLowerCase()}_${process.pid}`;
+    const db = new Client({ connectionString: url });
+    await db.connect();
+    try {
+      for (const sql of ddlFor(batch)) await db.query(sql);
+      for (const { resource: r } of generate()[name].bundle.entry) {
+        const m = mapResource(r, r.id, safeJson(r), batch);
+        if (!m) continue;
+        const [key, values] = m, d = DEFS[key];
+        await db.query(`INSERT INTO ${d.tbl}_${batch} (${d.cols.join(', ')}) VALUES (${values.map((_, i) => `$${i + 1}`).join(', ')})`, values);
+      }
+      await db.query(viewSql(batch));
+      const r = await T.testBatch(db, batch, HYP);
+      assert.strictEqual(r.batch, batch);
+      check(r, name);
+    } finally {
+      await db.query(`DROP VIEW IF EXISTS cce_${batch}`);
+      for (const t of [...FHIR_TABLES.map((x) => x.tbl), ORG_TABLE]) await db.query(`DROP TABLE IF EXISTS ${t}_${batch}`);
+      await db.end();
+    }
+  });
+}
