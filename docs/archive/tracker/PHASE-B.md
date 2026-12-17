@@ -5,3 +5,4 @@
 | B1d | B1c | S | `POST /api/import/fhir`: attestation (PD-17), import password, batch transaction; test | DONE | 2026-12-17 | §10 | POST /api/import/fhir: password lock, attestation, one transaction; 4 tests pass; checked on PostgreSQL 16. |
 | B2 | B1 | M | Import tab UI: files or folder, check, chunked send, report, retry | SPLIT |  | §8 | one UI section |
 | B2a | B1 | S | Import tab shell in `index.html`: tab button, batch name field, attestation checkbox (PD-17, blocks send), file and folder pickers, file list | DONE | 2026-12-17 | §8 | Data tab shell: batch name, attestation gate, file and folder pickers, file list; 4 tests |
+| B2b | B2a | S | `import-client.js` (browser module, pure functions): read files, parse JSON/NDJSON, split bundles into chunks under the size limit, local check; `--selftest` | DONE | 2026-12-17 | §8 | import-client.js: parse JSON/NDJSON, local check, chunking under size limit; selftest and 4 tests |
