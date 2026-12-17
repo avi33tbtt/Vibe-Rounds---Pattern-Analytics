@@ -32,8 +32,8 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 
 ## SNAPSHOT
 
-- Last delivered: N5c (2026-12-18).
-- **Next row: N5d** (`tracker/PHASE-N-test-your-cascade.md`), size S.
+- Last delivered: N6a (2026-12-18).
+- **Next row: N6b** (`tracker/PHASE-N-test-your-cascade.md`), size S.
 - A, B, M done; N, D open (D4 on stays LOCKED rows); rest LOCKED.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16. Phase I-cases needs its own "start phase I-cases".
 - PD-23, PD-25, PD-31 to PD-34 proposed.
@@ -45,7 +45,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 | A | Foundation | `tracker/PHASE-A-foundation.md` | DONE | 0 | 0 |
 | B | Data in, contextual elements | `tracker/PHASE-B-data-in-contextual-elements.md` | DONE | 0 | 0 |
 | M | Cascade event foundation | `tracker/PHASE-M-cascade-foundation.md` | DONE | 0 | 0 |
-| N | Test Your Cascade | `tracker/PHASE-N-test-your-cascade.md` | OPEN | 11 | 0 |
+| N | Test Your Cascade | `tracker/PHASE-N-test-your-cascade.md` | OPEN | 7 | 0 |
 | D | Pattern Registry | `tracker/PHASE-D-pattern-registry.md` | OPEN | 9 | 3 |
 | F | Human review | `tracker/PHASE-F-human-review.md` | LOCKED | 5 | 1 |
 | E | AI review | `tracker/PHASE-E-ai-review.md` | LOCKED | 4 | 2 |

@@ -18,6 +18,7 @@ const TABLE = [
   ['POST', '/api/import/fhir', 'data.import', 'data', 'fhir'],
   ['POST', '/api/import', 'data.import', 'data', null],
   ['POST', '/api/cascade/test', 'cascade.test', 'pattern', null],
+  ['POST', '/api/cascade/examples', 'cascade.examples', 'pattern', null],
   ['POST', '/api/discover', 'pattern.run', 'pattern', null],
   ['POST', '/api/revalidate', 'pattern.revalidate', 'pattern', null],
   ['POST', '/api/patterns', 'pattern.save', 'pattern', null],

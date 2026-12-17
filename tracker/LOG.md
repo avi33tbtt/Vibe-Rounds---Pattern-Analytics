@@ -2,6 +2,9 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | N6a | pushed direct | POST /api/cascade/examples: admin only, 5 per group, step dates, no patient ids; audit counts only. Next: N6b. |
+| 2026-12-18 | N6 | pushed direct | Split N6 into N6a (examples endpoint, admin only) and N6b (tab section); tracker only, no code. Next: N6a. |
+| 2026-12-18 | N5d | pushed direct | Time between steps, strength, other orders, data quality on the tab. Age filter still excludes all. Next: N6. |
 | 2026-12-18 | N5c | pushed direct | Run button, eligible, reasons and class counts with denominators. Age filter excludes all: no index date. Next: N5d. |
 | 2026-12-18 | N5b | pushed direct | Window, gap, age and sex inputs; client check as cascade-def.js; plain wording. Next: N5c. |
 | 2026-12-18 | N5a | pushed direct | Test Your Cascade tab: batch, cohort and 2 to 4 step builder; no run yet. Next: N5b. |
@@ -9,6 +12,3 @@
 | 2026-12-18 | N4 | pushed direct | POST /api/cascade/test: patterns:run, audit cascade.test (hash and counts), read-only, counts under 5 masked, no patient ids. Next: N5 (M, split first). |
 | 2026-12-18 | N3 | pushed direct | cascade-strength.js: exposed vs unexposed 2x2 (OR, CI, Fisher), left-out counts, counts under 5 masked, alternative orders; equals planted A and B. Next: N4. |
 | 2026-12-18 | N2d | pushed direct | cascade-test.js: batch run over eventsSql; counts, reasons and lag (315 and 235 days) equal planted A and B, also on PostgreSQL 16. Next: N3. |
-| 2026-12-18 | N2c | pushed direct | cascade-intervals.js: gap days, median and quartiles; month or year dates counted as not measurable, never guessed. Next: N2d. |
-| 2026-12-18 | N2b | pushed direct | classifyPatient and tally in cascade-match.js: six classes, exclusion reasons, age and sex filters; counts equal planted A and B. Next: N2c. |
-| 2026-12-18 | N2a | pushed direct | cascade-match.js: per-patient step matching, k-th episode time, unit-exact value rules; counts match planted A and B. Next: N2b. |

@@ -26,6 +26,7 @@ const TABLE = [
   ['POST', '/api/revalidate', 'patterns:run'],
   // Test Your Cascade (N4)
   ['POST', '/api/cascade/test', 'patterns:run'],
+  ['POST', '/api/cascade/examples', 'patterns:examples'],
   ['POST', '/api/cascade/test/', 'patterns:run'],
   ['GET', '/api/cascade/test', 'app:access'],
   ['POST', '/api/cascade/tests', 'app:access'],
@@ -76,6 +77,7 @@ const HOLDERS = {
   'patterns:run': ['admin', 'reviewer'],
   'patterns:ai-review': ['admin', 'reviewer'],
   'patterns:review': ['admin', 'reviewer'],
+  'patterns:examples': ['admin'],
   'patterns:share': ['admin'],
   'patterns:share-cases': ['admin'],
   'patterns:external-eval': ['admin'],

@@ -4,8 +4,7 @@ Status: **OPEN** (flagship, §17, 2026-12-18). Rules: `TRACKER.md`. Ref files: `
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| N5d | N5c | S | Same tab: time between steps, strength table with limitations, alternative orders side by side, and the batch data-quality report (reuse the missingness already served by `/api/elements`) | TODO |  | CS4 | wording: association, not cause |
-| N6 | N5 | S | Supporting and contradicting example patients (signed-in, capped) | TODO |  | CS5 |  |
+| N6b | N6a | S | Same tab: "Show example patients" button after a run; three groups side by side; cleared when a field changes; plain message on 403 | TODO |  | CS5 | stub fetch in the test |
 | N7 | N6, D2 | S | Save a tested cascade as Draft (kind `hypothesis`, "pre-specified") | TODO |  | CS6 |  |
 | N8 | N3 | S | Answer state for a tested question (six states) with the reason; table-driven test | TODO |  | §17 | PD-32 |
 | N12 | N3 | S | Strata (age band, sex, encounter count, observation length) beside crude; flag disagreement; planted confounder test | TODO |  | §17 | PD-33 |

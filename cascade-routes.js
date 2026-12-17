@@ -34,6 +34,19 @@ function answer(events, patients, hypothesis) {
   };
 }
 
+// Example patients (row N6a, CS5): supporting = complete, contradicting = partial, incomplete = not followed up.
+// Up to 5 of each, lowest id first. Class, stop step and step dates only: no id, birth date, sex or code.
+const EXAMPLE_CAP = 5;
+const GROUPS = Object.freeze({ supporting: 'complete', contradicting: 'partial', incomplete: 'not_followed_up' });
+function examples(events, patients, hypothesis) {
+  const rows = [...runCascade(events, patients, hypothesis).patients].sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  const one = (r) => ({ class: r.class, stopped_at: r.stopped_at, steps: r.at.map((e) => (e ? { date: e.t, precision: e.t_precision } : null)) });
+  return {
+    label: LABELS.hypothesis, hypothesis_hash: hypothesisHash(hypothesis), cap: EXAMPLE_CAP,
+    groups: Object.fromEntries(Object.entries(GROUPS).map(([g, c]) => [g, rows.filter((r) => r.class === c).slice(0, EXAMPLE_CAP).map(one)]))
+  };
+}
+
 function register(app, { getReadonly = () => null, logger = console } = {}) {
   const parse = express.json({ limit: '64kb' });
   const body = (req, res, next) => parse(req, res, (err) => {
@@ -41,7 +54,8 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
     const large = err.type === 'entity.too.large';
     res.status(large ? 413 : 400).json({ success: false, code: large ? 'TOO_LARGE' : 'BAD_JSON', error: large ? 'The request is too large.' : 'The request is not valid JSON.' });
   });
-  app.post('/api/cascade/test', body, async (req, res) => {
+  // Both routes check the request the same way; only what is computed from the loaded rows differs.
+  const route = (path, compute, shownIn) => app.post(path, body, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const no = (status, code, error, extra) => res.status(status).json({ success: false, code, error, ...extra });
     const { batch, hypothesis } = req.body || {};
@@ -54,14 +68,16 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
       const batches = (await db.query(BATCHES_SQL)).rows.map((r) => r.batch).filter(validSuffix);
       if (!batches.includes(batch)) return no(404, 'NO_BATCH', 'This batch has no elements.');
       const { events, patients } = await loadBatch(db, batch);
-      const out = answer(events, patients, hypothesis);
-      req.auditDetails = { batch, hypothesis_hash: out.hypothesis_hash, steps: v.definition.steps.length, patients: patients.length };
+      const out = compute(events, patients, hypothesis);
+      req.auditDetails = { batch, hypothesis_hash: out.hypothesis_hash, steps: v.definition.steps.length, patients: patients.length, ...shownIn(out) };
       res.json({ success: true, batch, ...out });
     } catch (e) {
       logger.error('Cascade test failed:', e.code || e.name);   // the message can quote record values
       no(500, 'CASCADE_FAILED', 'Could not test the cascade.');
     }
   });
+  route('/api/cascade/test', answer, () => ({}));
+  route('/api/cascade/examples', examples, (out) => Object.fromEntries(Object.entries(out.groups).map(([g, list]) => [`shown_${g}`, list.length])));
 }
 
-module.exports = { answer, register };
+module.exports = { EXAMPLE_CAP, answer, examples, register };

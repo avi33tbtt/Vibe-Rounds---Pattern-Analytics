@@ -131,6 +131,18 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <ul id="tc-excluded"></ul>
 <h4>Where partial patients stopped</h4>
 <ul id="tc-partial"></ul>
+<h4>Time between steps (days)</h4>
+<div class="wide"><table><thead><tr><th>Interval</th><th>Measured</th><th>Median</th><th>Quartiles</th><th>Range</th><th>Not measurable</th></tr></thead><tbody id="tc-gaps"></tbody></table></div>
+<h4>Association with step 1</h4>
+<p id="tc-strength"></p>
+<div class="wide"><table><thead><tr><th>Group</th><th>Last step followed or recorded</th><th>Not</th></tr></thead><tbody id="tc-two"></tbody></table></div>
+<p id="tc-left"></p>
+<h4>Other orders of the same steps</h4>
+<div class="wide"><table><thead><tr><th>Order</th><th>Complete</th><th>Partial</th><th>Odds ratio (95% CI)</th></tr></thead><tbody id="tc-orders"></tbody></table></div>
+<h4>Data quality of this batch</h4>
+<div class="wide"><table><thead><tr><th>Resource</th><th>Total</th><th>No time</th><th>No code</th><th>Numeric values</th><th>Numeric without unit</th></tr></thead><tbody id="tc-quality"></tbody></table></div>
+<h4>Limitations</h4>
+<ul id="tc-limits"></ul>
 <p class="hint">Counts under 5 show as &lt;5. Missing records are not proof that something did not happen.</p>
 </div>
 </section>
@@ -451,6 +463,38 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
     keys.forEach(function (k) { list.appendChild(el('li', label(k) + ': ' + counts[k])); });
     if (!keys.length) list.appendChild(el('li', 'None.'));
   }
+  var missingness = [];
+  function fill(id, rows) {
+    var body = $(id);
+    body.textContent = '';
+    rows.forEach(function (cells) {
+      var tr = el('tr');
+      cells.forEach(function (v) { tr.appendChild(el('td', v === null || v === undefined ? 'withheld' : v)); });
+      body.appendChild(tr);
+    });
+  }
+  function fixed(x) { return typeof x === 'number' && isFinite(x) ? String(Number(x.toPrecision(3))) : 'not defined'; }
+  function ratio(m) { return m ? fixed(m.odds_ratio) + ' (' + fixed(m.or_ci95[0]) + ' to ' + fixed(m.or_ci95[1]) + ')' : 'withheld (small counts)'; }
+  function percent(x) { return x === null ? 'not defined' : Math.round(x * 100) + '%'; }
+  function showDetail(j) {
+    function gap(name, g) { return [name, g.n_measured, g.median, g.q1 === null ? null : g.q1 + ' to ' + g.q3, g.min === null ? null : g.min + ' to ' + g.max, g.n_not_measurable]; }
+    var gaps = j.intervals.gaps.map(function (g, i) { return gap('Step ' + (i + 1) + ' to step ' + (i + 2), g); });
+    fill('tc-gaps', gaps.concat([gap('First to last step', j.intervals.span)]));
+    var s = j.strength, t = s.table, m = s.measures;
+    $('tc-strength').textContent = (s.status === 'ok' ? '' : 'Insufficient data (this is not the same as no effect). ') + 'Odds ratio (95% CI): ' + ratio(m) +
+      (m ? '. Fisher p: ' + fixed(m.fisher_p) + '. Complete with step 1: ' + percent(m.share_complete_exposed) + '; last step without step 1: ' + percent(m.share_last_step_unexposed) + '.' +
+        (m.haldane_corrected ? ' A zero cell was corrected by adding 0.5.' : '') : '.');
+    fill('tc-two', [['Step 1 recorded', t.a, t.b], ['Step 1 not recorded', t.c, t.d]]);
+    var out = s.left_out;
+    $('tc-left').textContent = 'Left out of this table: not followed up long enough ' + out.not_followed_up + ', other order ' + out.alternative_order + ', excluded ' + out.excluded + ', last step undated ' + out.unexposed_undated + '.';
+    fill('tc-orders', j.alternative_orders.map(function (o) {
+      return [o.order.map(function (k) { return 'Step ' + (k + 1); }).join(', then ') + (o.is_original ? ' (yours)' : ''), o.by_class.complete, o.by_class.partial, ratio(o.strength.measures)];
+    }));
+    fill('tc-quality', missingness.map(function (q) { return [q.resource, q.total, q.no_time, q.no_code, q.numeric_values, q.no_unit]; }));
+    var list = $('tc-limits');
+    list.textContent = '';
+    j.limitations.forEach(function (x) { list.appendChild(el('li', x)); });
+  }
   function showResult(j) {
     $('tc-eligible').textContent = 'Eligible: ' + j.eligible + ' of ' + j.total + ' patients in the batch.';
     var body = $('tc-classes');
@@ -462,6 +506,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
     });
     items('tc-excluded', j.excluded_by_reason, function (k) { return REASON[k] || k; });
     items('tc-partial', j.partial_by_stop, function (k) { return 'Before step ' + (Number(k) + 1); });
+    showDetail(j);
     $('tc-result').hidden = false;
   }
   function plainError(status, j) {
@@ -529,11 +574,12 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
   function read(r) { return r.ok ? r.json() : Promise.reject(r); }
   function loadElements() {
     var mine = ++latest;
-    elements = []; refill();
+    elements = []; missingness = []; refill();
     if (!pick.value) return;
     status.textContent = 'Loading codes...';
     fetch('/api/elements?batch=' + encodeURIComponent(pick.value), { credentials: 'same-origin' }).then(read).then(function (j) {
       if (mine !== latest) return;
+      missingness = j.missingness || [];
       var seen = {};
       j.elements.forEach(function (e) {
         if (!e.system || !e.code) return;

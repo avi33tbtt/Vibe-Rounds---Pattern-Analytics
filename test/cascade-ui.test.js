@@ -26,7 +26,7 @@ function page(reply) {
   const document = { getElementById: (id) => ids[id] || (ids[id] = new Node()), createElement: () => new Node() };
   const fetch = async (url, opts) => {
     if (url === '/api/elements/batches') return { ok: true, json: async () => ({ batches: ['demo'] }) };
-    if (url.startsWith('/api/elements?')) return { ok: true, json: async () => ({ elements: ['1', '2', '3'].map((code) => ({ system: S, code, display: `c${code}` })) }) };
+    if (url.startsWith('/api/elements?')) return { ok: true, json: async () => ({ elements: ['1', '2', '3'].map((code) => ({ system: S, code, display: `c${code}` })), missingness: [{ resource: 'Condition', total: 30, no_time: 2, no_code: 0, numeric_values: 0, no_unit: 0 }] }) };
     sent.push({ url, body: JSON.parse(opts.body) });
     return reply();
   };
@@ -86,7 +86,12 @@ test('the preview follows the fields', async () => {
 });
 
 const answer = { success: true, total: 20, eligible: 12, by_class: { complete: '<5', partial: 6, alternative_order: 0, not_followed_up: '<5', no_first_step: '<5', excluded: 8 },
-  excluded_by_reason: { cohort_missing: 8 }, partial_by_stop: { 1: 6 } };
+  excluded_by_reason: { cohort_missing: 8 }, partial_by_stop: { 1: 6 },
+  intervals: { patients: '<5', gaps: [{ n_measured: '<5', n_not_measurable: '<5', median: null, q1: null, q3: null, min: null, max: null }], span: { n_measured: 7, n_not_measurable: '<5', median: 45, q1: 30, q3: 60, min: 10, max: 90 } },
+  strength: { status: 'insufficient_data', table: { a: '<5', b: 6, c: '<5', d: 9 }, left_out: { not_followed_up: '<5', alternative_order: '<5', excluded: 8, unexposed_undated: '<5' }, measures: null },
+  alternative_orders: [{ order: [0, 1], is_original: true, by_class: { complete: '<5', partial: 6 }, strength: { measures: null } },
+    { order: [1, 0], is_original: false, by_class: { complete: 7, partial: 5 }, strength: { measures: { odds_ratio: 18, or_ci95: [5.1234, 63.2] } } }],
+  limitations: ['An association in this dataset, not a cause (PD-9).'] };
 async function ran(reply) {
   const p = page(reply);
   await p.open();
@@ -114,4 +119,15 @@ test('errors are shown in plain words', async () => {
   const p = await ran(() => ({ ok: false, status: 503, json: async () => ({ success: false, error: 'The database is not available.' }) }));
   assert.match(p.$('tc-run-status').textContent, /database is not available/);
   assert.strictEqual(p.$('tc-run').disabled, false);
+});
+
+test('intervals, strength, other orders, data quality and limitations are shown; withheld numbers are not guessed', async () => {
+  const p = await ran(() => ({ ok: true, status: 200, json: async () => answer }));
+  assert.match(p.$('tc-gaps').textContent, /Step 1 to step 2 <5 withheld withheld withheld <5/);
+  assert.match(p.$('tc-gaps').textContent, /First to last step 7 45 30 to 60 10 to 90/);
+  assert.match(p.$('tc-strength').textContent, /Insufficient data.*withheld/);
+  assert.match(p.$('tc-two').textContent, /Step 1 recorded <5 6/);
+  assert.match(p.$('tc-orders').textContent, /Step 2, then Step 1 7 5 18 \(5\.12 to 63\.2\)/);
+  assert.match(p.$('tc-quality').textContent, /Condition 30 2 0 0 0/);
+  assert.match(p.$('tc-limits').textContent, /not a cause/);
 });

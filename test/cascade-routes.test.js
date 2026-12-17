@@ -81,3 +81,32 @@ test('small cells: time summaries and measures are withheld under 5, counts show
   assert.strictEqual(out.strength.measures, null);
   assert.ok(Object.values(out.by_class).every((v) => v === '<5' || v >= 5));
 });
+
+test('examples: admin only, capped, dates and classes without ids, audited with counts only', async () => {
+  const { auth } = require('../security');
+  const { can } = auth, { requiredPermission } = auth.pure;
+  const needed = requiredPermission('POST', '/api/cascade/examples');
+  assert.ok(can({ role: 'admin' }, needed) && !can({ role: 'reviewer' }, needed) && !can(null, needed));
+  const audit = [], app = createApp({ env: ON, auditStore: { async init() {}, async append(e) { audit.push(e); } }, logger: quiet });
+  const closed = createApp({ env: {}, auditStore: { async init() {}, async append() {} }, logger: quiet });
+  app.locals.readonly = closed.locals.readonly = fakeDb('A');
+  const call = async (a) => {
+    const srv = a.listen(0, '127.0.0.1');
+    await new Promise((r) => srv.once('listening', r));
+    try {
+      const r = await fetch(`http://127.0.0.1:${srv.address().port}/api/cascade/examples`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ batch: 'demo', hypothesis: HYP }) });
+      return { status: r.status, json: await r.json() };
+    } finally { srv.close(); }
+  };
+  assert.strictEqual((await call(closed)).status, 401);
+  const r = await call(app);
+  assert.strictEqual(r.status, 200);
+  const g = r.json.groups;
+  assert.strictEqual(g.supporting.length, R.EXAMPLE_CAP); assert.strictEqual(g.contradicting.length, R.EXAMPLE_CAP);
+  assert.ok(g.supporting.every((p) => p.class === 'complete' && p.steps.every((x) => x && x.date)));
+  assert.ok(g.contradicting.every((p) => p.class === 'partial'));
+  assert.ok(!/"[ab]0\d\d"|38341003/.test(JSON.stringify(r.json)), 'no patient id or code');
+  const e = audit.find((x) => x.action === 'cascade.examples');
+  assert.deepStrictEqual([e.details.shown_supporting, e.details.shown_contradicting, e.details.shown_incomplete], [5, 5, g.incomplete.length]);
+  assert.ok(!/\d{4}-\d{2}-\d{2}|38341003/.test(JSON.stringify(e.details)), 'no dates or codes in the audit entry');
+});
