@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | B5e | pushed direct | cce-pg test from fixtures passes on PostgreSQL 16; skips without SMOKE_DATABASE_URL. Next: B6. |
 | 2026-12-18 | B5d | pushed direct | cce.js Encounter part and viewSql; selftest and 4 tests pass. Next: B5e. |
 | 2026-12-18 | B5c | pushed direct | cce.js Observation part; selftest and 3 tests pass. Next: B5d. |
 | 2026-12-18 | B5b | pushed direct | cce.js Condition part; selftest and 2 tests pass. Next: B5c. |
@@ -11,4 +12,3 @@
 | 2026-12-18 | B3c | pushed direct | Terminology status strip and GET /api/terminology/status (demo label, counts). 44 related tests pass. B3 done. |
 | 2026-12-18 | B3b | pushed direct | Copied population.js, knowledge.js unedited (cohort 5536c27); selftests and 8 tests pass; not wired; analytics.js not copied. |
 | 2026-12-18 | B3a | pushed direct | Copied terminology.js, terminology-files.js unedited (cohort 5536c27); COPIED.md rows; selftests and 3 tests pass. |
-| 2026-12-18 | B3 | pushed direct | Split B3 (M) into B3a to B3c (all S); knowledge.js needs population.js and terminology-files.js. Tracker only. Next: B3a. |
