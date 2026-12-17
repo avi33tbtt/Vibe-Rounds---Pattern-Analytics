@@ -1,0 +1,16 @@
+// Rows B5b to B5d tests: SQL text of the element view. No database. Run: node --test test/cce.test.js
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const C = require('../cce');
+
+test('selftest passes', () => {
+  assert.match(execFileSync('node', [path.join(__dirname, '..', 'cce.js'), '--selftest']).toString(), /selftest: ok/);
+});
+
+test('Condition part reads the batch table and refuses a bad batch id', () => {
+  assert.ok(C.conditionSql('b1').includes('FROM fhir_diagnosis_b1'));
+  assert.throws(() => C.conditionSql('b1; DROP'));
+});

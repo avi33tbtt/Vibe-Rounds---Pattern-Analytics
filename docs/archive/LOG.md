@@ -28,3 +28,4 @@
 | 2026-12-18 | B2 | pushed direct | Split B2 (M) into B2a to B2d (all S); tracker only, no code. Next: B2a. |
 | 2026-12-17 | B1d | zip pa-B1d-2026-12-17 | Import route with password lock and attestation; 4 tests; fixtures imported twice on PostgreSQL 16, counts unchanged. |
 | 2026-12-18 | B2a | pushed direct | Data tab shell in index.html: batch name, attestation gate, pickers, file list; send stays off. 4 tests pass. |
+| 2026-12-18 | B2b | pushed direct | import-client.js: parse JSON/NDJSON, local check, size-limited chunks; selftest and 4 tests pass. |
