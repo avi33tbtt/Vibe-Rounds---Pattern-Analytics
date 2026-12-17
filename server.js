@@ -48,6 +48,7 @@ function createApp({ auditStore, authStore, getPool = () => null, env = process.
   audit.routes();
   // Data routes come after the gate and the audit viewer. The import route reads its own body, after its password check.
   require('./import-routes').register(app, { getPool, env, logger });
+  require('./elements-routes').register(app, { getReadonly: () => app.locals.readonly, logger });
   // initDatabase() calls `ready()` once the pool exists (creates the sign-in and audit tables and the first admin).
   app.locals.security = { audit, auth, ready: async () => { await audit.ready(); await auth.ready(); } };
 
