@@ -4,8 +4,7 @@ Status: **OPEN** (started 2026-12-17). Rules: `TRACKER.md`. Ref files: `PLAN.md`
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| B4 | B1 | S | `cce-time.js`: primary-time table per resource type, kinds, precision parser, comparison rule (same-day = simultaneous); `--selftest` | TODO |  | §5.1, PD-12 | pure functions, no DB |
-| B5 | B4 | L | `cce.js` part 1: SQL builder for `cce_<batch>` from Condition, Encounter, Observation | TODO |  | §5.1 | parameterised, scoped views |
+| B5 | B4 | L | `cce.js` part 1: SQL builder for `cce_<batch>` from Condition, Encounter, Observation | TODO |  | §5.1 | parameterised, scoped views; read times with `cce-time.js` (`fhir_diagnosis.onset_date` falls back to recordedDate, PD-12) |
 | B6 | B5 | S | `cce.js` part 2: MedicationRequest, Procedure, Immunization, Allergy; `--selftest` | TODO |  | §5.1 |  |
 | B7 | B6 | S | `cce-quality.js`: missingness report (time, code, unit per element), dataset version hash; test | TODO |  | §5.1, §5.2 |  |
 | B8 | B7, B2 | S | Elements tab: dictionary table, time kinds present, missingness | TODO |  | §8 |  |

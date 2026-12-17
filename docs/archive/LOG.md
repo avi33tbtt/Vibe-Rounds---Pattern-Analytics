@@ -24,3 +24,4 @@
 | 2026-12-17 | A5d | zip pa-A5d-2026-12-17 | Server start wires database, first admin and read-only check; phase A done. 2 tests; login checked on PostgreSQL 16. |
 | 2026-12-17 | B1a | zip pa-B1d-2026-12-17 | import-core.js and interop/ copied unchanged; 2 tests pass. |
 | 2026-12-17 | B1b | zip pa-B1d-2026-12-17 | fhir-tables.js table shape for fhir_*_<batch>; 2 tests pass. |
+| 2026-12-17 | B1c | zip pa-B1d-2026-12-17 | fhir-map.js and synthetic bundle fixtures; 2 tests pass. |

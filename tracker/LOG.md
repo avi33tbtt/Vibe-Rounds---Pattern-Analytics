@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | B4 | pushed direct | cce-time.js: primary-time table, precision parser, compare (same day = simultaneous); selftest and 5 tests pass. |
 | 2026-12-18 | B3c | pushed direct | Terminology status strip and GET /api/terminology/status (demo label, counts). 44 related tests pass. B3 done. |
 | 2026-12-18 | B3b | pushed direct | Copied population.js, knowledge.js unedited (cohort 5536c27); selftests and 8 tests pass; not wired; analytics.js not copied. |
 | 2026-12-18 | B3a | pushed direct | Copied terminology.js, terminology-files.js unedited (cohort 5536c27); COPIED.md rows; selftests and 3 tests pass. |
@@ -12,4 +13,3 @@
 | 2026-12-18 | B2a | pushed direct | Data tab shell in index.html: batch name, attestation gate, pickers, file list; send stays off. 4 tests pass. |
 | 2026-12-18 | B2 | pushed direct | Split B2 (M) into B2a to B2d (all S); tracker only, no code. Next: B2a. |
 | 2026-12-17 | B1d | zip pa-B1d-2026-12-17 | Import route with password lock and attestation; 4 tests; fixtures imported twice on PostgreSQL 16, counts unchanged. |
-| 2026-12-17 | B1c | zip pa-B1d-2026-12-17 | fhir-map.js and synthetic bundle fixtures; 2 tests pass. |
