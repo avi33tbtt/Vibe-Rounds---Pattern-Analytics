@@ -19,3 +19,8 @@ test('Observation part has the value columns and leaves flag null', () => {
   const sql = C.observationSql('b1');
   assert.ok(sql.includes("'{valueQuantity,value}'") && sql.includes('NULL::text AS flag'));
 });
+
+test('the view joins three parts over one batch', () => {
+  const sql = C.viewSql('b1');
+  for (const t of ['diagnosis', 'observation', 'encounter']) assert.ok(sql.includes(`FROM fhir_${t}_b1`), t);
+});

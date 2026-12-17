@@ -37,7 +37,20 @@ const observationSql = (batch) => part('fhir_observation', 'Observation', batch,
   value_code: json('valueCodeableConcept,coding,0,code')
 });
 
-module.exports = { COLUMNS, conditionSql, observationSql };
+// An Encounter is its own encounter; its code is the class.
+const encounterSql = (batch) => part('fhir_encounter', 'Encounter', batch, {
+  encounter: 'fhir_resource_id::text',
+  system: json('class,system'), code: json('class,code'), display: json('class,display')
+});
+
+// Row B6 adds more parts. The column list must stay the same for CREATE OR REPLACE VIEW to work.
+const PARTS = [conditionSql, observationSql, encounterSql];
+function viewSql(batch) {
+  if (!validSuffix(batch)) throw new Error('Invalid batch id');
+  return `CREATE OR REPLACE VIEW cce_${batch} AS\n${PARTS.map((p) => p(batch)).join('\nUNION ALL\n')};`;
+}
+
+module.exports = { COLUMNS, conditionSql, observationSql, encounterSql, viewSql };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -48,5 +61,10 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.deepStrictEqual(names(observationSql('demo')), [...COLUMNS]);
   assert.ok(observationSql('demo').endsWith('FROM fhir_observation_demo'));
   assert.throws(() => observationSql('x y'), /Invalid batch/);
+  assert.deepStrictEqual(names(encounterSql('demo')), [...COLUMNS]);
+  const view = viewSql('demo');
+  assert.ok(view.startsWith('CREATE OR REPLACE VIEW cce_demo AS\n'));
+  assert.strictEqual(view.split('\nUNION ALL\n').length, 3);
+  assert.throws(() => viewSql('demo; --'), /Invalid batch/);
   console.log('cce.js selftest: ok');
 }

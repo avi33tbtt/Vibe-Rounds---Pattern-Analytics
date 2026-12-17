@@ -17,3 +17,4 @@
 | B5a | B4 | S | `cce-sql.js`: SQL text for the time columns (`t`, `t_kind`, `t_precision`, `t_end`) from the `cce-time.js` table; regex-guarded casts so bad text gives null, never an error; `--selftest` on the generated text | DONE | 2026-12-17 | §5.1 | cce-sql.js timeColumns; selftest and 3 tests pass; matched timeOf on PostgreSQL 16 |
 | B5b | B5a | S | `cce.js`: Condition part of `cce_<batch>` (from `fhir_diagnosis_<batch>` and `json_content`: system, code, display, encounter ref) | DONE | 2026-12-17 | §5.1 | cce.js Condition part; selftest and 2 tests pass |
 | B5c | B5a | S | `cce.js`: Observation part (value_num, unit, value_code from `json_content`; `flag` null until B9) | DONE | 2026-12-17 | §5.1 | cce.js Observation part; selftest and 3 tests pass |
+| B5d | B5b, B5c | S | `cce.js`: Encounter part, `viewSql(batch)` joining the parts with UNION ALL, `--selftest` | DONE | 2026-12-17 | §5.1 | cce.js Encounter part and viewSql; selftest and 4 tests pass |

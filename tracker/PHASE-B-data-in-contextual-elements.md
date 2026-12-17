@@ -4,7 +4,6 @@ Status: **OPEN** (started 2026-12-17). Rules: `TRACKER.md`. Ref files: `PLAN.md`
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| B5d | B5b, B5c | S | `cce.js`: Encounter part, `viewSql(batch)` joining the parts with UNION ALL, `--selftest` | TODO |  | §5.1 | one fixed column list; `CREATE OR REPLACE VIEW` |
 | B5e | B5d | S | Test on PostgreSQL: create `cce_<batch>` from the fixtures, check rows and times against `timeOf`; skipped without `SMOKE_DATABASE_URL` | TODO |  | §5.1 | prints a skip line, never a pass, when there is no database |
 | B6 | B5 | S | `cce.js` part 2: MedicationRequest, Procedure, Immunization, Allergy; `--selftest` | TODO |  | §5.1 |  |
 | B7 | B6 | S | `cce-quality.js`: missingness report (time, code, unit per element), dataset version hash; test | TODO |  | §5.1, §5.2 |  |
