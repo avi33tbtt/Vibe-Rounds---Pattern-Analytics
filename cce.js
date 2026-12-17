@@ -29,8 +29,15 @@ function part(table, type, batch, over) {
 }
 
 const conditionSql = (batch) => part('fhir_diagnosis', 'Condition', batch);
+// A number only when the JSON holds a number; text such as "high" or "12" is not turned into one.
+const numberAt = (path) => `CASE WHEN jsonb_typeof(json_content #> '{${path}}') = 'number' THEN (${json(path)})::numeric END`;
+const observationSql = (batch) => part('fhir_observation', 'Observation', batch, {
+  value_num: `COALESCE(${numberAt('valueQuantity,value')}, ${numberAt('valueInteger')})`,
+  unit: `COALESCE(${json('valueQuantity,unit')}, ${json('valueQuantity,code')})`,
+  value_code: json('valueCodeableConcept,coding,0,code')
+});
 
-module.exports = { COLUMNS, conditionSql };
+module.exports = { COLUMNS, conditionSql, observationSql };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -38,5 +45,8 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.deepStrictEqual(names(conditionSql('demo')), [...COLUMNS]);
   assert.ok(conditionSql('demo').endsWith('FROM fhir_diagnosis_demo'));
   for (const bad of ['', 'A', 'a b', 'x;drop', 'a'.repeat(31), null]) assert.throws(() => conditionSql(bad), /Invalid batch/, String(bad));
+  assert.deepStrictEqual(names(observationSql('demo')), [...COLUMNS]);
+  assert.ok(observationSql('demo').endsWith('FROM fhir_observation_demo'));
+  assert.throws(() => observationSql('x y'), /Invalid batch/);
   console.log('cce.js selftest: ok');
 }

@@ -14,3 +14,8 @@ test('Condition part reads the batch table and refuses a bad batch id', () => {
   assert.ok(C.conditionSql('b1').includes('FROM fhir_diagnosis_b1'));
   assert.throws(() => C.conditionSql('b1; DROP'));
 });
+
+test('Observation part has the value columns and leaves flag null', () => {
+  const sql = C.observationSql('b1');
+  assert.ok(sql.includes("'{valueQuantity,value}'") && sql.includes('NULL::text AS flag'));
+});

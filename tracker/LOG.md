@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | B5c | pushed direct | cce.js Observation part; selftest and 3 tests pass. Next: B5d. |
 | 2026-12-18 | B5b | pushed direct | cce.js Condition part; selftest and 2 tests pass. Next: B5c. |
 | 2026-12-18 | B5a | pushed direct | cce-sql.js: SQL for t, t_kind, t_precision, t_end; selftest and 3 tests pass; matched timeOf on PostgreSQL 16. Next: B5b. |
 | 2026-12-18 | B5 | pushed direct | Split B5 (L) into B5a to B5e (all S); tracker only, no code. Next: B5a. |
@@ -11,4 +12,3 @@
 | 2026-12-18 | B3a | pushed direct | Copied terminology.js, terminology-files.js unedited (cohort 5536c27); COPIED.md rows; selftests and 3 tests pass. |
 | 2026-12-18 | B3 | pushed direct | Split B3 (M) into B3a to B3c (all S); knowledge.js needs population.js and terminology-files.js. Tracker only. Next: B3a. |
 | 2026-12-18 | B2d | pushed direct | Retry of failed parts, totals, focusable lines, narrow-screen CSS; 3 route retry tests. 26 related tests pass. B2 done. |
-| 2026-12-18 | B2c | pushed direct | Data tab sends chunks with progress and per-part report; /import-client.js served. 21 tests pass; stubbed run ok. |
