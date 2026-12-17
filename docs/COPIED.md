@@ -12,6 +12,8 @@ Sources: cohort app https://github.com/avi33tbtt/VibeRounds-Clinical-Analytics-A
 | `interop/adapter.js` | case app | `52a724f` | `59edb61344c60f380ea70938001e2631ca094fd019bed81e80a2c383ccbd8a3a` | `59edb61344c60f380ea70938001e2631ca094fd019bed81e80a2c383ccbd8a3a` | no | none (B1a) |
 | `interop/hapi.json` | case app | `52a724f` | `5eb80c6d76b2fe9cf1d6b9f9672358c59c8bf7551387051639bf27ba76516191` | `5eb80c6d76b2fe9cf1d6b9f9672358c59c8bf7551387051639bf27ba76516191` | no | none (B1a) |
 | `interop/vibe-emr.json` | case app | `52a724f` | `7f66047eaeb8104d5f050de59c197d83fb552f276b74f1c3fbda53ed91625be3` | `7f66047eaeb8104d5f050de59c197d83fb552f276b74f1c3fbda53ed91625be3` | no | none (B1a) |
+| `terminology.js` | cohort app | `5536c27` | `e3ea588e645f304c024d9961357d71e008750adb4788144bf68d1750206a6680` | `e3ea588e645f304c024d9961357d71e008750adb4788144bf68d1750206a6680` | no | none (B3a) |
+| `terminology-files.js` | cohort app | `5536c27` | `291e54370ad125d130b0b05730d9316cf7f516d393821a3d91ab0ad0024b6817` | `291e54370ad125d130b0b05730d9316cf7f516d393821a3d91ab0ad0024b6817` | no | none (B3a) |
 
 ## Notes
 
@@ -23,3 +25,5 @@ Sources: cohort app https://github.com/avi33tbtt/VibeRounds-Clinical-Analytics-A
 - A3f (2026-12-16, no edit to the copy): `security.js` assumes the host app uses case sensitive routing. Its gate and audit recorder only match `/api/`, and Express routes `/API/x` to `/api/x` by default, so with the default an anonymous `GET /API/audit` returned the audit log (shown by removing the setting in `test/auth-wiring.test.js`). `server.js` now sets `case sensitive routing`. The cohort app and the case app use the same module: check that their `server.js` sets it too.
 - A3g (2026-12-17): branding edits only. The page has no `?next=` handling: it always goes to `/`, so there is no redirect target to restrict (`test/login-page.test.js`).
 - B1a (2026-12-17): copied from the Case app https://github.com/avi33tbtt/VibeRounds-Case-Based-Clinical-Analytics-App. `interop/` comes originally from the EMR repo (`interop/PROVENANCE.json`).
+
+- B3a (2026-12-18): `terminology.js` and `terminology-files.js` copied byte for byte from the cohort app (`cmp` identical). Both `--selftest` pass unedited. Not wired into `server.js`. `terminology-files.js` can start child processes and read server paths: it is not reachable from any route until a row wires it.

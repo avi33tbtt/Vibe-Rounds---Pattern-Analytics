@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | B3a | pushed direct | Copied terminology.js, terminology-files.js unedited (cohort 5536c27); COPIED.md rows; selftests and 3 tests pass. |
 | 2026-12-18 | B3 | pushed direct | Split B3 (M) into B3a to B3c (all S); knowledge.js needs population.js and terminology-files.js. Tracker only. Next: B3a. |
 | 2026-12-18 | B2d | pushed direct | Retry of failed parts, totals, focusable lines, narrow-screen CSS; 3 route retry tests. 26 related tests pass. B2 done. |
 | 2026-12-18 | B2c | pushed direct | Data tab sends chunks with progress and per-part report; /import-client.js served. 21 tests pass; stubbed run ok. |
@@ -12,5 +13,3 @@
 | 2026-12-17 | B1c | zip pa-B1d-2026-12-17 | fhir-map.js and synthetic bundle fixtures; 2 tests pass. |
 | 2026-12-17 | B1b | zip pa-B1d-2026-12-17 | fhir-tables.js table shape for fhir_*_<batch>; 2 tests pass. |
 | 2026-12-17 | B1a | zip pa-B1d-2026-12-17 | import-core.js and interop/ copied unchanged; 2 tests pass. |
-| 2026-12-17 | B1 | zip pa-B1d-2026-12-17 | B1 was size M: split into B1a to B1d; phase B opened. |
-| 2026-12-17 | A5d | zip pa-A5d-2026-12-17 | Server start wires database, first admin and read-only check; phase A done. 2 tests; login checked on PostgreSQL 16. |
