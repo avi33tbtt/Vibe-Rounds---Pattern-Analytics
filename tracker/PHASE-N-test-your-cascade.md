@@ -4,7 +4,6 @@ Status: **OPEN** (flagship, §17, 2026-12-18). Rules: `TRACKER.md`. Ref files: `
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| N1 | C2, M4 | S | `cascade-def.js`: hypothesis definition (2 to 4 steps), validator, hash | TODO |  | CS4 |  |
 | N2 | N1, M3, C0 | M | `cascade-test.js`: per-patient step matching; complete, partial, alternative, excluded counts; intervals | TODO |  | CS4 | planted tests incl. missing dates, follow-up |
 | N3 | N2, C1 | S | Strength and uncertainty against patients without step 1; small cells; alternative orders | TODO |  | CS4 |  |
 | N4 | N3 | S | Route `POST /api/cascade/test`: permission, audit, test | TODO |  | CS4 | add to ROUTE_PERMISSIONS |

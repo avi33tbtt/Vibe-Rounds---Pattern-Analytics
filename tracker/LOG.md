@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | N1 | pushed direct | cascade-def.js: hypothesis as sequence definition with cohort require, step rules, alternative orders, neutral wording; scope.require added. Next: N2. |
 | 2026-12-18 | C15 | pushed direct | tools/make-flagship.js: seeded datasets A and B, 200 patients each, planted answers in expected.json; counted independently in tests. Next: N1. |
 | 2026-12-18 | C2 | pushed direct | pattern-def.js: canonical JSON, validator per kind, SHA-256 definition_hash (PD-4); hash checked against Python; tests pass. Next: C15. |
 | 2026-12-18 | C1 | pushed direct | stats.js: 2x2 measures, OR with CI, Fisher, BH-FDR, sign test, median/MAD; hand-computed tests pass. Next: C2. |
@@ -11,4 +12,3 @@
 | 2026-12-18 | M2 | pushed direct | CS2 fields added at the end of cce_<batch>; tests pass on PostgreSQL 16. Older batches get them on their next import. Next: M3. |
 | 2026-12-18 | M1 | pushed direct | docs/CASCADE-REUSE.md: what to adapt or build new, and which resources import; no code. |
 | 2026-12-18 | B9b | pushed direct | Elements tab: lab flag and range source columns, demo ranges labelled; tests pass. |
-| 2026-12-18 | B9 | pushed direct | Lab flag counts (copied lab-ranges.js, demo labelled) in elements route; tests pass on PostgreSQL 16. Tab columns split to B9b. Next: B9b. |

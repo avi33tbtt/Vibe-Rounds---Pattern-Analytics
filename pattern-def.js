@@ -64,7 +64,11 @@ function validate(def) {
   const scope = def.scope === undefined ? {} : def.scope;       // cohort filter: batches are chosen per run, not stored here
   if (!isObj(scope)) errs.push('scope must be an object');
   else {
-    checkKeys(scope, ['age_min', 'age_max', 'sex'], 'scope', errs);
+    checkKeys(scope, ['age_min', 'age_max', 'sex', 'require'], 'scope', errs);
+    if (scope.require !== undefined) {   // cohort: patients who have all of these elements (e.g. diabetes)
+      if (!Array.isArray(scope.require) || scope.require.length < 1 || scope.require.length > 3) errs.push('scope.require must be a list of 1 to 3 elements');
+      else scope.require.forEach((x, i) => checkElement(x, `scope.require[${i}]`, errs));
+    }
     for (const k of ['age_min', 'age_max']) if (scope[k] !== undefined && !isInt(scope[k], 0)) errs.push(`scope.${k} must be a whole number, 0 or more`);
     if (isInt(scope.age_min, 0) && isInt(scope.age_max, 0) && scope.age_min > scope.age_max) errs.push('scope: age_min is above age_max');
     if (scope.sex !== undefined && !SEX.includes(scope.sex)) errs.push(`scope.sex must be one of ${SEX.join(', ')}`);
