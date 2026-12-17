@@ -1,1 +1,2 @@
 | N1 | C2, M4 | S | `cascade-def.js`: hypothesis definition (2 to 4 steps), validator, hash | DONE | 2026-12-17 | CS4 | cascade-def.js: hypothesis = sequence definition + cohort require; rules, alternative orders, neutral wording; tests pass |
+| N2 | N1, M3, C0 | M | `cascade-test.js`: per-patient step matching; complete, partial, alternative, excluded counts; intervals | SPLIT | 2026-12-18 | CS4 | split into N2a to N2d |
