@@ -18,3 +18,4 @@
 | 2026-12-16 | A3f | zip pa-A3f-2026-12-16 | security wired into server.js (audit, gate, viewer); case-sensitive routing closes a /API/ gate bypass; auth-wiring.test.js 5 pass; npm test + security selftest ok. |
 | 2026-12-17 | A4 | zip pa-A5-2026-12-17 | copy-staleness.test.js and CI workflow added; npm test 29 pass locally, CI not yet run on GitHub. |
 | 2026-12-17 | A5a | zip pa-A5c-2026-12-17 | db.js pools, REQUIRE_READONLY fails closed, pg added; 3 tests pass. |
+| 2026-12-17 | A5b | zip pa-A5c-2026-12-17 | db-readonly.sql and start-up check; 4 tests pass; checked on PostgreSQL 16: writes and users refused. |

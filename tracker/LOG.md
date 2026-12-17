@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | B2c | pushed direct | Data tab sends chunks with progress and per-part report; /import-client.js served. 21 tests pass; stubbed run ok. |
 | 2026-12-18 | B2b | pushed direct | import-client.js: parse JSON/NDJSON, local check, size-limited chunks; selftest and 4 tests pass. |
 | 2026-12-18 | B2a | pushed direct | Data tab shell in index.html: batch name, attestation gate, pickers, file list; send stays off. 4 tests pass. |
 | 2026-12-18 | B2 | pushed direct | Split B2 (M) into B2a to B2d (all S); tracker only, no code. Next: B2a. |
@@ -12,4 +13,3 @@
 | 2026-12-17 | B1 | zip pa-B1d-2026-12-17 | B1 was size M: split into B1a to B1d; phase B opened. |
 | 2026-12-17 | A5d | zip pa-A5d-2026-12-17 | Server start wires database, first admin and read-only check; phase A done. 2 tests; login checked on PostgreSQL 16. |
 | 2026-12-17 | A5c | zip pa-A5c-2026-12-17 | schema.js bootstrap runner; 3 tests pass; run twice against PostgreSQL 16. |
-| 2026-12-17 | A5b | zip pa-A5c-2026-12-17 | db-readonly.sql and start-up check; 4 tests pass; checked on PostgreSQL 16: writes and users refused. |

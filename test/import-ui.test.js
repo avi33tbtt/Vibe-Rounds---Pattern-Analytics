@@ -22,14 +22,35 @@ test('batch name, file and folder pickers exist with labels', () => {
   assert.match(panel, /webkitdirectory/);
 });
 
-test('send button starts disabled and nothing is sent yet', () => {
+test('send button starts disabled and is gated on the attestation, batch, password and files', () => {
   assert.match(panel, /id="imp-send" disabled/);
-  assert.ok(!/fetch\(|XMLHttpRequest|sendBeacon/.test(html));
-  assert.match(html, /\$\('imp-send'\)\.disabled = true/);
+  assert.match(html, /\$\('imp-send'\)\.disabled = !ready\(\)/);
+  assert.match(html, /function ready\(\) \{ return attest\.checked && [^}]*pw\.value\.length > 0 && files\.length > 0/);
+});
+
+test('send posts only to the import route, always with attested:true and the password header', () => {
+  assert.deepStrictEqual([...html.matchAll(/fetch\('([^']*)'/g)].map((m) => m[1]), ['/api/import/fhir']);
+  assert.match(html, /attested: true/);
+  assert.match(html, /'x-import-password': pw\.value/);
+  assert.ok(!/XMLHttpRequest|sendBeacon/.test(html));
+  assert.match(html, /pw\.value = ''/);   // password cleared after each run
 });
 
 test('file names are shown with textContent only, no innerHTML, no browser storage', () => {
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(html));
   assert.ok(!/localStorage|sessionStorage|indexedDB/.test(html));
   assert.match(html, /li\.textContent = /);
+});
+
+test('server serves the browser helper', async () => {
+  const { createApp } = require('../server');
+  const http = require('http');
+  const app = createApp({ env: { AUTH_DISABLED: '1' } });
+  const srv = http.createServer(app).listen(0);
+  try {
+    const res = await fetch(`http://127.0.0.1:${srv.address().port}/import-client.js`);
+    assert.strictEqual(res.status, 200);
+    assert.match(res.headers.get('content-type'), /javascript/);
+    assert.match(await res.text(), /ImportClient/);
+  } finally { srv.close(); }
 });

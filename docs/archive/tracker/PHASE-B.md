@@ -6,3 +6,4 @@
 | B2 | B1 | M | Import tab UI: files or folder, check, chunked send, report, retry | SPLIT |  | §8 | one UI section |
 | B2a | B1 | S | Import tab shell in `index.html`: tab button, batch name field, attestation checkbox (PD-17, blocks send), file and folder pickers, file list | DONE | 2026-12-17 | §8 | Data tab shell: batch name, attestation gate, file and folder pickers, file list; 4 tests |
 | B2b | B2a | S | `import-client.js` (browser module, pure functions): read files, parse JSON/NDJSON, split bundles into chunks under the size limit, local check; `--selftest` | DONE | 2026-12-17 | §8 | import-client.js: parse JSON/NDJSON, local check, chunking under size limit; selftest and 4 tests |
+| B2c | B2a, B2b | S | Wire chunked send to the import route with progress and per-chunk result report | DONE | 2026-12-17 | §8 | Chunked send from Data tab: password, attested:true, progress, per-part report; helper served at /import-client.js; 6 UI tests |

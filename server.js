@@ -15,6 +15,7 @@ const { schema } = require('./schema');
 const APP_NAME = 'VibeRounds Pattern Analytics';
 const APP_VERSION = require('./package.json').version;
 const PAGE = path.join(__dirname, 'index.html');
+const CLIENT = path.join(__dirname, 'import-client.js');
 
 // Options: `auditStore` and `authStore` replace the database stores (tests, no database), `getPool` returns the owner pool, `env` and `logger` default to the process ones.
 function createApp({ auditStore, authStore, getPool = () => null, env = process.env, logger = console } = {}) {
@@ -49,6 +50,11 @@ function createApp({ auditStore, authStore, getPool = () => null, env = process.
   app.get('/', (req, res) => {
     res.set('Cache-Control', 'no-store');
     res.type('html').send(fs.readFileSync(PAGE, 'utf8'));
+  });
+
+  app.get('/import-client.js', (req, res) => {   // browser helpers for the Import tab: code only, no data
+    res.set('Cache-Control', 'no-store');
+    res.type('js').send(fs.readFileSync(CLIENT, 'utf8'));
   });
 
   return app;
