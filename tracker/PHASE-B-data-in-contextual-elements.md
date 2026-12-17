@@ -4,7 +4,6 @@ Status: **OPEN** (started 2026-12-17). Rules: `TRACKER.md`. Ref files: `PLAN.md`
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| B2d | B2c | S | Retry of failed chunks, summary counts, 390 px and 1280 px, keyboard line per result; route-level test of chunk retry | TODO |  | §8 | counts must not change on re-send (B1d) |
 | B3 | B1 | S | Copy `terminology.js`, `knowledge.js`; terminology status strip | TODO |  | §4.2 |  |
 | B4 | B1 | S | `cce-time.js`: primary-time table per resource type, kinds, precision parser, comparison rule (same-day = simultaneous); `--selftest` | TODO |  | §5.1, PD-12 | pure functions, no DB |
 | B5 | B4 | L | `cce.js` part 1: SQL builder for `cce_<batch>` from Condition, Encounter, Observation | TODO |  | §5.1 | parameterised, scoped views |

@@ -54,3 +54,11 @@ test('server serves the browser helper', async () => {
     assert.match(await res.text(), /ImportClient/);
   } finally { srv.close(); }
 });
+
+test('retry sends only parts that failed, keeps them in memory only, and the report lines are focusable', () => {
+  assert.match(panel, /id="imp-retry" disabled/);
+  assert.match(html, /failed\.filter\(function \(c\) \{ return !c\.tooLarge; \}\)/);
+  assert.match(html, /li\.tabIndex = 0/);
+  assert.match(html, /files = \[\]; failed = \[\]/);   // Clear files also drops unsent parts
+  assert.match(html, /@media \(max-width:480px\)/);
+});

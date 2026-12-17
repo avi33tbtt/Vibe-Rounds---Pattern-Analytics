@@ -32,6 +32,8 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 .imp progress { width:100%; max-width:24rem; }
 .imp .bad { color:#b42318; }
 @media (prefers-color-scheme: dark) { .imp .bad { color:#ff8b7e; } }
+.imp li:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+@media (max-width:480px) { .imp button { width:100%; margin:4px 0; } .imp input[type=text], .imp input[type=password] { max-width:100%; } }
 .imp .hint { color:var(--muted); font-size:.9rem; }
 </style>
 </head>
@@ -58,7 +60,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <input type="password" id="imp-pw" autocomplete="off">
 <p id="imp-count" role="status" aria-live="polite">No files chosen.</p>
 <ul id="imp-list" aria-label="Chosen files"></ul>
-<p><button type="button" class="primary" id="imp-send" disabled aria-describedby="imp-why">Check and send</button> <button type="button" id="imp-clear" disabled>Clear files</button></p>
+<p><button type="button" class="primary" id="imp-send" disabled aria-describedby="imp-why">Check and send</button> <button type="button" id="imp-retry" disabled>Retry failed parts</button> <button type="button" id="imp-clear" disabled>Clear files</button></p>
 <p class="hint" id="imp-why">Tick the confirmation, name the batch, enter the import password and choose files first.</p>
 <progress id="imp-progress" value="0" max="1" aria-label="Import progress" hidden></progress>
 <p id="imp-status" role="status" aria-live="polite"></p>
@@ -134,7 +136,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var batch = $('imp-batch'), attest = $('imp-attest'), pw = $('imp-pw'), files = [], sending = false, failed = [];
+  var batch = $('imp-batch'), attest = $('imp-attest'), pw = $('imp-pw'), files = [], sending = false, failed = [], totals = {};
   var NAME = /\.(json|ndjson|jsonl)$/i;
   function ready() { return attest.checked && /^[A-Za-z0-9]+$/.test(batch.value.trim()) && pw.value.length > 0 && files.length > 0 && !sending; }
   function render() {
@@ -148,6 +150,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
     $('imp-count').textContent = files.length ? files.length + (files.length === 1 ? ' file chosen.' : ' files chosen.') : 'No files chosen.';
     $('imp-clear').disabled = !files.length;
     $('imp-send').disabled = !ready();
+    $('imp-retry').disabled = sending || !pw.value || !batch.value.trim() || !failed.some(function (c) { return !c.tooLarge; });
   }
   function add(input) {
     var seen = {};
@@ -161,10 +164,11 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
   }
   $('imp-files').addEventListener('change', function () { add(this); });
   $('imp-folder').addEventListener('change', function () { add(this); });
-  $('imp-clear').addEventListener('click', function () { files = []; render(); });
+  $('imp-clear').addEventListener('click', function () { files = []; failed = []; render(); });
   function line(text, bad) {
     var li = document.createElement('li');
     li.textContent = text;
+    li.tabIndex = 0;   // one focusable line per result, for keyboard and screen-reader users
     if (bad) li.className = 'bad';
     $('imp-report').appendChild(li);
   }
@@ -174,10 +178,40 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
       .then(function (r) { return r.json().catch(function () { return { success: false, code: 'BAD_REPLY', error: 'The server answer could not be read.' }; }).then(function (j) { j.status = r.status; return j; }); })
       .catch(function () { return { success: false, code: 'NETWORK', error: 'The server could not be reached.', status: 0 }; });
   }
+  // Sends parts one at a time. Parts that fail stay in `failed` (in memory only) so they can be retried.
+  // A part that was stored before a lost answer is safe to send again: the server skips what it already has (B1d).
+  function sendParts(parts, id, label) {
+    var prog = $('imp-progress'), ok = 0, done = 0, stop = false, still = [];
+    prog.max = parts.length; prog.value = 0; prog.hidden = false;
+    return parts.reduce(function (p, c, i) {
+      return p.then(function () {
+        if (stop) { still.push(c); return; }
+        var name = label + ' ' + (i + 1) + ' of ' + parts.length + ' (' + c.resources.length + ' resources)';
+        if (c.tooLarge) { still.push(c); line(name + ': too large to send; not sent.', true); return; }
+        $('imp-status').textContent = 'Sending ' + label.toLowerCase() + ' ' + (i + 1) + ' of ' + parts.length + '.';
+        return post({ batchId: id, attested: true, bundle: c.resources }).then(function (j) {
+          if (j.success) {
+            ok++; line(name + ': sent (' + counts(j.imported) + ')');
+            Object.keys(j.imported || {}).forEach(function (k) { totals[k] = (totals[k] || 0) + (j.imported[k] || 0); });
+          } else {
+            still.push(c); line(name + ': failed, ' + (j.code || 'ERROR') + '. ' + (j.error || ''), true);
+            if (j.status === 401 || j.status === 403 || j.status === 429 || j.status === 503 || j.status === 0) stop = true;
+          }
+          prog.value = ++done;
+        });
+      });
+    }, Promise.resolve()).then(function () {
+      failed = still;
+      var retry = still.filter(function (c) { return !c.tooLarge; }).length;
+      $('imp-status').textContent = ok + ' of ' + parts.length + ' parts sent' + (still.length ? '; ' + still.length + ' not sent' + (retry ? ' (' + retry + ' can be retried).' : '.') : '.');
+      line('Total so far: ' + (counts(totals) || 'nothing stored yet'));
+    });
+  }
+  function finish() { sending = false; pw.value = ''; render(); }
   function send() {
-    var id = batch.value.trim(), list = $('imp-report'), prog = $('imp-progress');
+    var id = batch.value.trim(), list = $('imp-report');
     while (list.firstChild) list.removeChild(list.firstChild);
-    failed = []; sending = true; render();
+    failed = []; totals = {}; sending = true; render();
     $('imp-status').textContent = 'Reading files.';
     window.ImportClient.readFiles(files).then(function (texts) {
       var chk = window.ImportClient.check(texts);
@@ -185,26 +219,17 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
       line('Found: ' + (counts(chk.byType) || 'nothing'));
       var chunks = window.ImportClient.chunk(chk.resources, id);
       if (!chunks.length) { $('imp-status').textContent = 'Nothing to send.'; return; }
-      prog.max = chunks.length; prog.value = 0; prog.hidden = false;
-      var done = 0, ok = 0, stop = false;
-      return chunks.reduce(function (p, c, i) {
-        return p.then(function () {
-          if (stop) return;
-          var name = 'Part ' + (i + 1) + ' of ' + chunks.length + ' (' + c.resources.length + ' resources)';
-          if (c.tooLarge) { failed.push(c); line(name + ': too large to send; not sent.', true); return; }
-          $('imp-status').textContent = 'Sending part ' + (i + 1) + ' of ' + chunks.length + '.';
-          return post({ batchId: id, attested: true, bundle: c.resources }).then(function (j) {
-            if (j.success) { ok++; line(name + ': sent (' + counts(j.imported) + ')'); }
-            else { failed.push(c); line(name + ': failed, ' + (j.code || 'ERROR') + '. ' + (j.error || ''), true); if (j.status === 401 || j.status === 403 || j.status === 429 || j.status === 503 || j.status === 0) stop = true; }
-            prog.value = ++done;
-          });
-        });
-      }, Promise.resolve()).then(function () {
-        $('imp-status').textContent = ok + ' of ' + chunks.length + ' parts sent' + (failed.length ? '; ' + failed.length + ' not sent.' : '.');
-      });
-    }).catch(function () { $('imp-status').textContent = 'The files could not be read.'; })
-      .then(function () { sending = false; pw.value = ''; render(); });
+      return sendParts(chunks, id, 'Part');
+    }).catch(function () { $('imp-status').textContent = 'The files could not be read.'; }).then(finish);
   }
+  function retry() {
+    var parts = failed.filter(function (c) { return !c.tooLarge; });
+    if (!parts.length) return;
+    line('Retrying ' + parts.length + (parts.length === 1 ? ' part.' : ' parts.'));
+    sending = true; render();
+    sendParts(parts, batch.value.trim(), 'Retry').then(finish);
+  }
+  $('imp-retry').addEventListener('click', retry);
   $('imp-send').addEventListener('click', send);
   pw.addEventListener('input', render);
   batch.addEventListener('input', render);
