@@ -70,7 +70,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 | Y | Trajectories and treatments | `tracker/PHASE-Y-trajectories-treatments.md` | LOCKED | 5 | 5 |
 | Z | Pattern assistant | `tracker/PHASE-Z-pattern-assistant.md` | LOCKED | 3 | 3 |
 
-Total 134 live rows. For Test Your Cascade: phases A, B, then M, then rows C0 to C2, then N (N7 also needs D2).
+Total 133 live rows. For Test Your Cascade: phases A, B, then M, then rows C0 to C2, then N (N7 also needs D2).
 
 ## Logs
 
