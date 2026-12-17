@@ -1,5 +1,6 @@
 # Old log lines (write only)
 
+| 2026-12-18 | M2 | pushed direct | CS2 fields added at the end of cce_<batch>; tests pass on PostgreSQL 16. Older batches get them on their next import. Next: M3. |
 | 2026-12-18 | M1 | pushed direct | docs/CASCADE-REUSE.md: what to adapt or build new, and which resources import; no code. |
 | 2026-12-18 | B9b | pushed direct | Elements tab: lab flag and range source columns, demo ranges labelled; tests pass. |
 | 2026-12-18 | B9 | pushed direct | Lab flag counts (copied lab-ranges.js, demo labelled) in elements route; tests pass on PostgreSQL 16. Tab columns split to B9b. Next: B9b. |

@@ -62,3 +62,33 @@ test('missing data is never a negative finding', () => {
   assert.strictEqual(none.steps[0].status, 'absent'); assert.deepStrictEqual(none.cohort, { ok: false, missing: [0] });
   assert.strictEqual(M.matchElement([{ patient: 'p', resource: 'Condition', system: S, code: 'x', t: null, t_precision: null, status: 'active' }], el('x')).status, 'undated');
 });
+
+// ---- Row N2b: classification over the planted datasets (window 600 days, so the planted lags of 150 to 490 days fit) ----
+const HYP = { ...FLAG, window: 600 };
+function patientsOf(name) {
+  const by = eventsOf(name), out = [], last = new Map();
+  for (const { resource: r } of generate()[name].bundle.entry) if (r.resourceType === 'Encounter') last.set(r.subject.reference.slice(8), { t: r.period.start, t_precision: 'day' });
+  for (let i = 1; i <= 200; i++) { const id = `${name.toLowerCase()}${String(i).padStart(3, '0')}`; out.push(M.classifyPatient(by.get(id) || [], HYP, { lastDated: last.get(id) || null })); }
+  return out;
+}
+for (const name of ['A', 'B']) {
+  test(`${name}: every patient gets one class and the counts equal the planted answers`, () => {
+    const f = X[name].flagship_dm2_repeated_htn_then_ckd, t = M.tally(patientsOf(name)), a = f.table.a_and_b, rep = a + f.table.a_only;
+    assert.strictEqual(t.total, 200); assert.strictEqual(Object.values(t.by_class).reduce((x, y) => x + y, 0), 200);
+    assert.strictEqual(t.by_class.excluded, 100 + f.ckd_onset_month_only + f.undated_htn_patients);             // 100 outside the diabetes cohort, month-only CKD dates, undated hypertension
+    assert.strictEqual(t.excluded_by_reason.cohort_missing, 100);
+    assert.strictEqual(t.excluded_by_reason.imprecise_dates, f.ckd_onset_month_only);
+    assert.strictEqual(t.excluded_by_reason.unusable_dates, f.undated_htn_patients);
+    assert.strictEqual(t.by_class.complete, a - f.ckd_onset_month_only);
+    assert.strictEqual(t.by_class.not_followed_up, f.short_follow_up_no_ckd);                                   // last record 100 days after the second episode: too early to say
+    assert.strictEqual(t.by_class.partial, rep - a - f.short_follow_up_no_ckd);                                 // followed long enough, no CKD recorded: stopped at step 2
+    assert.deepStrictEqual(t.partial_by_stop, { 1: rep - a - f.short_follow_up_no_ckd });
+    assert.strictEqual(t.by_class.no_first_step, 100 - rep - f.undated_htn_patients);                 // diabetes patients without repeated hypertension, minus the undated ones
+    assert.strictEqual(t.by_class.alternative_order, 0);
+  });
+}
+
+test('classes are fixed and the six classes cover every outcome', () => {
+  assert.deepStrictEqual([...M.CLASSES], ['complete', 'partial', 'alternative_order', 'not_followed_up', 'no_first_step', 'excluded']);
+  assert.ok(M.REASONS.includes('imprecise_dates') && M.REASONS.includes('unusable_dates'));
+});

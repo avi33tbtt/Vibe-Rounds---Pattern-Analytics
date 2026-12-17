@@ -6,11 +6,12 @@
 // - Element match: same system and code; entered-in-error never counts; a value rule needs a number with exactly the rule's unit (no conversion).
 // - Episodes (PD-25): matching dated events of one code are grouped with the episode gap of their resource type.
 // - A step with min_episodes k is reached at the START of its k-th episode ("repeated hypertension" is reached at the second episode).
-// Classification of patients (complete, partial, alternative order, not followed up) comes in row N2b, in this same file.
+// classifyPatient (row N2b) puts each patient in one class: complete | partial | alternative_order | not_followed_up | no_first_step | excluded (+ reason).
 // Self-test: node cascade-match.js --selftest
 'use strict';
 const { validateHypothesis } = require('./cascade-def');
-const { groupEpisodes, EPISODE_GAP, DEFAULT_GAP } = require('./cascade-time');
+const { groupEpisodes, EPISODE_GAP, DEFAULT_GAP, windowOf } = require('./cascade-time');
+const { compare, diffDays } = require('./cce-time');
 
 const OPS = { '<': (a, b) => a < b, '<=': (a, b) => a <= b, '>': (a, b) => a > b, '>=': (a, b) => a >= b, '=': (a, b) => a === b, '!=': (a, b) => a !== b };
 const usable = (e) => e && e.status !== 'entered-in-error';
@@ -48,7 +49,73 @@ function matchPatient(events, hypothesis) {
   return { cohort: { ok: missing.length === 0, missing }, steps: d.steps.map((el, index) => ({ index, ...matchElement(events, el) })) };
 }
 
-module.exports = { matchElement, matchPatient };
+const CLASSES = Object.freeze(['complete', 'partial', 'alternative_order', 'not_followed_up', 'no_first_step', 'excluded']);
+const REASONS = Object.freeze(['cohort_missing', 'cohort_filter', 'cohort_unknown', 'unusable_dates', 'imprecise_dates', 'not_recorded', 'outside_window']);
+const lastOf = (events) => events.filter((e) => e.t && usable(e)).reduce((m, e) => (m === null || compare(m, e) === 'before' ? e : m), null);
+
+// Age and sex filter of scope. patient = { birth, gender }, indexDate = the date age is counted at. Anything that cannot be evaluated is "cohort_unknown", never a pass.
+function cohortFilter(scope, patient, indexDate) {
+  const needAge = scope.age_min !== undefined || scope.age_max !== undefined;
+  if (scope.sex !== undefined) { if (!patient || !patient.gender) return 'cohort_unknown'; if (patient.gender !== scope.sex) return 'cohort_filter'; }
+  if (needAge) {
+    const b = patient && patient.birth && /^\d{4}-\d{2}-\d{2}/.test(patient.birth) ? Date.parse(patient.birth.slice(0, 10)) : NaN, i = indexDate ? Date.parse(indexDate) : NaN;
+    if (Number.isNaN(b) || Number.isNaN(i)) return 'cohort_unknown';
+    const age = (i - b) / (365.25 * 86400000);
+    if ((scope.age_min !== undefined && age < scope.age_min) || (scope.age_max !== undefined && age >= scope.age_max + 1)) return 'cohort_filter';
+  }
+  return null;
+}
+
+// One patient -> { class, reason, stopped_at, steps }. opts: { patient: { birth, gender }, indexDate, lastDated } where lastDated is { t, t_precision }
+// (default: the patient's last dated event). Window runs from step 1 to the last step; max_gap_days applies between consecutive steps.
+// A step reached late (outside window or gap) counts as not reached. Same time or reverse order of two steps is "alternative_order", not a miss.
+function classifyPatient(events, hypothesis, opts = {}) {
+  const m = matchPatient(events, hypothesis), d = validateHypothesis(hypothesis).definition, n = d.steps.length;
+  const out = (cls, reason, extra) => ({ class: cls, reason: reason || null, stopped_at: null, steps: m.steps.map((s) => s.status), ...extra });
+  if (!m.cohort.ok) return out('excluded', 'cohort_missing');
+  const bad = cohortFilter(d.scope, opts.patient, opts.indexDate);
+  if (bad) return out('excluded', bad);
+  const st = m.steps;
+  if (st[0].status === 'undated') return out('excluded', 'unusable_dates', { stopped_at: 0 });
+  if (st[0].status !== 'matched') return out('no_first_step', null);
+  const w = windowOf(d.window), limited = typeof w === 'number' && Number.isFinite(w), gapLimit = d.max_gap_days !== undefined;
+  const last = opts.lastDated === undefined ? lastOf(events) : opts.lastDated;
+  let reached = 0, why = 'not_recorded';
+  for (let k = 1; k < n; k++) {
+    if (st[k].status === 'undated') return out('excluded', 'unusable_dates', { stopped_at: k });
+    if (st[k].status !== 'matched') { why = 'not_recorded'; break; }
+    const c = compare(st[k - 1].at, st[k].at);
+    if (c === 'indeterminate' || c === 'unknown') return out('excluded', 'imprecise_dates', { stopped_at: k });
+    if (c !== 'before') return out('alternative_order', null, { stopped_at: null });
+    const fromFirst = diffDays(st[0].at, st[k].at), fromPrev = diffDays(st[k - 1].at, st[k].at);
+    if ((limited && fromFirst === null) || (gapLimit && fromPrev === null)) return out('excluded', 'imprecise_dates', { stopped_at: k });
+    if ((limited && fromFirst > w) || (gapLimit && fromPrev > d.max_gap_days)) { why = 'outside_window'; break; }
+    reached = k;
+  }
+  if (reached === n - 1 && st.slice(1).every((s, i) => i + 1 <= reached && s.status === 'matched')) return out('complete', null);
+  const stopped = reached + 1;
+  if (why === 'outside_window') return out('partial', why, { stopped_at: stopped });
+  // not recorded: follow-up long enough? from step 1 to the window, or from the last reached step to the maximum gap
+  let ok = w === Infinity || w === 'encounter';
+  if (!ok && last) {
+    const a = diffDays(st[0].at, last), b = diffDays(st[reached].at, last);
+    ok = (limited && a !== null && a >= w) || (gapLimit && b !== null && b >= d.max_gap_days);
+  }
+  return ok ? out('partial', 'not_recorded', { stopped_at: stopped }) : out('not_followed_up', null, { stopped_at: stopped });
+}
+
+// Counts by class, and by reason for excluded and partial patients.
+function tally(results) {
+  const t = { total: results.length, by_class: Object.fromEntries(CLASSES.map((c) => [c, 0])), excluded_by_reason: {}, partial_by_stop: {} };
+  for (const r of results) {
+    t.by_class[r.class] += 1;
+    if (r.class === 'excluded') t.excluded_by_reason[r.reason] = (t.excluded_by_reason[r.reason] || 0) + 1;
+    if (r.class === 'partial') t.partial_by_stop[r.stopped_at] = (t.partial_by_stop[r.stopped_at] || 0) + 1;
+  }
+  return t;
+}
+
+module.exports = { CLASSES, REASONS, matchElement, matchPatient, classifyPatient, tally };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -80,5 +147,35 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.strictEqual(wrongUnit.status, 'absent'); assert.strictEqual(wrongUnit.unit_mismatch, 1);
   assert.strictEqual(matchPatient([lab(null, '%', '2019-01-01')], h2).steps[0].status, 'absent');
   assert.throws(() => matchPatient([], { steps: [el('1')] }));
+  // classification (row N2b)
+  const C = (e, h, o) => classifyPatient(e, h, o);
+  const seq = { scope: { require: [el('DM')] }, steps: [el('A'), el('B'), el('C')], window: 100, max_gap_days: 60 };
+  const base = [ev('DM', '2019-01-01')];
+  const cls = (list, o) => C([...base, ...list], seq, o);
+  assert.strictEqual(cls([ev('A', '2020-01-01'), ev('B', '2020-02-01'), ev('C', '2020-03-01')]).class, 'complete');
+  assert.strictEqual(cls([ev('A', '2020-01-01')], { lastDated: { t: '2021-01-01', t_precision: 'day' } }).class, 'partial');           // follow-up past the window: really stopped at step 2
+  assert.strictEqual(cls([ev('A', '2020-01-01')], { lastDated: { t: '2020-01-20', t_precision: 'day' } }).class, 'not_followed_up');   // follow-up too short to tell
+  assert.strictEqual(cls([ev('A', '2020-01-01'), ev('B', '2020-02-01')], { lastDated: { t: '2020-03-15', t_precision: 'day' } }).stopped_at, 2);
+  assert.strictEqual(cls([ev('A', '2020-01-01'), ev('B', '2020-02-01')], { lastDated: { t: '2020-03-15', t_precision: 'day' } }).class, 'not_followed_up');   // last record 43 days after B (gap limit 60) and 74 after A (window 100): too early to say C did not happen
+  assert.strictEqual(cls([ev('A', '2020-01-01'), ev('B', '2020-02-01')], { lastDated: { t: '2020-04-15', t_precision: 'day' } }).class, 'partial');   // 74 days after B: past the gap limit, so C really did not follow
+  assert.strictEqual(cls([ev('A', '2020-01-01'), ev('B', '2020-04-15')], { lastDated: { t: '2020-12-01', t_precision: 'day' } }).reason, 'outside_window');   // 105 days after A
+  assert.strictEqual(cls([ev('A', '2020-01-01'), ev('B', '2020-02-15'), ev('C', '2020-03-20')]).class, 'complete');   // A to B 45 days, B to C 34 days, A to C 79: inside gap 60 and window 100
+  assert.strictEqual(cls([ev('A', '2020-01-01'), ev('B', '2020-03-15'), ev('C', '2020-04-01')], { lastDated: { t: '2021-01-01', t_precision: 'day' } }).reason, 'outside_window');   // A to B 74 days is over the gap limit 60
+  assert.strictEqual(cls([ev('A', '2020-01-01'), ev('B', '2019-12-01'), ev('C', '2020-03-01')]).class, 'alternative_order');
+  assert.strictEqual(cls([ev('A', '2020-01-01'), ev('B', '2020-01-01'), ev('C', '2020-03-01')]).class, 'alternative_order');   // same day is not "followed by"
+  assert.strictEqual(cls([ev('B', '2020-01-01')]).class, 'no_first_step');
+  assert.deepStrictEqual([C([ev('A', '2020-01-01')], seq).class, C([ev('A', '2020-01-01')], seq).reason], ['excluded', 'cohort_missing']);
+  assert.deepStrictEqual(cls([ev('A', null)]).reason, 'unusable_dates');
+  assert.deepStrictEqual(cls([ev('A', '2020-01-01'), ev('B', null)]).reason, 'unusable_dates');
+  assert.strictEqual(cls([ev('A', '2020-01-01'), ev('B', '2020-02')]).reason, 'imprecise_dates');   // a month cannot give a day count
+  assert.strictEqual(C([...base, ev('A', '2020-01-01'), ev('B', '2020-02')], { ...seq, window: 'lifetime', max_gap_days: undefined, steps: [el('A'), el('B')] }).class, 'complete');   // no limit, no day count needed
+  // age and sex filters need what they use
+  const aged = { ...seq, scope: { require: [el('DM')], age_min: 40, sex: 'female' } };
+  const full = [...base, ev('A', '2020-01-01'), ev('B', '2020-02-01'), ev('C', '2020-03-01')];
+  assert.strictEqual(C(full, aged, { patient: { birth: '1970-06-01', gender: 'female' }, indexDate: '2020-01-01' }).class, 'complete');
+  assert.strictEqual(C(full, aged, { patient: { birth: '1985-06-01', gender: 'female' }, indexDate: '2020-01-01' }).reason, 'cohort_filter');
+  assert.strictEqual(C(full, aged, { patient: { birth: '1970-06-01', gender: 'male' }, indexDate: '2020-01-01' }).reason, 'cohort_filter');
+  assert.strictEqual(C(full, aged, { patient: { birth: '1970-06-01', gender: 'female' } }).reason, 'cohort_unknown');
+  assert.strictEqual(tally([{ class: 'excluded', reason: 'unusable_dates' }, { class: 'partial', stopped_at: 2 }, { class: 'complete' }]).by_class.partial, 1);
   console.log('cascade-match.js selftest: ok');
 }
