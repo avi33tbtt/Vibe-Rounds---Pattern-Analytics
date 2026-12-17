@@ -7,6 +7,7 @@ const crypto = require('crypto');
 const express = require('express');
 const t = require('./fhir-tables');
 const { DEFS, mapResource, safeJson, cleanStr } = require('./fhir-map');
+const { viewSql } = require('./cce');
 
 const PATH = '/api/import/fhir';
 const ROWS = 500;   // rows per INSERT, far below the 65535 parameter limit
@@ -104,6 +105,8 @@ function register(app, { getPool = () => null, env = process.env, logger = conso
       await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', ['import:' + suffix]);
       for (const sql of t.ddlFor(suffix)) await client.query(sql);
       const imported = await load(client, suffix, batchId.slice(0, 255), resources);
+      // Same transaction: a batch is never stored without its element view (row B11).
+      await client.query(viewSql(suffix));
       await client.query('COMMIT');
       res.json({ success: true, batchSuffix: suffix, imported });
     } catch (e) {
