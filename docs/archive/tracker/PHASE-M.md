@@ -1,0 +1,1 @@
+| M1 | A2 | S | Audit: read `pathways.js`, `case-patterns.js`, import resource list; write `docs/CASCADE-REUSE.md` (copy, adapt or new; which medication and DiagnosticReport resources import) | DONE | 2026-12-17 | CS1 | docs/CASCADE-REUSE.md: adapt pathways and case-patterns methods; MedicationAdministration, Dispense, DiagnosticReport do not import |

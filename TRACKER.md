@@ -32,8 +32,8 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 
 ## SNAPSHOT
 
-- Last delivered: B9b (2026-12-18).
-- **Next row: M1** (`tracker/PHASE-M-cascade-foundation.md`), size S.
+- Last delivered: M1 (2026-12-18).
+- **Next row: M2** (`tracker/PHASE-M-cascade-foundation.md`), size S.
 - A, B done; M, N, D open (D4 on stays LOCKED rows); rest LOCKED.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16. Phase I-cases needs its own "start phase I-cases".
 - PD-23, PD-25, PD-31 to PD-34 proposed.
@@ -44,7 +44,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 |-------|------|------|--------|------|-----|
 | A | Foundation | `tracker/PHASE-A-foundation.md` | DONE | 0 | 0 |
 | B | Data in, contextual elements | `tracker/PHASE-B-data-in-contextual-elements.md` | DONE | 0 | 0 |
-| M | Cascade event foundation | `tracker/PHASE-M-cascade-foundation.md` | OPEN | 8 | 0 |
+| M | Cascade event foundation | `tracker/PHASE-M-cascade-foundation.md` | OPEN | 7 | 0 |
 | N | Test Your Cascade | `tracker/PHASE-N-test-your-cascade.md` | OPEN | 12 | 2 |
 | D | Pattern Registry | `tracker/PHASE-D-pattern-registry.md` | OPEN | 9 | 3 |
 | F | Human review | `tracker/PHASE-F-human-review.md` | LOCKED | 5 | 1 |
@@ -70,7 +70,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 | K | Links to other apps | `tracker/PHASE-K-links-to-other-apps.md` | LOCKED | 3 | 2 |
 | I-cases | De-identified case sharing | `tracker/PHASE-I-cases-de-identified-case-sharing.md` | LOCKED | 4 | 2 |
 
-Total 131 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
+Total 130 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
 
 ## Logs
 
