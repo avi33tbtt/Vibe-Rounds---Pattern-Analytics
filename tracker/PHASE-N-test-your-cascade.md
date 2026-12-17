@@ -5,7 +5,6 @@ Status: **OPEN** (flagship, §17, 2026-12-18). Rules: `TRACKER.md`. Ref files: `
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
 | N7 | N6, D2 | S | Save a tested cascade as Draft (kind `hypothesis`, "pre-specified") | TODO |  | CS6 |  |
-| N8 | N3 | S | Answer state for a tested question (six states) with the reason; table-driven test | TODO |  | §17 | PD-32 |
 | N12 | N3 | S | Strata (age band, sex, encounter count, observation length) beside crude; flag disagreement; planted confounder test | TODO |  | §17 | PD-33 |
 | N9 | N7, N8, N12, D3 | S | HTML report of one tested question: definition, dataset version, denominators, intervals, state, strata, missingness, limitations | TODO |  | §17 | W5 extends it later |
 | N10 | N9 | S | Rerun the saved definition on a second batch; compare direction and size; keep both results | TODO |  | §17 | G and J extend it |
