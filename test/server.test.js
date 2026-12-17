@@ -22,12 +22,12 @@ test('GET /health is ok, not cached, and hides the framework', async () => {
   assert.strictEqual(j.ok, true);
 });
 
-test('GET / serves the page with all ten sections and matching markers', async () => {
+test('GET / serves the page with all eleven sections and matching markers', async () => {
   const r = await fetch(base + '/');
   assert.strictEqual(r.status, 200);
   assert.match(r.headers.get('content-type'), /html/);
   const html = await r.text();
-  const keys = ['data', 'elements', 'discover', 'registry', 'review', 'revalidate', 'relationships', 'share', 'validation', 'about'];
+  const keys = ['data', 'elements', 'cascade', 'discover', 'registry', 'review', 'revalidate', 'relationships', 'share', 'validation', 'about'];
   for (const k of keys) {
     assert.ok(html.includes(`<!-- BEGIN:${k} -->`), `BEGIN:${k}`);
     assert.ok(html.includes(`<!-- END:${k} -->`), `END:${k}`);

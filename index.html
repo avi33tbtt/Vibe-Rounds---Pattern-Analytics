@@ -39,13 +39,17 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 .wide table { border-collapse:collapse; font-size:.9rem; }
 .wide th, .wide td { border:1px solid var(--line); padding:4px 8px; text-align:left; vertical-align:top; }
 .imp select { font:inherit; padding:8px; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:6px; }
+.tc-row { display:flex; flex-wrap:wrap; gap:8px; align-items:end; border:1px solid var(--line); border-radius:6px; padding:8px; margin:8px 0; }
+.imp .tc-row label { margin:0; font-weight:400; font-size:.9rem; }
+.tc-row input, .tc-row select { display:block; max-width:100%; }
+.imp .tc-row input { padding:8px; font:inherit; width:8rem; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:6px; }
 .imp .hint { color:var(--muted); font-size:.9rem; }
 </style>
 </head>
 <body>
 <header><h1>VibeRounds Pattern Analytics</h1></header>
 <div class="banner" role="note">Prototype. Synthetic or de-identified, ethically approved and legally permitted data only. Not for clinical use.</div>
-<nav role="tablist" aria-label="Sections"><button role="tab" id="tab-data" aria-controls="panel-data" aria-selected="true" data-tab="data">Data</button><button role="tab" id="tab-elements" aria-controls="panel-elements" aria-selected="false" data-tab="elements">Elements</button><button role="tab" id="tab-discover" aria-controls="panel-discover" aria-selected="false" data-tab="discover">Discover</button><button role="tab" id="tab-registry" aria-controls="panel-registry" aria-selected="false" data-tab="registry">Registry</button><button role="tab" id="tab-review" aria-controls="panel-review" aria-selected="false" data-tab="review">Review</button><button role="tab" id="tab-revalidate" aria-controls="panel-revalidate" aria-selected="false" data-tab="revalidate">Revalidate</button><button role="tab" id="tab-relationships" aria-controls="panel-relationships" aria-selected="false" data-tab="relationships">Relationships</button><button role="tab" id="tab-share" aria-controls="panel-share" aria-selected="false" data-tab="share">Share</button><button role="tab" id="tab-validation" aria-controls="panel-validation" aria-selected="false" data-tab="validation">Validation</button><button role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" data-tab="about">About</button></nav>
+<nav role="tablist" aria-label="Sections"><button role="tab" id="tab-data" aria-controls="panel-data" aria-selected="true" data-tab="data">Data</button><button role="tab" id="tab-elements" aria-controls="panel-elements" aria-selected="false" data-tab="elements">Elements</button><button role="tab" id="tab-cascade" aria-controls="panel-cascade" aria-selected="false" data-tab="cascade">Test Your Cascade</button><button role="tab" id="tab-discover" aria-controls="panel-discover" aria-selected="false" data-tab="discover">Discover</button><button role="tab" id="tab-registry" aria-controls="panel-registry" aria-selected="false" data-tab="registry">Registry</button><button role="tab" id="tab-review" aria-controls="panel-review" aria-selected="false" data-tab="review">Review</button><button role="tab" id="tab-revalidate" aria-controls="panel-revalidate" aria-selected="false" data-tab="revalidate">Revalidate</button><button role="tab" id="tab-relationships" aria-controls="panel-relationships" aria-selected="false" data-tab="relationships">Relationships</button><button role="tab" id="tab-share" aria-controls="panel-share" aria-selected="false" data-tab="share">Share</button><button role="tab" id="tab-validation" aria-controls="panel-validation" aria-selected="false" data-tab="validation">Validation</button><button role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" data-tab="about">About</button></nav>
 <main>
 <!-- BEGIN:data -->
 <section role="tabpanel" id="panel-data" aria-labelledby="tab-data">
@@ -88,6 +92,23 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <div class="wide"><table><thead><tr><th>Resource</th><th>Total</th><th>No time</th><th>No code</th><th>Numeric values</th><th>Numeric without unit</th></tr></thead><tbody id="el-miss"></tbody></table></div>
 </section>
 <!-- END:elements -->
+<!-- BEGIN:cascade -->
+<section role="tabpanel" id="panel-cascade" aria-labelledby="tab-cascade" class="imp" hidden>
+<h2>Test Your Cascade</h2>
+<p>State a sequence you expect, then check it against one batch. It shows order, not cause.</p>
+<label for="tc-batch">Batch</label>
+<select id="tc-batch"></select>
+<p id="tc-status" role="status"></p>
+<h3>Cohort requirement</h3>
+<p class="hint">Optional: patients must have all of these (up to 3).</p>
+<div id="tc-cohort"></div>
+<p><button type="button" id="tc-add-cohort">Add requirement</button></p>
+<h3>Ordered steps</h3>
+<p class="hint">2 to 4 steps, first to last. A value rule needs an operator, a number and a unit.</p>
+<div id="tc-steps"></div>
+<p><button type="button" id="tc-add-step">Add step</button></p>
+</section>
+<!-- END:cascade -->
 <!-- BEGIN:discover -->
 <section role="tabpanel" id="panel-discover" aria-labelledby="tab-discover" hidden>
 <h2>Discover</h2>
@@ -319,6 +340,85 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
       if (n) { n.focus(); n.click(); e.preventDefault(); }
     });
   });
+})();
+</script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var pick = $('tc-batch'), status = $('tc-status'), elements = [], latest = 0, seq = 0;
+  var rows = { cohort: [], steps: [] };
+  function el(tag, text) { var e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e; }
+  function option(select, value, text) { var o = el('option', text); o.value = value; select.appendChild(o); }
+  function field(box, text, control) { control.id = 'tc-f' + (++seq); var l = el('label', text); l.htmlFor = control.id; l.appendChild(control); box.appendChild(l); return control; }
+  function fillElements(select) {
+    var keep = select.value, kept = false;
+    select.textContent = '';
+    option(select, '', 'Choose a code');
+    elements.forEach(function (e) { option(select, e.key, e.text); if (e.key === keep) kept = true; });
+    select.value = kept ? keep : '';
+  }
+  function changed() {}
+  function buttons() {
+    $('tc-add-cohort').disabled = rows.cohort.length >= 3;
+    $('tc-add-step').disabled = rows.steps.length >= 4;
+    rows.cohort.forEach(function (r, i) { r.title.textContent = 'Requirement ' + (i + 1); });
+    rows.steps.forEach(function (r, i) { r.title.textContent = 'Step ' + (i + 1); r.remove.disabled = rows.steps.length <= 2; });
+  }
+  function addRow(kind) {
+    var box = el('div'), r = { box: box, title: el('strong') };
+    box.className = 'tc-row';
+    box.appendChild(r.title);
+    r.code = field(box, 'Code', el('select'));
+    r.op = field(box, 'Value rule', el('select'));
+    ['', '<', '<=', '>', '>=', '=', '!='].forEach(function (o) { option(r.op, o, o || 'none'); });
+    r.value = field(box, 'Value', el('input')); r.value.type = 'number'; r.value.step = 'any';
+    r.unit = field(box, 'Unit', el('input')); r.unit.type = 'text';
+    r.episodes = field(box, 'Minimum episodes', el('input')); r.episodes.type = 'number'; r.episodes.min = '1'; r.episodes.value = '1';
+    r.remove = el('button', 'Remove'); r.remove.type = 'button';
+    box.appendChild(r.remove);
+    r.remove.addEventListener('click', function () { $('tc-' + kind).removeChild(box); rows[kind].splice(rows[kind].indexOf(r), 1); buttons(); changed(); });
+    [r.code, r.op, r.value, r.unit, r.episodes].forEach(function (c) { c.addEventListener('input', changed); });
+    fillElements(r.code);
+    rows[kind].push(r);
+    $('tc-' + kind).appendChild(box);
+    buttons();
+  }
+  function refill() { rows.cohort.concat(rows.steps).forEach(function (r) { fillElements(r.code); }); changed(); }
+  function read(r) { return r.ok ? r.json() : Promise.reject(r); }
+  function loadElements() {
+    var mine = ++latest;
+    elements = []; refill();
+    if (!pick.value) return;
+    status.textContent = 'Loading codes...';
+    fetch('/api/elements?batch=' + encodeURIComponent(pick.value), { credentials: 'same-origin' }).then(read).then(function (j) {
+      if (mine !== latest) return;
+      var seen = {};
+      j.elements.forEach(function (e) {
+        if (!e.system || !e.code) return;
+        var key = JSON.stringify([e.system, e.code]);
+        if (seen[key]) return;
+        seen[key] = 1;
+        elements.push({ key: key, text: (e.display || e.code) + ' (' + e.system.split('/').pop() + ' ' + e.code + ')' });
+      });
+      refill();
+      status.textContent = elements.length ? (j.truncated ? 'The code list is cut off: there are more codes.' : '') : 'This batch has no coded elements.';
+    }).catch(function () { if (mine === latest) status.textContent = 'The codes could not be read.'; });
+  }
+  function load() {
+    var keep = pick.value;
+    fetch('/api/elements/batches', { credentials: 'same-origin' }).then(read).then(function (j) {
+      pick.textContent = '';
+      j.batches.forEach(function (b) { option(pick, b, b); });
+      pick.value = j.batches.indexOf(keep) >= 0 ? keep : j.batches[0] || '';
+      status.textContent = j.batches.length ? '' : 'No batch yet: import data in the Data tab.';
+      loadElements();
+    }).catch(function () { status.textContent = 'The batch list could not be read.'; });
+  }
+  pick.addEventListener('change', loadElements);
+  $('tab-cascade').addEventListener('click', load);
+  $('tc-add-cohort').addEventListener('click', function () { addRow('cohort'); changed(); });
+  $('tc-add-step').addEventListener('click', function () { addRow('steps'); changed(); });
+  addRow('steps'); addRow('steps');
 })();
 </script>
 </body>

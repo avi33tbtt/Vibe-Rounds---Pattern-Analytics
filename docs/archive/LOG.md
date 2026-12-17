@@ -57,3 +57,6 @@
 | 2026-12-18 | M3 | pushed direct | cce-events.js: duplicates counted once, originals kept; repeated-import test passes on PostgreSQL 16. Next: M4. |
 | 2026-12-18 | M4 | pushed direct | cascade-time.js: windows, episodes, direction, six outcomes (PD-24); selftest and tests pass. Next: C0. |
 | 2026-12-18 | C0 | pushed direct | tools/make-planted.js builds test/fixtures/planted (40 patients, expected.json); 7 tests pass. Next: C1. |
+| 2026-12-18 | C2 | pushed direct | pattern-def.js: canonical JSON, validator per kind, SHA-256 definition_hash (PD-4); hash checked against Python; tests pass. Next: C15. |
+| 2026-12-18 | C1 | pushed direct | stats.js: 2x2 measures, OR with CI, Fisher, BH-FDR, sign test, median/MAD; hand-computed tests pass. Next: C2. |
+| 2026-12-18 | C15 | pushed direct | tools/make-flagship.js: seeded datasets A and B, 200 patients each, planted answers in expected.json; counted independently in tests. Next: N1. |
