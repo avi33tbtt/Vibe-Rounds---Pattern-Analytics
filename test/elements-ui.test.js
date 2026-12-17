@@ -24,3 +24,10 @@ test('the script reads the two element routes and writes with textContent only',
 test('every script block on the page parses', () => {
   for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) new Function(m[1]);
 });
+
+test('lab flags and range sources have columns, and demo ranges are labelled', () => {
+  for (const h of ['Lab flags', 'Range source']) assert.ok(panel.includes(`<th>${h}</th>`), h);
+  assert.match(panel, /id="el-note" hidden/);
+  assert.match(html, /tally\(e\.flags\), tally\(e\.range_sources\)/);
+  assert.match(html, /note\.textContent = [^\n]*j\.demo_range_note/);
+});
