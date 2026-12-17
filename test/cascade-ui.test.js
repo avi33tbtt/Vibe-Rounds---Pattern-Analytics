@@ -49,3 +49,38 @@ test('the panel has a batch picker, a cohort area and a step builder of 2 to 4 s
   assert.strictEqual(p.$('tc-steps').children.length, 4);
   assert.strictEqual(p.$('tc-add-step').disabled, true);
 });
+
+// The pure builder, taken out of the page.
+const block = script.slice(script.indexOf('// BEGIN:tc-build'), script.indexOf('// END:tc-build'));
+const { build, describe } = vm.runInNewContext(`(function () {\n${block}\nreturn { build: build, describe: describe }; })()`);
+const row = (code, more) => ({ key: code ? key(code) : '', op: '', value: '', unit: '', episodes: '1', ...more });
+const form = (more) => ({ cohort: [row('1')], steps: [row('2', { episodes: '2' }), row('3', { op: '>', value: '6.5', unit: '%' })], window: 'd365', days: '', gap: '180', ageMin: '', ageMax: '', sex: '', ...more });
+const plain = (x) => JSON.parse(JSON.stringify(x));
+
+test('the page builds what cascade-def.js accepts, with the same wording', () => {
+  const server = require('../cascade-def');
+  const h = plain(build(form()).hypothesis);
+  assert.ok(server.validateHypothesis(h).ok);
+  assert.strictEqual(describe(h, { 2: 'high BP' }), server.describe(h, { 2: 'high BP' }));
+  const c = plain(build(form({ window: 'custom', days: '400', ageMin: '40', sex: 'female' })).hypothesis);
+  assert.ok(server.validateHypothesis(c).ok);
+  assert.match(describe(c, {}), /within 400 days.*pre-specified.*Limited to age 40 or more, sex female\./);
+});
+
+test('the page refuses what cascade-def.js refuses', () => {
+  const bad = [{ steps: [row('2'), row('2')] }, { steps: [row('1'), row('3')] }, { steps: [row('2'), row('')] }, { gap: '400' },
+    { window: 'custom', days: '' }, { ageMin: '50', ageMax: '40' }, { steps: [row('2', { op: '>', value: '6' }), row('3')] }, { steps: [row('2', { episodes: '0' }), row('3')] }];
+  for (const b of bad) {
+    const out = build(form(b));
+    assert.strictEqual(out.hypothesis, null, JSON.stringify(b));
+    assert.ok(out.errors.length, JSON.stringify(b));
+  }
+});
+
+test('the preview follows the fields', async () => {
+  const p = page();
+  await p.open();
+  assert.match(p.$('tc-errors').textContent, /Step 1: choose a code/);
+  p.set('tc-steps', 0, 1, key('1')); p.set('tc-steps', 1, 1, key('2'));
+  assert.match(p.$('tc-words').textContent, /c1, followed by c2 within 365 days\. pre-specified/);
+});
