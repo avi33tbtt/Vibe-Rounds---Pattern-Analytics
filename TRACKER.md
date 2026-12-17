@@ -32,9 +32,9 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 
 ## SNAPSHOT
 
-- Last delivered: A5c (2026-12-17).
-- **Next row: A5d** (`tracker/PHASE-A-foundation.md`), size S.
-- Open phase: A. All others LOCKED.
+- Last delivered: A5d (2026-12-17).
+- **Next row: none** until "start phase B".
+- Phase A done. All others LOCKED.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16. Phase I-cases needs its own "start phase I-cases".
 - PD-23, PD-25 proposed.
 
@@ -42,7 +42,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 
 | Phase | Name | File | Status | Rows | M/L |
 |-------|------|------|--------|------|-----|
-| A | Foundation | `tracker/PHASE-A-foundation.md` | OPEN | 1 | 0 |
+| A | Foundation | `tracker/PHASE-A-foundation.md` | DONE | 0 | 0 |
 | B | Data in, contextual elements | `tracker/PHASE-B-data-in-contextual-elements.md` | LOCKED | 9 | 3 |
 | M | Cascade event foundation | `tracker/PHASE-M-cascade-foundation.md` | LOCKED | 4 | 0 |
 | C | Pattern Miner | `tracker/PHASE-C-pattern-miner.md` | LOCKED | 15 | 8 |
@@ -70,7 +70,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 | Y | Trajectories and treatments | `tracker/PHASE-Y-trajectories-treatments.md` | LOCKED | 5 | 5 |
 | Z | Pattern assistant | `tracker/PHASE-Z-pattern-assistant.md` | LOCKED | 3 | 3 |
 
-Total 135 live rows. For Test Your Cascade: phases A, B, then M, then rows C0 to C2, then N (N7 also needs D2).
+Total 134 live rows. For Test Your Cascade: phases A, B, then M, then rows C0 to C2, then N (N7 also needs D2).
 
 ## Logs
 

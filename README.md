@@ -10,7 +10,7 @@ Core idea: FHIR (structure) + terminology (meaning) + context + time = a Context
 
 ## Status
 
-**Planning stage, no application code yet.** Programme stage: phase A (foundation). Read these first:
+**Foundation built (phase A): sign-in, audit and database setup. No data import or analysis yet.** Read these first:
 
 - [`PLAN.md`](PLAN.md): plan index; the plan is in small files under `plan/`, including Cascade in `plan/cascade/`.
 - [`DECISIONS.md`](DECISIONS.md): decisions PD-1 to PD-30.
@@ -20,11 +20,11 @@ Related apps (read-only references): [cohort app](https://github.com/avi33tbtt/V
 
 ## Run
 
-Not runnable yet. Planned (rows A2 to A5): Node 18 or newer and PostgreSQL; `npm ci`, `cp .env.example .env`, `npm start`. Settings are listed in `.env.example`.
+Node 18 or newer and PostgreSQL. `npm ci`, `cp .env.example .env`, create the read-only role (`db-readonly.sql`), then `npm start`.
 
 ## Test
 
-Planned: `npm test` (unit and route tests, no database, no real model), `npm run smoke` (needs a throwaway `SMOKE_DATABASE_URL`).
+`npm test` (unit and route tests, no database, no real model). Planned: `npm run smoke` (needs a throwaway `SMOKE_DATABASE_URL`).
 
 ## Working method
 

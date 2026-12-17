@@ -1,7 +1,7 @@
 // VibeRounds Pattern Analytics: server (rows A2, A3f).
 // Express 5. /health is public. Everything else sits behind the sign-in gate from security.js (audit recorder first, then
-// the gate, then the audit viewer routes). Only /health and the page shell exist so far; the database comes in row A5,
-// so until then nobody can sign in and the gate stays closed.
+// the gate, then the audit viewer routes). Only /health and the page shell exist so far. At start (row A5d) the server
+// makes the database pools, creates the tables and the first admin, and checks the read-only role before it listens.
 // Self-test:  node server.js --selftest
 'use strict';
 
@@ -9,13 +9,14 @@ const path = require('path');
 const fs = require('fs');
 const express = require('express');
 const security = require('./security');
+const db = require('./db');
+const { schema } = require('./schema');
 
 const APP_NAME = 'VibeRounds Pattern Analytics';
 const APP_VERSION = require('./package.json').version;
 const PAGE = path.join(__dirname, 'index.html');
 
-// Options are for tests and for row A5: `auditStore` and `authStore` replace the database stores (no database needed),
-// `getPool` is where A5 plugs in the pool, `env` and `logger` default to the process ones.
+// Options: `auditStore` and `authStore` replace the database stores (tests, no database), `getPool` returns the owner pool, `env` and `logger` default to the process ones.
 function createApp({ auditStore, authStore, getPool = () => null, env = process.env, logger = console } = {}) {
   const app = express();
   app.disable('x-powered-by');
@@ -35,7 +36,7 @@ function createApp({ auditStore, authStore, getPool = () => null, env = process.
   const audit = security.audit(app, getPool, { store: auditStore, env, logger });
   const auth = security.auth(app, getPool, { store: authStore, env, logger, audit });
   audit.routes();
-  // Row A5 calls `await app.locals.security.ready()` once the database pool exists (creates the tables and the first admin).
+  // initDatabase() calls `ready()` once the pool exists (creates the sign-in and audit tables and the first admin).
   app.locals.security = { audit, auth, ready: async () => { await audit.ready(); await auth.ready(); } };
 
   app.get('/health', (req, res) => {
@@ -51,13 +52,33 @@ function createApp({ auditStore, authStore, getPool = () => null, env = process.
   return app;
 }
 
-function start() {
-  require('dotenv').config({ quiet: true });
-  const port = Number(process.env.PORT) || 3057;
-  const host = process.env.HOST || '127.0.0.1';
-  const app = createApp();
-  console.warn('No database is wired up yet (row A5): nobody can sign in, so the page and the API stay closed. /health is open.');
-  return app.listen(port, host, () => console.log(`${APP_NAME} running at http://${host}:${port}`));
+// Order matters: the app's tables, then the sign-in and audit tables, then the read-only check (it needs them to exist).
+async function initDatabase(app, pools, { steps = schema, logger = console } = {}) {
+  await steps.run(pools.pool);
+  await app.locals.security.ready();
+  await db.verifyReadonly(pools, logger);
+  app.locals.readonly = pools.readonly;          // the only pool analytics may use
+}
+
+// Listens only after the database is ready, so a failed check never serves a request.
+async function start({ env = process.env, Pool, logger = console, app: given, ...stores } = {}) {
+  const pools = db.makePools({ env, Pool, logger });
+  const app = given || createApp({ getPool: () => pools.pool, env, logger, ...stores });
+  try {
+    await initDatabase(app, pools, { logger });
+  } catch (e) {
+    await Promise.allSettled([...new Set([pools.pool, pools.readonly])].map((p) => p.end && p.end()));
+    throw e;
+  }
+  const port = env.PORT === undefined || env.PORT === '' ? 3057 : Number(env.PORT);
+  const host = env.HOST || '127.0.0.1';
+  return new Promise((resolve, reject) => {
+    const srv = app.listen(port, host, (err) => {
+      if (err) return reject(err);
+      logger.log(`${APP_NAME} running at http://${host}:${srv.address().port}`);
+      resolve(srv);
+    });
+  });
 }
 
 async function selftest() {
@@ -91,9 +112,12 @@ async function selftest() {
   console.log('server.js selftest: ok');
 }
 
-module.exports = { createApp, APP_NAME, APP_VERSION };
+module.exports = { createApp, initDatabase, start, APP_NAME, APP_VERSION };
 
 if (require.main === module) {
   if (process.argv.includes('--selftest')) selftest().catch((e) => { console.error(e); process.exit(1); });
-  else start();
+  else {
+    require('dotenv').config({ quiet: true });
+    start().catch((e) => { console.error('Start failed:', e.message); process.exit(1); });
+  }
 }
