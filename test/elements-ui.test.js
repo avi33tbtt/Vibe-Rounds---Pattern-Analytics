@@ -33,7 +33,14 @@ test('lab flags and range sources have columns, and demo ranges are labelled', (
 });
 
 // Row PF4: the dictionary shows first; lab flags and missingness fill in later with their own notes.
+const clock = { t: 1000 };
+function elementDataCode() {   // the shared cache block, found by its markers
+  const a = html.indexOf('/* BEGIN:element-data */'), b = html.indexOf('/* END:element-data */');
+  assert.ok(a > 0 && b > a, 'element-data markers');
+  return html.slice(a, b);
+}
 function runElementsScript(routes) {
+  clock.t = 1000;
   const vm = require('vm');
   // a select picks its first option, as a browser does
   const make = () => { const n = { children: [], hidden: false, value: '', listeners: {}, _t: '',
@@ -44,9 +51,14 @@ function runElementsScript(routes) {
   const code = src.slice(0, src.indexOf('})();') + 5);
   const calls = [];
   const fetch = (url) => { calls.push(url); const r = routes(url); return r.then((json) => ({ ok: true, json: () => Promise.resolve(json) }), (e) => ({ ok: false, status: e.status, json: () => Promise.resolve({ code: e.code }) })); };
-  vm.runInNewContext(code, { document: doc, fetch, Promise });
+  const ctx = { document: doc, fetch, Promise, Date: { now: () => clock.t }, window: {}, JSON, Object, encodeURIComponent };
+  ctx.window.ElementData = undefined;
+  vm.createContext(ctx);
+  vm.runInContext(elementDataCode(), ctx);
+  ctx.ElementData = ctx.window.ElementData;
+  vm.runInContext(code, ctx);
   const cellsOf = (id) => els[id].children.map((tr) => tr.children.map((td) => String(td.textContent)));
-  return { els, calls, cellsOf, open: () => els['tab-elements'].listeners.click() };
+  return { els, calls, cellsOf, reload: () => els['el-reload'].listeners.click(), open: () => els['tab-elements'].listeners.click() };
 }
 const defer = () => { let resolve, reject; const p = new Promise((a, b) => { resolve = a; reject = b; }); return Object.assign(p, { resolve, reject }); };
 const tick = () => new Promise((r) => setImmediate(r));
@@ -85,4 +97,67 @@ test('PF4: a failed part gets its own note and the rest still shows', async () =
   assert.match(ui.els['el-labs-status'].textContent, /lab flags could not be read \(HTTP 500, ELEMENTS_FAILED\)/);
   assert.strictEqual(ui.els['el-miss-status'].textContent, '');
   assert.strictEqual(ui.els['el-status'].textContent, '2 elements.');
+});
+
+// Row PF5a: shared ElementData cache.
+const okRoutes = (counter) => (url) => { counter && counter.push(url); return url.includes('/batches') ? Promise.resolve({ batches: ['demo'] }) : url.includes('parts=dictionary') ? Promise.resolve(JSON.parse(JSON.stringify(DICT)))
+  : url.includes('/labs') ? Promise.resolve({ labs: [], demo_range_note: 'n' }) : Promise.resolve({ missingness: [] }); };
+
+test('PF5a: the script block and Reload button exist; the tab no longer fetches the parts itself', () => {
+  assert.ok(panel.includes('id="el-reload"'));
+  assert.match(html, /window\.ElementData = /);
+  assert.match(html, /ElementData\.clear\(\);   \/\/ a new import|window\.ElementData\.clear\(\)/);
+  const tab = html.slice(html.indexOf("(function () {\n  var pick = document.getElementById('el-batch')"));
+  assert.ok(!/fetch\('\/api\/elements/.test(tab.slice(0, tab.indexOf('})();'))));
+});
+
+test('PF5a: opening the tab twice, or switching batch back, fetches each part once', async () => {
+  const calls = [];
+  const ui = runElementsScript(okRoutes(calls));
+  ui.open(); await tick(); await tick(); await tick();
+  ui.open(); await tick(); await tick(); await tick();
+  const parts = calls.filter((u) => !u.includes('/batches'));
+  assert.strictEqual(parts.length, 3);                               // dictionary, labs, missingness once
+  assert.strictEqual(calls.filter((u) => u.includes('/batches')).length, 2);   // the batch list is always fresh
+  assert.strictEqual(ui.cellsOf('el-dict').length, 2);                // still drawn from the cache
+});
+
+test('PF5a: after 5 minutes the parts are fetched again', async () => {
+  const calls = [];
+  const ui = runElementsScript(okRoutes(calls));
+  ui.open(); await tick(); await tick(); await tick();
+  clock.t += 5 * 60 * 1000 + 1;
+  ui.open(); await tick(); await tick(); await tick();
+  assert.strictEqual(calls.filter((u) => !u.includes('/batches')).length, 6);
+});
+
+test('PF5a: Reload clears the cache; a changed batch list drops everything', async () => {
+  const calls = [];
+  const ui = runElementsScript(okRoutes(calls));
+  ui.open(); await tick(); await tick(); await tick();
+  ui.reload(); await tick(); await tick(); await tick();
+  assert.strictEqual(calls.filter((u) => !u.includes('/batches')).length, 6);
+  let list = ['demo'];
+  const calls2 = [];
+  const ui2 = runElementsScript((url) => url.includes('/batches') ? (calls2.push(url), Promise.resolve({ batches: list })) : (calls2.push(url), okRoutes()(url)));
+  ui2.open(); await tick(); await tick(); await tick();
+  list = ['demo', 'two'];
+  ui2.open(); await tick(); await tick(); await tick();
+  assert.strictEqual(calls2.filter((u) => !u.includes('/batches')).length, 6);
+});
+
+test('PF5a: a failed fetch is not cached, and cached JSON is read-only', async () => {
+  const vm = require('vm');
+  let fail = true, n = 0;
+  const fetch = () => { n++; return Promise.resolve(fail ? { ok: false, status: 500, json: () => Promise.resolve({ code: 'X' }) } : { ok: true, json: () => Promise.resolve({ labs: [{ code: 'a' }] }) }); };
+  const ctx = { fetch, Promise, Date: { now: () => 1 }, window: {}, JSON, Object, encodeURIComponent };
+  vm.createContext(ctx); vm.runInContext(elementDataCode(), ctx);
+  const ED = ctx.window.ElementData;
+  await assert.rejects(ED.labs('b'), (e) => e.status === 500 && e.code === 'X');
+  fail = false;
+  const j = await ED.labs('b');
+  assert.strictEqual(n, 2);                                           // the failure was not remembered
+  assert.ok(Object.isFrozen(j) && Object.isFrozen(j.labs[0]));
+  assert.strictEqual(await ED.labs('b'), j);                          // now served from the cache
+  assert.strictEqual(n, 2);
 });

@@ -84,6 +84,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <p>Contextual element dictionary of one batch: counts only.</p>
 <label for="el-batch">Batch</label>
 <select id="el-batch"></select>
+<button type="button" id="el-reload">Reload</button>
 <p id="el-status" role="status"></p>
 <h3>Dictionary</h3>
 <p class="hint" id="el-note" hidden></p>
@@ -213,6 +214,48 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 </main>
 <script src="/import-client.js"></script>
 <script>
+/* BEGIN:element-data */
+// Shared read cache for the element parts of one batch (dictionary, labs, missingness). Batch data never changes after
+// an import, so a part is fetched once and kept 5 minutes. The batch list is always fetched fresh; a changed list drops
+// everything. A failed fetch is never cached. Cached JSON is frozen (read-only).
+window.ElementData = (function () {
+  var TTL = 5 * 60 * 1000, cache = {}, lastBatches = null;
+  function read(r) { return r.ok ? r.json() : r.json().catch(function () { return {}; }).then(function (j) { return Promise.reject({ status: r.status, code: j.code, db: j.db_code }); }); }
+  function freeze(o) { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); Object.keys(o).forEach(function (k) { freeze(o[k]); }); } return o; }
+  function url(part, batch) {
+    var q = encodeURIComponent(batch);
+    return part === 'dictionary' ? '/api/elements?batch=' + q + '&parts=dictionary' : '/api/elements/' + part + '?batch=' + q;
+  }
+  function get(part, batch) {
+    var key = part + '\n' + batch, hit = cache[key];
+    if (hit && Date.now() - hit.at < TTL) return hit.promise;
+    var entry = { at: Date.now() };
+    entry.promise = fetch(url(part, batch), { credentials: 'same-origin' }).then(read).then(freeze).catch(function (e) {
+      if (cache[key] === entry) delete cache[key];   // a failure is not remembered
+      return Promise.reject(e);
+    });
+    cache[key] = entry;
+    return entry.promise;
+  }
+  function clear() { cache = {}; lastBatches = null; }
+  function batches() {
+    return fetch('/api/elements/batches', { credentials: 'same-origin' }).then(read).then(function (j) {
+      var now = JSON.stringify(j.batches);
+      if (lastBatches !== null && lastBatches !== now) cache = {};   // the list changed: drop all
+      lastBatches = now;
+      return j;
+    });
+  }
+  return {
+    batches: batches, clear: clear,
+    dictionary: function (b) { return get('dictionary', b); },
+    labs: function (b) { return get('labs', b); },
+    missingness: function (b) { return get('missingness', b); }
+  };
+})();
+/* END:element-data */
+</script>
+<script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var batch = $('imp-batch'), attest = $('imp-attest'), pw = $('imp-pw'), files = [], sending = false, failed = [], totals = {};
@@ -281,6 +324,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
       });
     }, Promise.resolve()).then(function () {
       failed = still;
+      if (window.ElementData) window.ElementData.clear();   // a new import changes what the Elements tab shows
       var retry = still.filter(function (c) { return !c.tooLarge; }).length;
       $('imp-status').textContent = ok + ' of ' + parts.length + ' parts sent' + (still.length ? '; ' + still.length + ' not sent' + (retry ? ' (' + retry + ' can be retried).' : '.') : '.');
       line('Total so far: ' + (counts(totals) || 'nothing stored yet'));
@@ -349,7 +393,6 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
     if (!batch) return;
     status.textContent = 'Loading...';
     labsNote.textContent = 'Calculating lab flags...'; missNote.textContent = 'Calculating missingness...';
-    var q = encodeURIComponent(batch), opt = { credentials: 'same-origin' };
     function draw() {
       fill('el-dict', els.map(function (e) {
         var l = e.resource === 'Observation' ? (labsState === 'pending' ? 'calculating...' : labsState === 'failed' ? 'not available' : labs[e.system + '\n' + e.code]) : null;
@@ -357,12 +400,12 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
         return [e.resource, e.system, e.code, e.display, e.count, e.patients, e.time_kinds.join(', '), e.precisions.join(', '), flags, ranges];
       }));
     }
-    fetch('/api/elements?batch=' + q + '&parts=dictionary', opt).then(read).then(function (j) {
+    ElementData.dictionary(batch).then(function (j) {
       if (mine !== latest) return;
       els = j.elements; draw();
       status.textContent = els.length ? els.length + ' elements' + (j.truncated ? ' (list cut off: there are more)' : '') + '.' : 'This batch has no elements.';
     }).catch(function (e) { if (mine === latest) status.textContent = 'The elements could not be read' + why(e) + '.'; });
-    fetch('/api/elements/labs?batch=' + q, opt).then(read).then(function (j) {
+    ElementData.labs(batch).then(function (j) {
       if (mine !== latest) return;
       labs = {}; j.labs.forEach(function (l) { labs[l.system + '\n' + l.code] = l; });
       labsState = 'ok'; labsNote.textContent = '';
@@ -370,7 +413,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
       note.textContent = 'Ranges marked "demo default" are: ' + j.demo_range_note + '.';
       draw();
     }).catch(function (e) { if (mine === latest) { labsState = 'failed'; labsNote.textContent = 'The lab flags could not be read' + why(e) + '.'; draw(); } });
-    fetch('/api/elements/missingness?batch=' + q, opt).then(read).then(function (j) {
+    ElementData.missingness(batch).then(function (j) {
       if (mine !== latest) return;
       missNote.textContent = '';
       fill('el-miss', j.missingness.map(function (m) { return [m.resource, m.total, m.no_time, m.no_code, m.numeric_values, m.no_unit]; }));
@@ -378,7 +421,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
   }
   function load() {   // each time the tab is opened, so a new import shows up
     var keep = pick.value;
-    fetch('/api/elements/batches', { credentials: 'same-origin' }).then(read).then(function (j) {
+    ElementData.batches().then(function (j) {
       pick.textContent = '';
       j.batches.forEach(function (b) { var o = document.createElement('option'); o.value = b; o.textContent = b; pick.appendChild(o); });
       if (j.batches.indexOf(keep) >= 0) pick.value = keep;
@@ -388,6 +431,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
   }
   pick.addEventListener('change', show);
   document.getElementById('tab-elements').addEventListener('click', load);
+  document.getElementById('el-reload').addEventListener('click', function () { ElementData.clear(); load(); });
 })();
 (function () {
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[role=tab]'));
