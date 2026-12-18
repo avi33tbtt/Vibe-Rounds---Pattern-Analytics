@@ -106,7 +106,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <button type="button" id="pp-del-plan">Show the delete plan</button>
 <div id="pp-del-box" hidden>
 <p id="pp-del-text"></p>
-<label for="pp-del-confirm">Type the population name to confirm</label>
+<label for="pp-del-confirm" id="pp-del-label">Type the population key to confirm</label>
 <input type="text" id="pp-del-confirm" autocomplete="off" spellcheck="false">
 <button type="button" id="pp-del-go" disabled>Delete this population</button>
 </div>
@@ -569,21 +569,22 @@ window.ElementData = (function () {
       if (key !== current) return;
       st.textContent = '';
       $('pp-del-text').textContent = 'This will remove ' + j.tables.length + ' tables, ' + j.views.length + ' element views and ' + mask(j.summaries) + ' stored summaries from ' + j.batches.length + ' batch(es): ' + j.batches.join(', ') + '. ' + (j.runs && j.runs.note ? j.runs.note + ' ' : '') + (j.will_keep || '');
+      $('pp-del-label').textContent = 'To confirm, type exactly: ' + key + '  (the full key, including "' + key.slice(0, key.indexOf(':') + 1) + '")';
       $('pp-del-confirm').value = ''; $('pp-del-go').disabled = true; $('pp-del-box').hidden = false; $('pp-del-confirm').focus();
     }).catch(function (e) { if (key === current) st.textContent = e && e.status === 403 && e.code !== 'RESERVED' ? 'Only an administrator can delete a population.' : 'The delete plan could not be made' + why(e) + '.'; });
   });
-  $('pp-del-confirm').addEventListener('input', function () { $('pp-del-go').disabled = !current || $('pp-del-confirm').value !== current; });
+  $('pp-del-confirm').addEventListener('input', function () { $('pp-del-go').disabled = !current || $('pp-del-confirm').value.trim() !== current; });
   $('pp-del-go').addEventListener('click', function () {
     var key = current, st = $('pp-del-status');
-    if (!key || $('pp-del-confirm').value !== key) return;
+    if (!key || $('pp-del-confirm').value.trim() !== key) return;
     $('pp-del-go').disabled = true; st.textContent = 'Deleting...';
-    fetch('/api/populations/' + encodeURIComponent(key), { method: 'DELETE', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: $('pp-del-confirm').value }) }).then(read).then(function (j) {
+    fetch('/api/populations/' + encodeURIComponent(key), { method: 'DELETE', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: $('pp-del-confirm').value.trim() }) }).then(read).then(function (j) {
       if (window.ElementData) window.ElementData.clear();   // the Elements tab must not show a population that is gone
       close();
       load().then(function () { $('pp-status').textContent = 'Deleted ' + key + '. A record of the delete was kept. ' + $('pp-status').textContent; });
     }).catch(function (e) {
       st.textContent = e && e.status === 403 && e.code !== 'RESERVED' ? 'Only an administrator can delete a population.' : e && e.code === 'JOB_RUNNING' ? 'A job is still running on this population. Cancel it or wait.' : 'The delete failed' + why(e) + '. Nothing was removed.';
-      $('pp-del-go').disabled = $('pp-del-confirm').value !== current;
+      $('pp-del-go').disabled = $('pp-del-confirm').value.trim() !== current;
     });
   });
   function close() { latest++; current = null; resetDelete(); $('pp-detail').hidden = true; }

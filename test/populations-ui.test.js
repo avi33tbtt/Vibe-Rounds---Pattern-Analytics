@@ -128,7 +128,7 @@ async function opened(extra = {}) {
 }
 
 test('delete: the panel has a plan button, a typed confirmation and a disabled delete button; no markup is built', () => {
-  for (const id of ['pp-del-plan', 'pp-del-box', 'pp-del-text', 'pp-del-confirm', 'pp-del-go', 'pp-del-status']) assert.ok(panel.includes(`id="${id}"`), id);
+  for (const id of ['pp-del-plan', 'pp-del-box', 'pp-del-text', 'pp-del-label', 'pp-del-confirm', 'pp-del-go', 'pp-del-status']) assert.ok(panel.includes(`id="${id}"`), id);
   assert.match(panel, /id="pp-del-box" hidden/);
   assert.match(panel, /id="pp-del-go" disabled/);
   assert.ok(!/innerHTML|insertAdjacentHTML/.test(html));
@@ -141,11 +141,12 @@ test('delete: the plan is shown first; the button stays off until the exact name
   assert.ok(t.calls.includes('/api/populations/group%3Ademo/delete-plan'));
   assert.match(t.els['pp-del-text'].textContent, /remove 2 tables, 1 element views and <5 stored summaries from 2 batch\(es\): demo_1, demo_2\..*Patterns stay\./);
   assert.strictEqual(t.els['pp-del-box'].hidden, false);
-  for (const v of ['', 'demo', 'group:Demo', 'group:demo ']) { t.els['pp-del-confirm'].value = v; t.els['pp-del-confirm'].on.input(); assert.strictEqual(t.els['pp-del-go'].disabled, true, JSON.stringify(v)); }
+  for (const v of ['', 'demo', 'group:Demo', 'batch:demo']) { t.els['pp-del-confirm'].value = v; t.els['pp-del-confirm'].on.input(); assert.strictEqual(t.els['pp-del-go'].disabled, true, JSON.stringify(v)); }
   t.els['pp-del-go'].on.click(); await tick();
   assert.ok(!t.inits.some((i) => i && i.method === 'DELETE'), 'nothing was sent');
-  t.els['pp-del-confirm'].value = 'group:demo'; t.els['pp-del-confirm'].on.input();
-  assert.strictEqual(t.els['pp-del-go'].disabled, false);
+  assert.match(t.els['pp-del-label'].textContent, /type exactly: group:demo .*including "group:"/);   // the page says what to type
+  t.els['pp-del-confirm'].value = ' group:demo '; t.els['pp-del-confirm'].on.input();
+  assert.strictEqual(t.els['pp-del-go'].disabled, false, 'spaces around the key are ignored');
 });
 
 test('delete: a typed name sends DELETE with the confirm text, then clears the element cache, closes the panel and reloads the list', async () => {
