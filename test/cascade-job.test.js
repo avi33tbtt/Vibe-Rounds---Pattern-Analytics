@@ -129,3 +129,37 @@ test('the start route needs patterns:run; the sync route is gone', () => {
   assert.strictEqual(requiredPermission('POST', '/api/cascade/test/start'), 'patterns:run');
   assert.notStrictEqual(requiredPermission('POST', '/api/cascade/test'), 'patterns:run');
 });
+
+// Row PJ12b: the example patients as a job, same bucketed read as the test.
+test('examples/start: 202, a cascade-examples job, the same examples as one whole-batch call, capped, no ids, only reads', async () => {
+  const db = fakeDb('A'), whole = fromBundle('A');
+  await withApp(db, async (call, until) => {
+    const r = await call('POST', '/api/cascade/examples/start', { batch: 'demo', hypothesis: HYP });
+    assert.strictEqual(r.status, 202);
+    assert.deepStrictEqual(Object.keys(r.json).sort(), ['job_id', 'success']);
+    const job = await until(r.json.job_id, (j) => j.state !== 'running');
+    assert.strictEqual(job.kind, 'cascade-examples'); assert.strictEqual(job.state, 'done');
+    const { batch, ...result } = job.result;
+    assert.strictEqual(batch, 'demo');
+    assert.deepStrictEqual(result, C.examples(whole.events, whole.patients, HYP));
+    assert.strictEqual(result.groups.supporting.length, C.EXAMPLE_CAP);
+    assert.ok(!/\"[ab]0\d\d\"|38341003/.test(JSON.stringify(job)), 'no patient id or code');
+    assert.strictEqual(db.seen.filter((c) => /cce_demo/.test(c.sql) && c.params).length, 16);
+    assert.ok(db.seen.every((c) => /^\s*SELECT/i.test(c.sql)));
+  });
+});
+
+test('examples/start: refuses like the test route: no user 403, bad batch 400, bad hypothesis 400, unknown batch 404, no database 503', async () => {
+  await withApp(fakeDb('A'), async (call) => {
+    assert.strictEqual((await call('POST', '/api/cascade/examples/start', { batch: 'x;drop', hypothesis: HYP })).json.code, 'BAD_BATCH');
+    assert.strictEqual((await call('POST', '/api/cascade/examples/start', { batch: 'demo', hypothesis: { steps: [] } })).json.code, 'BAD_HYPOTHESIS');
+    assert.strictEqual((await call('POST', '/api/cascade/examples/start', { batch: 'other', hypothesis: HYP })).status, 404);
+  });
+  await withApp(fakeDb('A'), async (call) => assert.strictEqual((await call('POST', '/api/cascade/examples/start', { batch: 'demo', hypothesis: HYP })).json.code, 'NO_USER'), { email: null });
+  await withApp(null, async (call) => assert.strictEqual((await call('POST', '/api/cascade/examples/start', { batch: 'demo', hypothesis: HYP })).status, 503));
+});
+
+test('examples/start needs patterns:examples (admin only), like the examples route', () => {
+  assert.strictEqual(requiredPermission('POST', '/api/cascade/examples/start'), 'patterns:examples');
+  assert.strictEqual(requiredPermission('POST', '/api/cascade/examples/start/'), 'patterns:examples');
+});

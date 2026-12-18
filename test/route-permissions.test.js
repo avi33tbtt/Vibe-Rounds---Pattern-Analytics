@@ -30,6 +30,8 @@ const TABLE = [
   ['POST', '/api/cascade/test/start', 'patterns:run'],
   ['POST', '/api/cascade/save', 'patterns:run'],
   ['POST', '/api/cascade/examples', 'patterns:examples'],
+  ['POST', '/api/cascade/examples/start', 'patterns:examples'],
+  ['POST', '/api/cascade/examples/start/', 'patterns:examples'],
   ['POST', '/api/cascade/test/start/', 'patterns:run'],
   ['POST', '/api/cascade/test', 'app:access'],              // the sync route is gone (PJ12a)
   ['GET', '/api/cascade/test', 'app:access'],

@@ -117,3 +117,4 @@
 | 2026-12-18 | PJ4 | pushed direct | index.html: watchJob(id, onDone, opts) widget: bar, step n of N, cancel, failed/cancelled/lost/missing/unreachable; 8 UI tests pass. Next: PJ5. |
 | 2026-12-18 | PJ5 | pushed direct | cce-events.js eventsQuery + cascade-test.js testBatchChunked: one patient bucket at a time, same masked answer as testBatch; PG part not run here. Next: PJ6. |
 | 2026-12-18 | PJ6 | pushed direct | /api/cascade/test/start: 202 + job id, bucket reads with progress/cancel, result via /api/jobs/:id; audit+perm rules; populations busy() real. Strata still need all events. Next: PJ7. |
+| 2026-12-18 | PJ7 | pushed direct | Test Cascade tab runs as a job: watchJob progress + Cancel, result on done, field change cancels it. 8 new UI tests pass; synced terminology-status route list (PP3 left it failing). Next: PJ8. |

@@ -73,7 +73,7 @@ function candidateOf(body, out, hypothesis) {
 // The job: read the batch one patient bucket at a time (progress n of N, cancel between buckets), then run the same answer() as the sync route.
 // Only the read is chunked here: the alternative orders and strata still need every event, so they run in the last step on what was read.
 const JOB_STEPS = ['load', 'analyze'];
-async function runTestJob({ registry, id, db, batch, hypothesis, busy, logger, buckets = DEFAULT_BUCKETS }) {
+async function runTestJob({ registry, id, db, batch, hypothesis, busy, logger, buckets = DEFAULT_BUCKETS, compute = answer }) {   // compute: answer (the test) or examples (PJ12b)
   busy.set(batch, (busy.get(batch) || 0) + 1);       // populations-routes busy(): a delete must not drop the tables under a running job
   try {
     const events = [], patients = [];
@@ -86,7 +86,7 @@ async function runTestJob({ registry, id, db, batch, hypothesis, busy, logger, b
     registry.progress(id, { done: buckets, step: 'analyze' });
     await new Promise((resolve) => setImmediate(resolve));
     if (registry.shouldStop(id)) return;
-    registry.finish(id, { batch, ...answer(events, patients, hypothesis) });
+    registry.finish(id, { batch, ...compute(events, patients, hypothesis) });
   } catch (e) {
     logger.error('Cascade test job failed:', e.code || e.name);   // the message can quote record values
     registry.fail(id, 'CASCADE_FAILED');
@@ -139,7 +139,8 @@ function register(app, { getReadonly = () => null, getPool = () => null, logger 
       no(500, 'CASCADE_FAILED', 'Could not test the cascade.');
     }
   });
-  app.post('/api/cascade/test/start', body, async (req, res) => {
+  // The test and the examples run the same bucketed read as a job and differ only in what is computed from the rows (PJ6, PJ12b).
+  const startJob = (path, kind, compute) => app.post(path, body, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const no = (status, code, error, extra) => res.status(status).json({ success: false, code, error, ...extra });
     const owner = req.user && typeof req.user.email === 'string' ? req.user.email : null;
@@ -155,16 +156,18 @@ function register(app, { getReadonly = () => null, getPool = () => null, logger 
       if (!batches.includes(batch)) return no(404, 'NO_BATCH', 'This batch has no elements.');
       const registry = app.locals.jobs || (app.locals.jobs = createJobs());
       const busy = app.locals.busyBatches || (app.locals.busyBatches = new Map());
-      const id = registry.create({ owner, kind: 'cascade-test', steps: JOB_STEPS, total: DEFAULT_BUCKETS + 1 });
+      const id = registry.create({ owner, kind, steps: JOB_STEPS, total: DEFAULT_BUCKETS + 1 });
       req.auditDetails = { batch, hypothesis_hash: hypothesisHash(hypothesis), steps: v.definition.steps.length, buckets: DEFAULT_BUCKETS };
-      runTestJob({ registry, id, db, batch, hypothesis, busy, logger });   // not awaited: the reply does not wait for the work
+      runTestJob({ registry, id, db, batch, hypothesis, busy, logger, compute });   // not awaited: the reply does not wait for the work
       res.status(202).json({ success: true, job_id: id });
     } catch (e) {
       if (e instanceof JobError && /^JOB_LIMIT/.test(e.code)) return no(429, 'TOO_MANY_JOBS', 'Too many jobs are running. Wait for one to finish or cancel it.');
-      logger.error('Cascade test start failed:', e.code || e.name);
+      logger.error(`Cascade ${kind} start failed:`, e.code || e.name);
       no(500, 'CASCADE_FAILED', 'Could not start the cascade test.');
     }
   });
+  startJob('/api/cascade/test/start', 'cascade-test', answer);
+  startJob('/api/cascade/examples/start', 'cascade-examples', examples);
   route('/api/cascade/save', answer, () => ({}), true);
   route('/api/cascade/examples', examples, (out) => Object.fromEntries(Object.entries(out.groups).map(([g, list]) => [`shown_${g}`, list.length])));
 }
