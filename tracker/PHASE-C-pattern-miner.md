@@ -4,7 +4,6 @@ Status: **OPEN** (waits for "start phase C"). Rules: `TRACKER.md`. Ref files: `P
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| C4c | C4b | S | `miner-assoc.js` part 2c: `assignStatus(result, params)`: supported (q below q_max and lift at or above lift_min or at or below lift_max), weak, unsupported, insufficient_data, from run parameters only; test of every branch | TODO |  | §5.2, PD-9, PD-11 | association only, never causal wording |
 | C4d | C4c | S | `test/miner-assoc-planted.test.js`: candidates, counts from the planted fixture bundle, stats, q and status against `expected.json` (planted, order, no-effect and small-cell pairs) | TODO |  | §3 Q3 | counts built in memory from the fixture; no database |
 | C5 | C2, C0 | M | `miner-seq.js` part 1: first-A-then-first-B within window; counts for before, after, same day, neither | TODO |  | §5.2, PD-12 |  |
 | C6 | C5, C1 | S | `miner-seq.js` part 2: direction ratio, sign test, status; planted test incl. day-precision ties | TODO |  | §5.2 |  |

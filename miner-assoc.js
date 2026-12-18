@@ -19,6 +19,9 @@
 // Row C4b: adjustRun(items) is the multiple-testing step (PD-11). items: one per candidate pair, in run order: { pair, rule: applyCellRule result, stats: assocStats result or null }.
 // A pair counts as TESTED when it has stats (it passed the small-cell rule); the others are counted as not tested and listed with their reasons, so they never make q look better or worse.
 // tests = number of tested pairs = the m of Benjamini-Hochberg (stats.js bhFdr), stored with the run. Returns { tests, items (same order, each with q, null when not tested), untested }. Input is not changed.
+// Row C4c: assignStatus(result, params) gives the statistical status (PD-9, PD-11) of ONE adjustRun item { pair, rule, stats, q }, from the run parameters only: q_max, lift_min, lift_max (no defaults here; demo values live in the run).
+// insufficient_data: the pair did not pass the small-cell rule (no stats, q null). Otherwise two checks: q below q_max, and lift at or above lift_min or at or below lift_max.
+// supported = both pass; weak = exactly one passes (reported with which); unsupported = neither. The words describe an association in this dataset, never a cause. Returns { status, q_ok, lift_ok, reasons }.
 // Self-test: node miner-assoc.js --selftest
 'use strict';
 
@@ -175,7 +178,29 @@ function adjustRun(items) {
   return { tests: tested.length, items: out, untested };
 }
 
-module.exports = { candidates, pairCountsQuery, countsOf, pairCounts, applyCellRule, assocStats, adjustRun, erfc, MAX_ELEMENTS, DEFAULT_MAX, HARD_MAX };
+function assignStatus(result, params) {
+  if (!isObj(result) || !isObj(result.rule)) bad('result needs a pair, rule, stats and q (an adjustRun item)');
+  const p = isObj(params) ? params : {};
+  if (typeof p.q_max !== 'number' || !(p.q_max > 0 && p.q_max <= 1)) bad('params.q_max must be a number above 0 and at most 1');
+  if (typeof p.lift_min !== 'number' || !(p.lift_min >= 1 && Number.isFinite(p.lift_min))) bad('params.lift_min must be a number, 1 or more');
+  if (typeof p.lift_max !== 'number' || !(p.lift_max > 0 && p.lift_max <= 1)) bad('params.lift_max must be a number above 0 and at most 1');
+  const has = result.stats !== null && result.stats !== undefined;
+  if (!has) {
+    if (result.rule.ok === true) bad('a pair that passed the small-cell rule must have stats');
+    return { status: 'insufficient_data', q_ok: null, lift_ok: null, reasons: Array.isArray(result.rule.reasons) ? [...result.rule.reasons] : [] };
+  }
+  if (result.rule.ok !== true || !isObj(result.stats)) bad('stats need a pair that passed the small-cell rule');
+  const lift = result.stats.lift;
+  if (typeof result.q !== 'number' || !(result.q >= 0 && result.q <= 1)) bad('result.q must be a number from 0 to 1 (run adjustRun first)');
+  if (typeof lift !== 'number' || Number.isNaN(lift) || lift < 0) bad('stats.lift must be a number, 0 or more');
+  const q_ok = result.q < p.q_max, lift_ok = lift >= p.lift_min || lift <= p.lift_max;
+  const reasons = [];
+  if (!q_ok) reasons.push('q_not_below_max');
+  if (!lift_ok) reasons.push('lift_between_thresholds');
+  return { status: q_ok && lift_ok ? 'supported' : q_ok || lift_ok ? 'weak' : 'unsupported', q_ok, lift_ok, reasons };
+}
+
+module.exports = { candidates, pairCountsQuery, countsOf, pairCounts, applyCellRule, assocStats, adjustRun, assignStatus, erfc, MAX_ELEMENTS, DEFAULT_MAX, HARD_MAX };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -201,5 +226,8 @@ if (require.main === module && process.argv.includes('--selftest')) {
   const ar = adjustRun([mk(0.01), { pair: 'y', rule: { ok: false, reasons: ['small_cell'] }, stats: null }, mk(0.04), mk(0.03)]);
   assert.deepStrictEqual([ar.tests, ar.items[1].q, ar.untested.length], [3, null, 1]);
   assert.ok(Math.abs(ar.items[0].q - 0.03) < 1e-12 && Math.abs(ar.items[2].q - 0.04) < 1e-12);
+  const P4 = { q_max: 0.05, lift_min: 1.5, lift_max: 0.67 }, it = (q, lift) => ({ pair: 'x', rule: { ok: true, reasons: [] }, stats: { lift }, q });
+  assert.deepStrictEqual([assignStatus(it(0.01, 2), P4).status, assignStatus(it(0.01, 1.2), P4).status, assignStatus(it(0.2, 2), P4).status, assignStatus(it(0.2, 1.2), P4).status], ['supported', 'weak', 'weak', 'unsupported']);
+  assert.strictEqual(assignStatus({ pair: 'y', rule: { ok: false, reasons: ['small_cell'] }, stats: null, q: null }, P4).status, 'insufficient_data');
   console.log('miner-assoc self-test ok');
 }

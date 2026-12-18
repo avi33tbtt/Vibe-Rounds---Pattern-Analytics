@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | C4c | pushed direct | assignStatus: supported, weak, unsupported, insufficient_data from run parameters only (q_max, lift_min, lift_max); association wording only. 8 tests. Next: C4d. |
 | 2026-12-19 | C4b | pushed direct | adjustRun: test count and BH q over tested pairs only; untested listed with reasons, q null; inconsistent input refused. 5 tests. Next: C4c. |
 | 2026-12-19 | C4a | pushed direct | assocStats: crude measures, OR and CI, Fisher p (cell under 10) else normal log-OR p; refuses pairs not ready. Hand-checked tests. Next: C4b. |
 | 2026-12-19 | C4 split | pushed direct | Tracker only: C4 (L) split into C4a per-pair stats, C4b FDR over the run, C4c status, C4d planted test (all S). Next: C4a. |
@@ -12,4 +13,3 @@
 | 2026-12-19 | E4 | pushed direct | Stale rule: loader marks AI reviews stale in SQL (version or latest run changed, not stored); lifecycle ignores stale and error rows. 5 tests. Phase E done. |
 | 2026-12-19 | E3f | pushed direct | Result card after send: ok or error row, plausibility, flags, errors, advisory; refreshes AI panel and timeline (this review only: no read route yet). 4 tests. Next: E4. |
 | 2026-12-19 | E3e | pushed direct | Review tab: Send calls the model from the browser with the previewed request, posts hash, model and reply to ai-result; cancel, failure states. 9 tests. Next: E3f. |
-| 2026-12-19 | E3d | pushed direct | AiWire in page: build model request from previewed instructions and input only (key in header), extract reply text with plain failures. Pure. 6 tests, 52 UI pass. Next: E3e. |

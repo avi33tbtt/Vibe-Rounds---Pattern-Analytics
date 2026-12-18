@@ -237,3 +237,60 @@ test('C4b: inconsistent items are refused: stats on a pair that failed the rule,
   for (const x of [[{ pair: 'a', rule: { ok: false, reasons: ['small_cell'] }, stats: { p: 0.1 } }], [{ pair: 'a', rule: { ok: true, reasons: [] }, stats: null }], [rdy(1.5, 'a')], [{ pair: 'a' }], 'x', [null]])
     assert.throws(() => adjustRun(x), (e) => e.code === 'invalid');
 });
+
+const { assignStatus } = require('../miner-assoc');
+const SP = { q_max: 0.05, lift_min: 1.5, lift_max: 0.67 };
+const itm = (q, lift, name = 'x') => ({ pair: name, rule: { ok: true, status: null, reasons: [] }, stats: { lift, p: q }, q });
+const st = (q, lift, params = SP) => assignStatus(itm(q, lift), params);
+
+test('C4c: supported needs q below q_max and lift at or beyond a threshold, in either direction', () => {
+  assert.deepStrictEqual(st(0.01, 2.4), { status: 'supported', q_ok: true, lift_ok: true, reasons: [] });
+  assert.strictEqual(st(0.01, 0.4).status, 'supported');      // protective direction
+  assert.strictEqual(st(0.049, 1.5).status, 'supported');     // lift exactly at lift_min counts
+  assert.strictEqual(st(0.049, 0.67).status, 'supported');    // lift exactly at lift_max counts
+});
+
+test('C4c: weak when exactly one check passes, and it says which failed', () => {
+  assert.deepStrictEqual(st(0.01, 1.2), { status: 'weak', q_ok: true, lift_ok: false, reasons: ['lift_between_thresholds'] });
+  assert.deepStrictEqual(st(0.2, 3), { status: 'weak', q_ok: false, lift_ok: true, reasons: ['q_not_below_max'] });
+  assert.strictEqual(st(0.2, 0.3).status, 'weak');
+});
+
+test('C4c: unsupported when neither passes', () => {
+  assert.deepStrictEqual(st(0.2, 1.1), { status: 'unsupported', q_ok: false, lift_ok: false, reasons: ['q_not_below_max', 'lift_between_thresholds'] });
+});
+
+test('C4c: q equal to q_max is not below it; lift just inside the band does not pass', () => {
+  assert.strictEqual(st(0.05, 2).q_ok, false);
+  assert.strictEqual(st(0.01, 1.4999).lift_ok, false);
+  assert.strictEqual(st(0.01, 0.6701).lift_ok, false);
+});
+
+test('C4c: a pair that failed the small-cell rule is insufficient_data with its reasons, whatever the thresholds', () => {
+  const r = assignStatus({ pair: 'x', rule: { ok: false, status: 'insufficient_data', reasons: ['too_few_exposed', 'small_cell'] }, stats: null, q: null }, SP);
+  assert.deepStrictEqual(r, { status: 'insufficient_data', q_ok: null, lift_ok: null, reasons: ['too_few_exposed', 'small_cell'] });
+  assert.strictEqual(assignStatus({ pair: 'x', rule: { ok: false, reasons: [] }, stats: null }, { q_max: 1, lift_min: 1, lift_max: 1 }).status, 'insufficient_data');
+});
+
+test('C4c: the status follows the parameters only (nothing hard-coded): the same pair changes with them', () => {
+  assert.strictEqual(st(0.03, 1.8, SP).status, 'supported');
+  assert.strictEqual(st(0.03, 1.8, { ...SP, q_max: 0.01 }).status, 'weak');
+  assert.strictEqual(st(0.03, 1.8, { ...SP, lift_min: 2 }).status, 'weak');
+  assert.strictEqual(st(0.03, 1.8, { q_max: 0.01, lift_min: 2, lift_max: 0.5 }).status, 'unsupported');
+});
+
+test('C4c: works on adjustRun output end to end, and the result is only status data (no causal wording)', () => {
+  const run = adjustRun([rdy(0.001, 'a'), rdy(0.5, 'b'), unrdy('c')]);
+  run.items[0].stats.lift = 3; run.items[1].stats.lift = 1.1;
+  const out = run.items.map((x) => assignStatus(x, SP));
+  assert.deepStrictEqual(out.map((x) => x.status), ['supported', 'unsupported', 'insufficient_data']);
+  assert.ok(!/caus/i.test(JSON.stringify(out)));
+});
+
+test('C4c: bad parameters or input are refused, not guessed', () => {
+  const ok = itm(0.01, 2);
+  for (const p of [undefined, {}, { q_max: 0, lift_min: 1.5, lift_max: 0.67 }, { q_max: 2, lift_min: 1.5, lift_max: 0.67 }, { q_max: 0.05, lift_min: 0.9, lift_max: 0.67 }, { q_max: 0.05, lift_min: 1.5, lift_max: 1.2 }, { q_max: 0.05, lift_min: 1.5 }, { q_max: '0.05', lift_min: 1.5, lift_max: 0.67 }])
+    assert.throws(() => assignStatus(ok, p), (e) => e.code === 'invalid');
+  for (const x of [null, 'x', {}, itm(null, 2), itm(1.5, 2), itm(0.01, NaN), itm(0.01, -1), { pair: 'a', rule: { ok: true, reasons: [] }, stats: null }, { pair: 'a', rule: { ok: false, reasons: [] }, stats: { lift: 2 }, q: 0.01 }])
+    assert.throws(() => assignStatus(x, SP), (e) => e.code === 'invalid');
+});
