@@ -4,7 +4,6 @@ Status: **OPEN** (waits for "start phase C"). Rules: `TRACKER.md`. Ref files: `P
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| C11b | C0 | S | `run.js` part 1: `DEMO_PARAMS` (§5.2 demo values) and pure `readRunParams(kinds, params)`: kinds association, sequence, temporal, rate, unexpected, rare, outlier; stored params list every threshold and `demo_values` | TODO |  | §5.2 | no defaults hidden in miners; tests |
 | C11c | C11a, C11b | S | `run.js` part 2: `startRun` (dataset version per batch via `cce-quality.js` `datasetVersion`), `finishRun(n_tests)`, `getRun`; fake-pool tests, PG test | TODO |  | §5.2, §6 | parameterised SQL; owner is `run_by` |
 | C11d | C4, C11b | S | `run.js` part 3: `runAssociation(source, params)`: candidates, counts from an injected `source`, `applyCellRule`, `assocStats`, `adjustRun`, `assignStatus`; returns items and `tests`; planted-fixture test | TODO |  | §5.2 | no database in the runner; counts only |
 | C11e | C6, C11b | S | `run.js` part 4: `runSequence(source, params)` on the same pattern (order counts, cell rule, `seqStats`, q across tested pairs, `seqStatus`); tests | TODO |  | §5.2 | planted order test |

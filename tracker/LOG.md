@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | C11b | pushed direct | run.js: DEMO_PARAMS for 7 kinds, readRunParams (typos, ranges, min cell 5 refused, demo_values, changed); every miner accepts the result. Selftest, 7 tests. Next: C11c. |
 | 2026-12-19 | C11a | pushed direct | run-schema.js: pa_run (insert, one finishing update, no delete), pa_evidence.run_id FK, step in server.js. Selftest, 3 tests; PostgreSQL 16 part run and passed. Next: C11b. |
 | 2026-12-19 | C11 split | pushed direct | Tracker only: C11 (M) split into C11a schema, b params, c run record, d association, e sequence, f temporal and rates, g anomaly, h job (all S). Next: C11a. |
 | 2026-12-19 | C10 | pushed direct | patientOutliers: value and interval outliers on median/MAD; no_spread and min_n guards; masked view counts only, owner detail. 8 tests. Next: C11 (M, split). |
@@ -12,4 +13,3 @@
 | 2026-12-19 | C9a | pushed direct | miner-anomaly.js pairExpected: expected from marginals, Pearson residual, direction, low_expected. Selftest, 6 hand-checked tests. Next: C9b. |
 | 2026-12-19 | C9 split | pushed direct | Tracker only: C9 (M) split into C9a expected and residual, C9b ranking, C9c rare combinations, C9d small-cell rule, C9e planted test (all S). Next: C9a. |
 | 2026-12-19 | C8c | pushed direct | applyRateCellRule: insufficient_data (unusable dates, too few usable); counts under 5 masked, totals and statistics hidden. 7 tests. Next: C9 (M, split). |
-| 2026-12-19 | C8b | pushed direct | rateQuery: one SELECT, aggregates only; rateSummaryOf (shared rateStats), rates. Fake-pool tests; PG test equals eventWindows+eventRates (PG16). Next: C8c. |
