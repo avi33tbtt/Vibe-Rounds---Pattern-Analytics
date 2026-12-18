@@ -4,7 +4,6 @@ Status: **OPEN** (waits for "start phase C"). Rules: `TRACKER.md`. Ref files: `P
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| C3b | C3a | S | `miner-assoc.js` part 1b: parameterised read-only SQL for patient-level 2x2 counts of one pair (patients, not events; scoped read-only view); fake-pool test of the SQL shape and a PG test if available | TODO |  | §5.2 | counts only, no patient ids returned |
 | C3c | C3b | S | `miner-assoc.js` part 1c: small-cell rule on the counts (minimum exposed patients, minimum cell 5; hidden cells give `insufficient_data` and no effect sizes); test | TODO |  | §5.2, PD-10 | reuse `MIN_CELL` from `cascade-strength.js` |
 | C4 | C3 | L | `miner-assoc.js` part 2: statistics, FDR across run, status assignment; planted-fixture test | TODO |  | §5.2, PD-11 |  |
 | C5 | C2, C0 | M | `miner-seq.js` part 1: first-A-then-first-B within window; counts for before, after, same day, neither | TODO |  | §5.2, PD-12 |  |

@@ -1,8 +1,8 @@
-// Row C3a tests: association candidates from a dictionary. Pure, no database. Run: node --test test/miner-assoc.test.js
+// Rows C3a and C3b tests: association candidates (pure) and the pair count SQL (fake pool; PostgreSQL part needs SMOKE_DATABASE_URL). Run: node --test test/miner-assoc.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { candidates, MAX_ELEMENTS, HARD_MAX } = require('../miner-assoc');
+const { candidates, pairCountsQuery, countsOf, pairCounts, MAX_ELEMENTS, HARD_MAX } = require('../miner-assoc');
 
 const row = (code, patients, system = 'S', resource = 'Condition') => ({ resource, system, code, display: `d${code}`, count: patients * 2, patients });
 const P = { min_exposed: 20 };
@@ -60,7 +60,53 @@ test('bad input is refused with a plain error and bad rows are ignored', () => {
     () => candidates(dict, { mode: 'groups', groups: [[{ system: 'S' }, { system: 'S', code: 'a' }]] }, P)]) assert.throws(f, (e) => e.code === 'invalid');
 });
 
-test('the module has no database, network or file access', () => {
+test('the module opens no connection, file or network by itself (the pool is passed in)', () => {
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'miner-assoc.js'), 'utf8').split('\n').filter((l) => !l.startsWith('//')).join('\n');
-  assert.ok(!/require\('(pg|fs|http|https|child_process)'\)|fetch\(|\.query\(/.test(src));
+  assert.ok(!/require\('(pg|fs|http|https|child_process)'\)|fetch\(/.test(src));
+});
+
+const PAIR = { a: { system: 'http://snomed.info/sct', code: '44054006' }, b: { system: 'http://loinc.org', code: '4548-4' } };
+
+test('C3b: the count SQL is one parameterised SELECT on the batch table; codes are values, not text in the SQL', () => {
+  const q = pairCountsQuery('demo_1', PAIR);
+  assert.deepStrictEqual(q.values, ['http://snomed.info/sct', '44054006', 'http://loinc.org', '4548-4']);
+  assert.ok(q.text.includes('FROM cce_demo_1') && /\$1/.test(q.text) && /\$4/.test(q.text));
+  assert.ok(!q.text.includes('44054006') && !q.text.includes('loinc'));
+  assert.ok(!/INSERT|UPDATE|DELETE|DROP|TRUNCATE|CREATE|ALTER|;/i.test(q.text));
+  assert.ok(/GROUP BY patient/.test(q.text) && !/\bpatient\b\s*,\s*t\b/.test(q.text.split('FROM')[0].replace('SELECT patient', '')));
+  assert.ok(/'unknown'/.test(q.text) && /btrim\(patient\)/.test(q.text));
+  const outCols = q.text.slice(q.text.lastIndexOf('SELECT count')).match(/AS (\w+)/g).map((x) => x.slice(3));
+  assert.deepStrictEqual(outCols, ['n', 'both', 'a_only', 'b_only', 'neither']);   // no patient column in the answer
+});
+
+test('C3b: a bad batch, pair or unsupported part is refused before any SQL', () => {
+  for (const f of [() => pairCountsQuery('x; DROP TABLE y', PAIR), () => pairCountsQuery('', PAIR), () => pairCountsQuery('demo', null), () => pairCountsQuery('demo', { a: PAIR.a }),
+    () => pairCountsQuery('demo', { a: PAIR.a, b: PAIR.a }), () => pairCountsQuery('demo', { ...PAIR, window: { days: 30 } }),
+    () => pairCountsQuery('demo', { a: { ...PAIR.a, value_rule: { op: '>=', value: 6.5, unit: '%' } }, b: PAIR.b }), () => pairCountsQuery('demo', { a: PAIR.a, b: { ...PAIR.b, min_episodes: 2 } })]) assert.throws(f, (e) => e.code === 'invalid');
+});
+
+test('C3b: countsOf checks the cells add up and are whole numbers; pairCounts returns only the five counts', async () => {
+  assert.deepStrictEqual(countsOf({ n: '10', both: '2', a_only: 3, b_only: 1, neither: 4 }), { n: 10, both: 2, a_only: 3, b_only: 1, neither: 4 });
+  for (const row of [null, { n: 10, both: 2, a_only: 3, b_only: 1, neither: 3 }, { n: 10, both: -1, a_only: 3, b_only: 4, neither: 4 }, { n: 1.5, both: 0, a_only: 0, b_only: 0, neither: 1.5 }, { n: 1 }]) assert.throws(() => countsOf(row), (e) => e.code === 'invalid');
+  let got;
+  const db = { query: async (text, values) => { got = { text, values }; return { rows: [{ n: 6, both: 1, a_only: 2, b_only: 1, neither: 2, patient: 'p-secret' }] }; } };
+  const r = await pairCounts(db, 'demo', PAIR);
+  assert.deepStrictEqual(r, { n: 6, both: 1, a_only: 2, b_only: 1, neither: 2 });
+  assert.strictEqual(got.values.length, 4);
+});
+
+// PostgreSQL: needs SMOKE_DATABASE_URL (a throwaway database). Not run when it is not set.
+const url = process.env.SMOKE_DATABASE_URL;
+if (!url) console.log('SKIP miner-assoc PG: SMOKE_DATABASE_URL is not set, the count SQL was not checked on PostgreSQL.');
+test('C3b on PostgreSQL: patients counted once, cells add up, no-patient rows ignored', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+  const { Pool } = require('pg');
+  const pool = new Pool({ connectionString: url });
+  try {
+    await pool.query('DROP TABLE IF EXISTS cce_c3btest');
+    await pool.query('CREATE TABLE cce_c3btest (patient text, system text, code text)');
+    const rows = [['p1', 'S', 'a'], ['p1', 'S', 'a'], ['p1', 'T', 'b'], ['p2', 'S', 'a'], ['p3', 'T', 'b'], ['p4', 'S', 'z'], ['unknown', 'S', 'a'], ['', 'T', 'b'], [null, 'S', 'a']];
+    for (const r of rows) await pool.query('INSERT INTO cce_c3btest VALUES ($1, $2, $3)', r);
+    const r = await pairCounts(pool, 'c3btest', { a: { system: 'S', code: 'a' }, b: { system: 'T', code: 'b' } });
+    assert.deepStrictEqual(r, { n: 4, both: 1, a_only: 1, b_only: 1, neither: 1 });
+  } finally { await pool.query('DROP TABLE IF EXISTS cce_c3btest').catch(() => {}); await pool.end(); }
 });
