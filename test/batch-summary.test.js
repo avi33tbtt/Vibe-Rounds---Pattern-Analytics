@@ -77,3 +77,75 @@ test('PostgreSQL: put replaces, get and fresh read, a changed hash is stale, the
     await pool.end();
   }
 });
+
+// Row PF7: dictionary and missingness calculated once per dataset hash.
+function fakeBatch(state) {   // state.h: what the stored resources hash to; state.stored: the batch_summary rows; state.calc: data queries run
+  const q = async (sql, p) => {
+    if (/md5\(/.test(sql)) return { rows: [{ id: 'r1', h: state.h }] };
+    if (/^INSERT INTO batch_summary/.test(sql)) { state.stored[`${p[0]}/${p[1]}`] = { batch: p[0], kind: p[1], dataset_hash: p[2], payload: JSON.parse(p[3]), computed_at: new Date(0) }; return { rows: [state.stored[`${p[0]}/${p[1]}`]] }; }
+    if (/FROM batch_summary/.test(sql)) { const r = state.stored[`${p[0]}/${p[1]}`]; return { rows: r ? [r] : [] }; }
+    state.calc.push(/GROUP BY resource, system, code/.test(sql) ? 'dictionary' : 'missingness');
+    return { rows: /GROUP BY resource, system, code/.test(sql) ? [{ resource: 'Condition', system: 's', code: 'x', display: 'X', count: 2, patients: 1, time_kinds: [], precisions: [] }] : [{ resource: 'Condition', total: 2, no_time: 0, no_code: 0, numeric_values: 0, no_unit: 0 }] };
+  };
+  return { query: q };
+}
+
+test('PF7: refresh calculates once per hash, serves the stored summary after, recalculates when the hash differs', async () => {
+  const state = { h: 'aa', stored: {}, calc: [] }, db = fakeBatch(state);
+  const a = await B.refresh(db, db, 'demo');
+  assert.deepStrictEqual(Object.keys(a.summaries), ['dictionary', 'missingness']);
+  assert.deepStrictEqual([a.summaries.dictionary.cached, a.summaries.missingness.cached], [false, false]);
+  assert.strictEqual(a.summaries.dictionary.payload.elements[0].code, 'x');
+  assert.strictEqual(a.summaries.dictionary.payload.truncated, false);
+  assert.strictEqual(a.summaries.missingness.payload.missingness[0].total, 2);
+  assert.deepStrictEqual(state.calc, ['dictionary', 'missingness']);
+  const b = await B.refresh(db, db, 'demo');
+  assert.deepStrictEqual([b.summaries.dictionary.cached, b.summaries.missingness.cached, state.calc.length], [true, true, 2]);   // no new data query
+  assert.strictEqual(b.hash, a.hash);
+  state.h = 'bb';                                                                                                             // the data changed
+  const c = await B.refresh(db, db, 'demo');
+  assert.deepStrictEqual([c.summaries.dictionary.cached, state.calc.length, c.hash === a.hash], [false, 4, false]);
+  assert.strictEqual(state.stored['demo/dictionary'].dataset_hash, c.hash);
+  await assert.rejects(B.refresh(db, db, 'demo', ['lab_flags']), /not calculated here yet/);
+});
+
+test('PF7: PostgreSQL: stored parts equal the live queries; an imported change makes them recalculate', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+  const { Pool } = require('pg');
+  const { ddlFor } = require('../fhir-tables');
+  const { viewSql } = require('../cce');
+  const { missingness } = require('../cce-quality');
+  const { dictionarySql } = require('../elements-routes');
+  const batch = `bsum_${process.pid}`;
+  const pool = new Pool({ connectionString: url });
+  try {
+    await pool.query('DROP TABLE IF EXISTS batch_summary');
+    await B.register(createSchema()).run(pool);
+    for (const sql of ddlFor(batch)) await pool.query(sql);
+    await pool.query(`INSERT INTO fhir_patient_${batch} (fhir_resource_id, patient_id, gender, birth_date) VALUES ('p1', 'p1', 'male', '1980-01-01')`);
+    const cond = (code, onset) => JSON.stringify({ code: { coding: [{ system: 'urn:test', code, display: code }] }, onsetDateTime: onset });
+    for (const [id, c] of [['c1', cond('x1', '2020-01-02')], ['c2', cond('x1', '2021')], ['c3', cond('y2', '2022-05-05')]]) {
+      await pool.query(`INSERT INTO fhir_diagnosis_${batch} (fhir_resource_id, patient_id, json_content) VALUES ($1, 'p1', $2)`, [id, c]);
+    }
+    await pool.query(viewSql(batch));
+    const a = await B.refresh(pool, pool, batch);
+    const liveDict = (await pool.query(dictionarySql(batch))).rows, liveMiss = await missingness(pool, batch);
+    assert.deepStrictEqual(a.summaries.dictionary.payload.elements, JSON.parse(JSON.stringify(liveDict)));   // same values as the live query
+    assert.deepStrictEqual(a.summaries.missingness.payload.missingness, liveMiss);
+    assert.deepStrictEqual(a.summaries.dictionary.payload.elements.map((e) => [e.code, e.count]), [['x1', 2], ['y2', 1]]);
+    assert.ok(!JSON.stringify(a.summaries).includes('"p1"'), 'no patient ids');
+    const b = await B.refresh(pool, pool, batch);
+    assert.deepStrictEqual([b.summaries.dictionary.cached, b.summaries.missingness.cached, b.hash], [true, true, a.hash]);
+    await pool.query(`INSERT INTO fhir_diagnosis_${batch} (fhir_resource_id, patient_id, json_content) VALUES ('c4', 'p1', $1)`, [cond('y2', '2023-01-01')]);
+    const c = await B.refresh(pool, pool, batch);
+    assert.notStrictEqual(c.hash, a.hash);
+    assert.deepStrictEqual([c.summaries.dictionary.cached, c.summaries.missingness.cached], [false, false]);
+    assert.deepStrictEqual(c.summaries.dictionary.payload.elements.map((e) => [e.code, e.count]), [['x1', 2], ['y2', 2]]);
+    assert.strictEqual((await pool.query('SELECT count(*)::int AS n FROM batch_summary WHERE batch = $1', [batch])).rows[0].n, 2);   // replaced, not added
+  } finally {
+    await pool.query(`DROP VIEW IF EXISTS cce_${batch}`);
+    const t = await pool.query('SELECT tablename FROM pg_tables WHERE tablename LIKE $1', [`%${batch}`]);
+    for (const r of t.rows) await pool.query(`DROP TABLE ${r.tablename} CASCADE`);
+    await pool.query('DROP TABLE IF EXISTS batch_summary');
+    await pool.end();
+  }
+});

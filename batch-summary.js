@@ -5,10 +5,13 @@
 // - put(pool, ...) writes with the OWNER pool (upsert: one row per batch and kind). The read-only role cannot write.
 // - get(db, ...) and fresh(db, ...) read with the READ-ONLY pool. Only parameterised SQL.
 // - Counts and labels only: a payload that holds a record key (patient id, resource id, resource JSON, birth date) is refused.
+// - Row PF7: refresh() calculates the dictionary and missingness once per dataset hash and stores them; a different hash recalculates.
+//   Lab flags follow in PF8. The live query stays the fallback (PF9 serves from here only when the hash is current).
 // Self-test: node batch-summary.js --selftest
 'use strict';
 
 const { validSuffix } = require('./fhir-tables');
+const { missingness, datasetVersion } = require('./cce-quality');
 
 const KINDS = Object.freeze(['dictionary', 'missingness', 'lab_flags']);
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -80,7 +83,39 @@ async function fresh(db, batch, kind, currentHash) {
   return isStale(row, currentHash) ? null : row;
 }
 
-module.exports = { KINDS, STATEMENTS, FORBIDDEN_KEYS, register, put, get, isStale, fresh, checkPayload };
+// Row PF7. The answer parts, in the same shape the elements routes send them.
+const COMPUTED = Object.freeze(['dictionary', 'missingness']);
+
+async function calculate(db, batch, kind) {
+  checkKey(batch, kind);
+  if (kind === 'dictionary') {
+    const { LIMIT, dictionarySql } = require('./elements-routes');   // required here: elements-routes will require this file (PF9)
+    const { rows } = await db.query(dictionarySql(batch));
+    return { elements: rows.slice(0, LIMIT), truncated: rows.length > LIMIT };
+  }
+  if (kind === 'missingness') return { missingness: await missingness(db, batch) };
+  throw new Error('This summary is not calculated here yet');
+}
+
+// readDb: read-only pool (reads the batch and the stored rows). ownerPool: writes the summaries.
+// The dataset hash is taken first, so data that changes while a summary is calculated leaves it stale, never wrongly current.
+// A summary stored for the current hash is returned as it is (cached: true); otherwise it is calculated and replaced.
+async function refresh(readDb, ownerPool, batch, kinds = COMPUTED) {
+  if (!validSuffix(batch)) throw new Error('Invalid batch id');
+  const { hash } = await datasetVersion(readDb, batch);
+  const summaries = {};
+  for (const kind of kinds) {
+    if (!COMPUTED.includes(kind)) throw new Error('This summary is not calculated here yet');
+    const row = await fresh(readDb, batch, kind, hash);
+    if (row) { summaries[kind] = { payload: row.payload, dataset_hash: row.dataset_hash, computed_at: row.computed_at, cached: true }; continue; }
+    const payload = await calculate(readDb, batch, kind);
+    const saved = await put(ownerPool, { batch, kind, hash, payload });
+    summaries[kind] = { payload, dataset_hash: hash, computed_at: saved.computed_at, cached: false };
+  }
+  return { batch, hash, summaries };
+}
+
+module.exports = { KINDS, COMPUTED, STATEMENTS, FORBIDDEN_KEYS, register, put, get, isStale, fresh, checkPayload, calculate, refresh };
 
 async function selftest() {
   const assert = require('assert');
@@ -101,6 +136,8 @@ async function selftest() {
   await assert.rejects(put(db, { batch: 'demo', kind: 'dictionary', hash: 'zz', payload: {} }), /Invalid dataset hash/);
   for (const bad of [null, 'text', 7, { a: [{ patient_id: 'p1' }] }, { json_content: {} }, [{ x: { Birth_Date: '1980-01-01' } }]]) await assert.rejects(put(db, { batch: 'demo', kind: 'missingness', hash: H('a'), payload: bad }), /object or an array|counts and labels only/);
   await assert.rejects(put(db, { batch: 'demo', kind: 'missingness', hash: H('a'), payload: { big: 'x'.repeat(MAX_BYTES) } }), /too large/);
+  await assert.rejects(calculate(db, 'demo', 'lab_flags'), /not calculated here yet/);
+  await assert.rejects(refresh(db, db, 'x;drop'), /Invalid batch/);
   const { createSchema } = require('./schema');
   register(createSchema());   // passes the schema safety check
   console.log('batch-summary.js selftest: ok');
