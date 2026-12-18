@@ -4,7 +4,8 @@
 //   candidate = { kind, title, definition, evidence: { run_id?, stats, stat_status, missingness?, time_summary?, sample_refs? } }.
 //   definition is a hypothesis (cascade-def.js): it is validated, stored in its canonical form, and hashed with hypothesisHash. Parameterised SQL only.
 //   With candidate.pattern_id (an existing pattern) and a definition whose hash is new for that pattern, it adds the next version, raises current_version and stores the evidence
-//   (row D2b). A hash the pattern already has is row D2c. kind is then taken from the pattern. Returns { id, version, hash, evidence_id }. Nothing is written when anything fails.
+//   (row D2b). A hash the pattern already has (any of its versions) adds no version: only a new evidence row is stored for that version (row D2c, PD-7).
+//   kind is then taken from the pattern. Returns { id, version, hash, evidence_id, new_version }. Nothing is written when anything fails.
 // Self-test: node registry.js --selftest
 'use strict';
 const { validateHypothesis, hypothesisHash } = require('./cascade-def');
@@ -45,7 +46,7 @@ async function saveDraft(pool, candidate, user) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    let id, version;
+    let id, version, fresh = true;
     if (candidate.pattern_id === undefined) {
       id = (await client.query('INSERT INTO pa_pattern (created_by, kind) VALUES ($1, $2) RETURNING id', [user, candidate.kind])).rows[0].id;
       version = 1;
@@ -54,15 +55,14 @@ async function saveDraft(pool, candidate, user) {
       const cur = await client.query('SELECT current_version FROM pa_pattern WHERE id = $1 FOR UPDATE', [id]);   // the lock keeps two saves from taking the same version number
       if (!cur.rows.length) throw new Error(`pattern ${id} does not exist`);
       const same = await client.query('SELECT version FROM pa_pattern_version WHERE pattern_id = $1 AND definition_hash = $2', [id, hash]);
-      if (same.rows.length) throw new Error(`${id} already has this definition as version ${same.rows[0].version}`);
-      version = cur.rows[0].current_version + 1;
+      if (same.rows.length) { version = same.rows[0].version; fresh = false; } else version = cur.rows[0].current_version + 1;
     }
-    await client.query('INSERT INTO pa_pattern_version (pattern_id, version, definition, definition_hash, title, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
+    if (fresh) await client.query('INSERT INTO pa_pattern_version (pattern_id, version, definition, definition_hash, title, created_by) VALUES ($1, $2, $3, $4, $5, $6)',
       [id, version, JSON.stringify(definition), hash, candidate.title, user]);
-    if (version > 1) await client.query('UPDATE pa_pattern SET current_version = $2 WHERE id = $1', [id, version]);
+    if (fresh && version > 1) await client.query('UPDATE pa_pattern SET current_version = $2 WHERE id = $1', [id, version]);
     const evidence_id = await insertEvidence(client, id, version, candidate.evidence);
     await client.query('COMMIT');
-    return { id, version, hash, evidence_id: String(evidence_id) };
+    return { id, version, hash, evidence_id: String(evidence_id), new_version: fresh };
   } catch (e) {
     await client.query('ROLLBACK').catch(() => {});
     throw e;
@@ -93,7 +93,7 @@ if (require.main === module && process.argv.includes('--selftest')) {
       return { sent, get released() { return released; }, pool: { connect: async () => client } };
     };
     let t = await run(); const ok = await saveDraft(t.pool, good, 'me');
-    assert.deepStrictEqual(ok, { id: 'PAT-000001', version: 1, hash: c.hash, evidence_id: '7' });
+    assert.deepStrictEqual(ok, { id: 'PAT-000001', version: 1, hash: c.hash, evidence_id: '7', new_version: true });
     assert.deepStrictEqual(t.sent, ['BEGIN', 'INSERT INTO pa_pattern', 'INSERT INTO pa_pattern_version', 'INSERT INTO pa_evidence', 'COMMIT']); assert.strictEqual(t.released, 1);
     t = await run('pa_evidence'); await assert.rejects(saveDraft(t.pool, good, 'me'), /boom/);
     assert.ok(t.sent.includes('ROLLBACK') && !t.sent.includes('COMMIT')); assert.strictEqual(t.released, 1);
@@ -102,10 +102,13 @@ if (require.main === module && process.argv.includes('--selftest')) {
     const runE = async (rows) => { const sent = []; const client = { query: async (sql) => { sent.push(sql.split(' ').slice(0, 3).join(' ')); return { rows: sql.startsWith('SELECT current_version') ? rows.cur : sql.startsWith('SELECT version') ? rows.same : [{ id: 8 }] }; }, release: () => {} }; return { sent, pool: { connect: async () => client } }; };
     const ex = { ...good, pattern_id: 'PAT-000004', kind: undefined };
     t = await runE({ cur: [{ current_version: 2 }], same: [] }); const r3 = await saveDraft(t.pool, ex, 'me');
-    assert.deepStrictEqual([r3.id, r3.version], ['PAT-000004', 3]);
+    assert.deepStrictEqual([r3.id, r3.version, r3.new_version], ['PAT-000004', 3, true]);
     assert.deepStrictEqual(t.sent, ['BEGIN', 'SELECT current_version FROM', 'SELECT version FROM', 'INSERT INTO pa_pattern_version', 'UPDATE pa_pattern SET', 'INSERT INTO pa_evidence', 'COMMIT']);
     t = await runE({ cur: [], same: [] }); await assert.rejects(saveDraft(t.pool, ex, 'me'), /does not exist/); assert.ok(t.sent.includes('ROLLBACK'));
-    t = await runE({ cur: [{ current_version: 2 }], same: [{ version: 1 }] }); await assert.rejects(saveDraft(t.pool, ex, 'me'), /already has this definition as version 1/);
+    // same hash (D2c): no version insert, no current_version change; evidence goes to the version that has the hash
+    t = await runE({ cur: [{ current_version: 2 }], same: [{ version: 1 }] }); const r4 = await saveDraft(t.pool, ex, 'me');
+    assert.deepStrictEqual([r4.version, r4.new_version], [1, false]);
+    assert.deepStrictEqual(t.sent, ['BEGIN', 'SELECT current_version FROM', 'SELECT version FROM', 'INSERT INTO pa_evidence', 'COMMIT']);
     assert.throws(() => checkCandidate({ ...good, pattern_id: 'x' }, 'me'), /pattern_id/);
     console.log('registry.js selftest: ok');
   })().catch((e) => { console.error(e); process.exit(1); });
