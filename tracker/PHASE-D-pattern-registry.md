@@ -4,7 +4,6 @@ Status: **OPEN** (flagship, §17, 2026-12-18). Rules: `TRACKER.md`. Ref files: `
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| D3 | D2 | S | `registry.js` part 2: list, get, filters; lifecycle label function `lifecycle()` per §5.3 with a table-driven test of every state | TODO |  | §5.3 |  |
 | D4 | D3, C12 | S | Routes `POST/GET /api/patterns`; permission, audit, test | LOCKED |  | §10 |  |
 | D5 | D4, C14 | S | "Save as Draft" and "save all that pass" in Discover | LOCKED |  | §8 |  |
 | D6 | D4 | M | Registry tab part 1: table, filters, status chips (three statuses side by side, not merged) | LOCKED |  | §8 |  |

@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | D3 | pushed direct | registry.js: lifecycle() with table-driven test of all six states, listPatterns (filters, paging), getPattern; PostgreSQL tests pass. Next: N9. |
 | 2026-12-18 | N7 | pushed direct | POST /api/cascade/save: server reruns the test, saves a pre-specified Draft (new, new version or evidence only); permission, audit, PostgreSQL test. Next: D3. |
 | 2026-12-18 | D2c | pushed direct | registry.js: same definition on an existing pattern adds one evidence row to that version only; PostgreSQL test. Next: D3. |
 | 2026-12-18 | D2b | pushed direct | registry.js: changed definition = next version, current_version raised, locked against parallel saves; rollback tested. Next: D2c. |
@@ -12,4 +13,3 @@
 | 2026-12-18 | N8 | pushed direct | cascade-state.js: six answer states with a reason, returned by /api/cascade/test; not on the tab yet. Next: N12. |
 | 2026-12-18 | N6b | pushed direct | Example patients on the tab: three groups, cleared on change, plain 403 message. Next: N8. |
 | 2026-12-18 | N6a | pushed direct | POST /api/cascade/examples: admin only, 5 per group, step dates, no patient ids; audit counts only. Next: N6b. |
-| 2026-12-18 | N6 | pushed direct | Split N6 into N6a (examples endpoint, admin only) and N6b (tab section); tracker only, no code. Next: N6a. |

@@ -6,6 +6,9 @@
 //   With candidate.pattern_id (an existing pattern) and a definition whose hash is new for that pattern, it adds the next version, raises current_version and stores the evidence
 //   (row D2b). A hash the pattern already has (any of its versions) adds no version: only a new evidence row is stored for that version (row D2c, PD-7).
 //   kind is then taken from the pattern. Returns { id, version, hash, evidence_id, new_version }. Nothing is written when anything fails.
+// Part 2 (row D3): lifecycle(), listPatterns(), getPattern(). The label is derived, never stored (PD-6): it follows the latest human decision for the CURRENT version,
+//   the latest evidence run and the AI reviews (plan §5.3). The review and revalidation tables do not exist yet, so list and get take them from an optional `reviews` loader
+//   (default: none) which later rows fill in. Nothing here reads patient data: only definitions, titles and the masked aggregate evidence.
 // Self-test: node registry.js --selftest
 'use strict';
 const { validateHypothesis, hypothesisHash } = require('./cascade-def');
@@ -71,7 +74,78 @@ async function saveDraft(pool, candidate, user) {
   }
 }
 
-module.exports = { checkCandidate, saveDraft };
+// ---- lifecycle (plan §5.3) ----
+const LABELS = Object.freeze(['Draft', 'AI Reviewed', 'Human Verified', 'Rejected', 'Needs Investigation', 'Revalidation Required']);
+const KEEPS_VERIFICATION = new Set(['remains_supported', 'stronger_or_new_evidence']);   // a newer run that someone may rely on; every other newer run needs a new decision
+const at = (x) => (x && x.created_at ? new Date(x.created_at).getTime() : 0);
+const latest = (list) => list.map((x, i) => [x, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map((p) => p[0]).pop() || null;
+const whole = (d) => d && text(d.reviewer) && d.created_at && d.evidence_id !== undefined && d.evidence_id !== null && Number.isInteger(d.version);
+
+// input: { version: current version, evidence: [{ id }] of that version in order, reviews: { ai: [{ version, evidence_id, created_at }], human: [{ version, evidence_id, decision, reviewer, created_at }],
+//   revalidations: [{ to_evidence, classification }], anomaly_pending, data_changed } }. Returns { label, basis } or { label: null } when the version has no evidence run.
+// A human decision counts only for the current version, and a decision without reviewer, time, version and run id counts for nothing.
+function lifecycle(input) {
+  const { version, evidence = [], reviews = {} } = input || {};
+  if (!evidence.length) return { label: null, basis: { reason: 'no evidence run' } };
+  const runId = String(evidence[evidence.length - 1].id);
+  const human = (reviews.human || []).filter((d) => d && d.version === version && whole(d) && ['verified', 'rejected', 'needs_investigation'].includes(d.decision));
+  const d = latest(human);
+  if (d && d.decision === 'rejected') return { label: 'Rejected', basis: pinned(d) };
+  if (d && d.decision === 'needs_investigation') return { label: 'Needs Investigation', basis: pinned(d) };
+  if (d && d.decision === 'verified') {
+    const same = String(d.evidence_id) === runId;
+    const rv = (reviews.revalidations || []).find((r) => String(r.to_evidence) === runId);
+    const kept = same || (rv && KEEPS_VERIFICATION.has(rv.classification));
+    if (kept && !reviews.data_changed) return { label: 'Human Verified', basis: pinned(d) };
+    return { label: 'Revalidation Required', basis: { ...pinned(d), latest_evidence_id: runId, classification: rv ? rv.classification : null, data_changed: !!reviews.data_changed } };
+  }
+  if (reviews.anomaly_pending) return { label: 'Needs Investigation', basis: { reason: 'flagged, awaiting a decision' } };
+  const ai = (reviews.ai || []).filter((r) => r && r.version === version && String(r.evidence_id) === runId);
+  if (ai.length) return { label: 'AI Reviewed', basis: { evidence_id: runId, reviewed_at: latest(ai).created_at } };
+  return { label: 'Draft', basis: { evidence_id: runId } };
+}
+const pinned = (d) => ({ decision: d.decision, reviewer: d.reviewer, decided_at: d.created_at, version: d.version, evidence_id: String(d.evidence_id) });
+
+// ---- list and get ----
+const MAX_LIST = 1000;
+const likeEscape = (x) => String(x).replace(/[\\%_]/g, (c) => `\\${c}`);
+const noReviews = async () => ({});                          // reviews: async (patternIds) => { [id]: { ai, human, revalidations, anomaly_pending, data_changed } }
+
+// filters: { kind, created_by, title (part of the title, any case), lifecycle (one label), limit (default 50, at most 200), offset }.
+async function listPatterns(pool, filters = {}, { reviews = noReviews } = {}) {
+  const f = filters || {};
+  for (const k of ['kind', 'created_by', 'title', 'lifecycle']) need(f[k] === undefined || text(f[k]), `${k} must be text`);
+  need(f.lifecycle === undefined || LABELS.includes(f.lifecycle), 'unknown lifecycle label');
+  const limit = f.limit === undefined ? 50 : f.limit, offset = f.offset === undefined ? 0 : f.offset;
+  need(Number.isInteger(limit) && limit >= 1 && limit <= 200, 'limit must be 1 to 200');
+  need(Number.isInteger(offset) && offset >= 0, 'offset must be 0 or more');
+  const r = await pool.query(
+    `SELECT p.id, p.kind, p.created_at, p.created_by, p.current_version, v.title, v.definition_hash,
+            (SELECT count(*)::int FROM pa_evidence e WHERE e.pattern_id = p.id) AS evidence_count,
+            (SELECT array_agg(e.id::text ORDER BY e.id) FROM pa_evidence e WHERE e.pattern_id = p.id AND e.version = p.current_version) AS evidence_ids,
+            (SELECT e.stat_status FROM pa_evidence e WHERE e.pattern_id = p.id AND e.version = p.current_version ORDER BY e.id DESC LIMIT 1) AS stat_status
+       FROM pa_pattern p JOIN pa_pattern_version v ON v.pattern_id = p.id AND v.version = p.current_version
+      WHERE ($1::text IS NULL OR p.kind = $1) AND ($2::text IS NULL OR p.created_by = $2) AND ($3::text IS NULL OR v.title ILIKE '%' || $3 || '%' ESCAPE '\\')
+      ORDER BY p.id LIMIT ${MAX_LIST}`,
+    [f.kind || null, f.created_by || null, f.title ? likeEscape(f.title) : null]);
+  const rev = r.rows.length ? await reviews(r.rows.map((x) => x.id)) : {};
+  const rows = r.rows.map(({ evidence_ids, ...x }) => ({ ...x, lifecycle: lifecycle({ version: x.current_version, evidence: (evidence_ids || []).map((id) => ({ id })), reviews: rev[x.id] || {} }) }))
+    .filter((x) => f.lifecycle === undefined || x.lifecycle.label === f.lifecycle);
+  return { total: rows.length, patterns: rows.slice(offset, offset + limit) };
+}
+
+// One pattern: identity, every version, every evidence row (aggregate only) and the derived label. Returns null when there is no such pattern.
+async function getPattern(pool, id, { reviews = noReviews } = {}) {
+  need(/^PAT-\d{6,}$/.test(String(id)), 'id must look like PAT-000001');
+  const p = (await pool.query('SELECT id, kind, created_at, created_by, current_version FROM pa_pattern WHERE id = $1', [id])).rows[0];
+  if (!p) return null;
+  const versions = (await pool.query('SELECT version, definition, definition_hash, title, created_at, created_by FROM pa_pattern_version WHERE pattern_id = $1 ORDER BY version', [id])).rows;
+  const evidence = (await pool.query('SELECT id::text AS id, run_id::text AS run_id, version, stats, stat_status, missingness, time_summary, created_at FROM pa_evidence WHERE pattern_id = $1 ORDER BY id', [id])).rows;
+  const rev = (await reviews([id]))[id] || {};
+  return { ...p, versions, evidence, lifecycle: lifecycle({ version: p.current_version, evidence: evidence.filter((e) => e.version === p.current_version), reviews: rev }) };
+}
+
+module.exports = { LABELS, checkCandidate, saveDraft, lifecycle, listPatterns, getPattern };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   (async () => {

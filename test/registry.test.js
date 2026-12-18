@@ -120,3 +120,91 @@ test('PostgreSQL D2c: the same definition adds evidence only, to the version tha
     assert.strictEqual((await pool.query('SELECT count(*)::int AS n FROM pa_evidence')).rows[0].n, 4);
   } finally { await pool.end(); }
 });
+
+// ---- Row D3: lifecycle(), listPatterns(), getPattern() ----
+const { lifecycle, listPatterns, getPattern, LABELS } = require('../registry');
+const T0 = '2026-12-01T00:00:00Z', T1 = '2026-12-02T00:00:00Z', T2 = '2026-12-03T00:00:00Z';
+const ev = (...ids) => ids.map((id) => ({ id }));
+const human = (decision, o = {}) => ({ version: 1, evidence_id: 1, decision, reviewer: 'Dr Rai', created_at: T1, ...o });
+
+// Every state of plan 5.3, table driven: [name, input, expected label]
+const CASES = [
+  ['no evidence run: no label', { version: 1, evidence: [], reviews: {} }, null],
+  ['evidence, no review: Draft', { version: 1, evidence: ev(1), reviews: {} }, 'Draft'],
+  ['AI review of the current run: AI Reviewed', { version: 1, evidence: ev(1), reviews: { ai: [{ version: 1, evidence_id: 1, created_at: T1 }] } }, 'AI Reviewed'],
+  ['AI review of an older run only: Draft', { version: 1, evidence: ev(1, 2), reviews: { ai: [{ version: 1, evidence_id: 1, created_at: T1 }] } }, 'Draft'],
+  ['AI review of another version: Draft', { version: 2, evidence: ev(3), reviews: { ai: [{ version: 1, evidence_id: 3, created_at: T1 }] } }, 'Draft'],
+  ['verified on the current run: Human Verified', { version: 1, evidence: ev(1), reviews: { human: [human('verified')] } }, 'Human Verified'],
+  ['verified beats AI review', { version: 1, evidence: ev(1), reviews: { ai: [{ version: 1, evidence_id: 1, created_at: T0 }], human: [human('verified')] } }, 'Human Verified'],
+  ['rejected: Rejected', { version: 1, evidence: ev(1), reviews: { human: [human('rejected')] } }, 'Rejected'],
+  ['needs_investigation: Needs Investigation', { version: 1, evidence: ev(1), reviews: { human: [human('needs_investigation')] } }, 'Needs Investigation'],
+  ['flagged by anomaly, no decision: Needs Investigation', { version: 1, evidence: ev(1), reviews: { anomaly_pending: true } }, 'Needs Investigation'],
+  ['a later decision wins: verified then rejected', { version: 1, evidence: ev(1), reviews: { human: [human('verified'), human('rejected', { created_at: T2 })] } }, 'Rejected'],
+  ['a later decision wins: rejected then verified', { version: 1, evidence: ev(1), reviews: { human: [human('rejected'), human('verified', { created_at: T2 })] } }, 'Human Verified'],
+  ['same time: the later row wins', { version: 1, evidence: ev(1), reviews: { human: [human('rejected'), human('verified')] } }, 'Human Verified'],
+  ['verified, newer run weaker: Revalidation Required', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified')], revalidations: [{ to_evidence: 2, classification: 'weaker' }] } }, 'Revalidation Required'],
+  ['verified, newer run unsupported: Revalidation Required', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified')], revalidations: [{ to_evidence: 2, classification: 'unsupported' }] } }, 'Revalidation Required'],
+  ['verified, newer run remains_supported: still Human Verified', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified')], revalidations: [{ to_evidence: 2, classification: 'remains_supported' }] } }, 'Human Verified'],
+  ['verified, newer run stronger: still Human Verified', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified')], revalidations: [{ to_evidence: 2, classification: 'stronger_or_new_evidence' }] } }, 'Human Verified'],
+  ['verified, newer run never classified: Revalidation Required', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified')] } }, 'Revalidation Required'],
+  ['verified, newer run insufficient_data: Revalidation Required', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified')], revalidations: [{ to_evidence: 2, classification: 'insufficient_data' }] } }, 'Revalidation Required'],
+  ['verified, data changed since: Revalidation Required', { version: 1, evidence: ev(1), reviews: { human: [human('verified')], data_changed: true } }, 'Revalidation Required'],
+  ['re-decided on the newer run: Human Verified again', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified'), human('verified', { evidence_id: 2, created_at: T2 })], revalidations: [{ to_evidence: 2, classification: 'weaker' }] } }, 'Human Verified'],
+  ['verification does not carry to a new version', { version: 2, evidence: ev(3), reviews: { human: [human('verified', { version: 1, evidence_id: 3 })] } }, 'Draft'],
+  ['rejection does not carry to a new version', { version: 2, evidence: ev(3), reviews: { human: [human('rejected', { version: 1, evidence_id: 3 })] } }, 'Draft'],
+  ['verified without a reviewer name counts for nothing', { version: 1, evidence: ev(1), reviews: { human: [human('verified', { reviewer: '' })] } }, 'Draft'],
+  ['verified without a time counts for nothing', { version: 1, evidence: ev(1), reviews: { human: [human('verified', { created_at: null })] } }, 'Draft'],
+  ['verified without a run id counts for nothing', { version: 1, evidence: ev(1), reviews: { human: [human('verified', { evidence_id: null })] } }, 'Draft'],
+  ['an unknown decision counts for nothing', { version: 1, evidence: ev(1), reviews: { human: [human('approved')] } }, 'Draft'],
+  ['run ids may be numbers or strings', { version: 1, evidence: ev('1'), reviews: { human: [human('verified', { evidence_id: 1 })] } }, 'Human Verified']
+];
+for (const [name, input, want] of CASES) test(`lifecycle: ${name}`, () => assert.strictEqual(lifecycle(input).label, want));
+
+test('lifecycle: every label is reachable, and Human Verified always carries reviewer, time, version and run id', () => {
+  assert.deepStrictEqual([...new Set(CASES.map((c) => c[2]).filter(Boolean))].sort(), [...LABELS].sort());
+  const v = lifecycle(CASES.find((c) => c[0].startsWith('verified on the current run'))[1]);
+  assert.deepStrictEqual(v.basis, { decision: 'verified', reviewer: 'Dr Rai', decided_at: T1, version: 1, evidence_id: '1' });
+  assert.deepStrictEqual(lifecycle(undefined), { label: null, basis: { reason: 'no evidence run' } });
+});
+
+test('PostgreSQL D3: list with filters, paging and lifecycle; get with versions and evidence; unknown id; bad filters', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+  const pool = await fresh();
+  try {
+    const a = await saveDraft(pool, cand({ title: 'DM2: repeated HTN then CKD' }), 'avi');
+    await saveDraft(pool, noKind({ pattern_id: a.id, title: 'wider window', definition: defN(1) }), 'avi');
+    await saveDraft(pool, cand({ kind: 'cascade', title: '100% sure_thing', definition: { steps: [el('X'), el('Y')], window: 50 } }), 'sita');
+    await saveDraft(pool, cand({ title: 'Third', definition: { steps: [el('P'), el('Q')], window: 50 } }), 'avi');
+    const all = await listPatterns(pool);
+    assert.deepStrictEqual(all.patterns.map((p) => p.id), ['PAT-000001', 'PAT-000002', 'PAT-000003']);
+    assert.strictEqual(all.total, 3);
+    const first = all.patterns[0];
+    assert.deepStrictEqual([first.current_version, first.title, first.evidence_count, first.lifecycle.label, first.stat_status], [2, 'wider window', 2, 'Draft', 'ok']);   // title of the CURRENT version; one run per version, two in all
+    assert.strictEqual(first.lifecycle.basis.evidence_id, '2');
+    assert.deepStrictEqual((await listPatterns(pool, { kind: 'cascade' })).patterns.map((p) => p.id), ['PAT-000002']);
+    assert.deepStrictEqual((await listPatterns(pool, { created_by: 'avi' })).patterns.map((p) => p.id), ['PAT-000001', 'PAT-000003']);
+    assert.deepStrictEqual((await listPatterns(pool, { title: 'WINDOW' })).patterns.map((p) => p.id), ['PAT-000001']);                       // any case
+    assert.deepStrictEqual((await listPatterns(pool, { title: '100%' })).patterns.map((p) => p.id), ['PAT-000002']);                         // % is text, not a wildcard
+    assert.deepStrictEqual((await listPatterns(pool, { title: '%' })).patterns.map((p) => p.id), ['PAT-000002']);
+    assert.deepStrictEqual((await listPatterns(pool, { title: 'sure_thing' })).patterns.map((p) => p.id), ['PAT-000002']);
+    assert.deepStrictEqual((await listPatterns(pool, { title: 'sure-thing' })).patterns, []);                                                // _ is text too
+    const page = await listPatterns(pool, { limit: 1, offset: 1 });
+    assert.deepStrictEqual([page.total, page.patterns.map((p) => p.id)], [3, ['PAT-000002']]);
+    // lifecycle filter and the reviews loader
+    const reviews = async (ids) => ({ 'PAT-000003': { human: [{ version: 1, evidence_id: 4, decision: 'verified', reviewer: 'Dr Rai', created_at: T1 }] } });
+    const ver = await listPatterns(pool, { lifecycle: 'Human Verified' }, { reviews });
+    assert.deepStrictEqual(ver.patterns.map((p) => p.id), ['PAT-000003']);
+    assert.strictEqual((await listPatterns(pool, { lifecycle: 'Draft' }, { reviews })).total, 2);
+    for (const bad of [{ limit: 0 }, { limit: 201 }, { offset: -1 }, { lifecycle: 'Approved' }, { kind: '' }, { title: 5 }]) await assert.rejects(listPatterns(pool, bad), /must be|unknown|1 to 200|0 or more/, JSON.stringify(bad));
+    // get
+    const g = await getPattern(pool, a.id);
+    assert.deepStrictEqual([g.id, g.kind, g.current_version, g.created_by], ['PAT-000001', 'hypothesis', 2, 'avi']);
+    assert.deepStrictEqual(g.versions.map((v) => [v.version, v.title]), [[1, 'DM2: repeated HTN then CKD'], [2, 'wider window']]);
+    assert.deepStrictEqual(g.evidence.map((e) => [e.id, e.version, e.stat_status]), [['1', 1, 'ok'], ['2', 2, 'ok']]);
+    assert.strictEqual(g.lifecycle.label, 'Draft'); assert.strictEqual(g.evidence[0].stats.a, 30);
+    const gv = await getPattern(pool, a.id, { reviews: async () => ({ [a.id]: { human: [{ version: 2, evidence_id: 2, decision: 'rejected', reviewer: 'Dr Rai', created_at: T1 }] } }) });
+    assert.strictEqual(gv.lifecycle.label, 'Rejected');
+    assert.strictEqual(await getPattern(pool, 'PAT-000099'), null);
+    await assert.rejects(getPattern(pool, "PAT-1'; DROP TABLE pa_pattern;--"), /must look like/);
+    assert.strictEqual((await listPatterns(pool, {})).total, 3);
+  } finally { await pool.end(); }
+});
