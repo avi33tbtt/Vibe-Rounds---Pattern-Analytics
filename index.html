@@ -1003,6 +1003,50 @@ window.ElementData = (function () {
   $('rv-pattern').addEventListener('input', function () { clear(); say(true, ''); });   // a preview belongs to the pattern it was made for
   window.AiPreview = { last: function () { return last; }, preview: preview, clear: clear };
 })();
+(function () {
+  // Row E3d: the wire helper for the browser-side model call (PD-13). Pure: no network, no page elements, no storage. Two jobs, both for the send step (row E3e):
+  // AiWire.build(preview, settings) -> { ok, url, headers, body } or { ok: false, problem }. It sends ONLY what the preview showed: the instructions (system message) and the input (user message),
+  // so the person has seen everything the model gets. The schema, hash and ids stay in the page. Assumed format (owner can change it): an OpenAI-compatible chat completions body
+  // and a Bearer key; the endpoint is the full URL. The key goes in the header only, never in the body.
+  // AiWire.extract(answer) -> { ok, text } or { ok: false, problem }: the reply text out of a chat completions answer, which the server then checks (ai-result).
+  // AiWire.where(settings) -> the host the request goes to, for the "sending to" line.
+  var MAX_REPLY = 60000;   // the server refuses longer replies
+  function isObj(x) { return x !== null && typeof x === 'object' && !Array.isArray(x); }
+  function build(preview, settings) {
+    var req = preview && preview.request;
+    if (!isObj(req) || typeof req.instructions !== 'string' || !req.instructions.trim() || !isObj(req.input)) return { ok: false, problem: 'There is no preview to send. Preview the request first.' };
+    if (!isObj(settings) || settings.ok !== true) return { ok: false, problem: (settings && settings.problems && settings.problems[0]) || 'The AI settings are not complete.' };
+    return {
+      ok: true,
+      url: settings.endpoint,
+      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + settings.key },
+      body: JSON.stringify({
+        model: settings.model,
+        messages: [{ role: 'system', content: req.instructions }, { role: 'user', content: JSON.stringify(req.input, null, 2) }],
+        temperature: 0,
+        response_format: { type: 'json_object' }
+      })
+    };
+  }
+  function extract(answer) {
+    if (!isObj(answer)) return { ok: false, problem: 'The model endpoint did not answer with JSON.' };
+    if (answer.error) {
+      var m = isObj(answer.error) ? answer.error.message : answer.error;
+      return { ok: false, problem: 'The model endpoint returned an error' + (typeof m === 'string' && m.trim() ? ': ' + m.trim().slice(0, 200) : '.') };
+    }
+    var c = Array.isArray(answer.choices) ? answer.choices[0] : null;
+    if (!isObj(c) || !isObj(c.message)) return { ok: false, problem: 'The answer has no reply in it (no choices).' };
+    if (typeof c.message.refusal === 'string' && c.message.refusal.trim()) return { ok: false, problem: 'The model declined to answer.' };
+    var t = c.message.content;
+    if (Array.isArray(t)) t = t.map(function (p) { return isObj(p) && typeof p.text === 'string' ? p.text : ''; }).join('');
+    if (typeof t !== 'string' || !t.trim()) return { ok: false, problem: 'The model reply was empty.' };
+    if (c.finish_reason === 'length') return { ok: false, problem: 'The model reply was cut off (too long). Try a model with a longer output limit.' };
+    if (t.length > MAX_REPLY) return { ok: false, problem: 'The model reply is longer than the ' + MAX_REPLY + ' characters this app accepts.' };
+    return { ok: true, text: t };
+  }
+  function where(settings) { try { return new URL(settings.endpoint).host; } catch (e) { return ''; } }
+  window.AiWire = { build: build, extract: extract, where: where, MAX_REPLY: MAX_REPLY };
+})();
 </script>
 <script>
 (function () {
