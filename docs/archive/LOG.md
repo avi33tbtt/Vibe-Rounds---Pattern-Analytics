@@ -136,3 +136,4 @@
 | 2026-12-18 | N11, unlock all | pushed direct | flagship-e2e.test.js: A and B answer, strata, report, rerun compare; PostgreSQL passes. All phases unlocked. Next: F1. |
 | 2026-12-18 | N10 | pushed direct | POST /api/cascade/rerun/start: saved definition on a second batch as a job; both results kept; direction and size compared. Next: none eligible (N11 needs C15). |
 | 2026-12-18 | F1 | pushed direct | human-review.js: pa_review_human append-only, pinned to version and run; verify needs tick; second-reviewer rule; humanReviews loader. 8 tests, PG ok. Next: F2. |
+| 2026-12-18 | F2 | pushed direct | human-review-routes.js: POST /api/patterns/:id/human-review, reviewer from sign-in, errors 400/403/404/409, audit ids only. 5 tests. Next: F3 (M, split first). |
