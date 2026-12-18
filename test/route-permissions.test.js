@@ -14,6 +14,8 @@ const TABLE = [
   ['GET', '/api/import/status', 'data:import'],
   // elements, runs, registry reads: base permission
   ['GET', '/api/elements', 'app:access'],
+  ['GET', '/api/elements/labs', 'app:access'],
+  ['GET', '/api/elements/missingness', 'app:access'],
   ['GET', '/api/runs', 'app:access'],
   ['GET', '/api/runs/r1', 'app:access'],
   ['GET', '/api/patterns', 'app:access'],

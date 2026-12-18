@@ -44,14 +44,40 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
     res.json({ success: true, batches: await batchesOf(db, res.locals.timed) });
   });
 
+  // The batch must be a checked suffix and exist; answers the error itself and returns null otherwise. Nothing reaches SQL text before this passes.
+  const checked = async (req, res, db) => {
+    const batch = req.query.batch;
+    if (!validSuffix(batch)) { res.status(400).json({ success: false, code: 'BAD_BATCH', error: 'Choose a valid batch.' }); return null; }
+    if (!(await batchesOf(db, res.locals.timed)).includes(batch)) { res.status(404).json({ success: false, code: 'NO_BATCH', error: 'This batch has no elements.' }); return null; }
+    return batch;
+  };
+  const labList = (labs) => [...labs.entries()].map(([k, v]) => { const [system, code] = k.split('\n'); return { resource: 'Observation', system, code, flags: v.flags, range_sources: v.range_sources }; });
+
+  // Row PF3: the answer is built in parts so a screen can show the dictionary at once and ask for the slow parts after.
+  // `parts=dictionary` gives the dictionary alone. Without `parts` the answer is whole, as before, so a screen that was not changed keeps working.
   route('/api/elements', async (req, res, db) => {
-    const batch = req.query.batch, timed = res.locals.timed;
-    if (!validSuffix(batch)) return res.status(400).json({ success: false, code: 'BAD_BATCH', error: 'Choose a valid batch.' });
-    if (!(await batchesOf(db, timed)).includes(batch)) return res.status(404).json({ success: false, code: 'NO_BATCH', error: 'This batch has no elements.' });
+    const timed = res.locals.timed, parts = req.query.parts;
+    if (parts !== undefined && parts !== 'dictionary') return res.status(400).json({ success: false, code: 'BAD_PARTS', error: 'Choose the dictionary part or leave parts out.' });
+    const batch = await checked(req, res, db);
+    if (!batch) return;
     const { rows } = await timed('dictionary', () => db.query(dictionarySql(batch)));
+    if (parts === 'dictionary') return res.json({ success: true, batch, parts: ['dictionary'], elements: rows.slice(0, LIMIT), truncated: rows.length > LIMIT });
     const labs = await timed('lab_flags', () => labFlags(db, batch));
     const elements = rows.slice(0, LIMIT).map((e) => ({ ...e, ...(e.resource === 'Observation' && labs.get(`${e.system}\n${e.code}`)) }));
     res.json({ success: true, batch, demo_range_note: SEED_NOTE, elements, truncated: rows.length > LIMIT, missingness: await timed('missingness', () => missingness(db, batch)) });
+  });
+
+  // One entry per lab element: its flag counts and where each range came from. A screen joins it to the dictionary by system and code.
+  route('/api/elements/labs', async (req, res, db) => {
+    const batch = await checked(req, res, db);
+    if (!batch) return;
+    res.json({ success: true, batch, demo_range_note: SEED_NOTE, labs: labList(await res.locals.timed('lab_flags', () => labFlags(db, batch))) });
+  });
+
+  route('/api/elements/missingness', async (req, res, db) => {
+    const batch = await checked(req, res, db);
+    if (!batch) return;
+    res.json({ success: true, batch, missingness: await res.locals.timed('missingness', () => missingness(db, batch)) });
   });
 }
 

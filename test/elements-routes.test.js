@@ -65,3 +65,62 @@ test('dictionary counts, time kinds, precision and missingness on PostgreSQL', {
     await db.end();
   }
 });
+
+// Row PF3: the answer in parts.
+const LOINC = 'http://loinc.org';
+test('parts: dictionary alone sends one data query; labs and missingness are their own routes; bad input never reaches SQL', async () => {
+  const seen = [];
+  const db = { query: async (sql) => { seen.push(sql); return /pg_class/.test(sql) ? { rows: [{ batch: 'demo' }] } : { rows: [] }; } };
+  await withApp(db, async (get) => assert.strictEqual((await get('/api/elements/labs?batch=demo')).status, 401), {});
+  await withApp(db, async (get) => assert.strictEqual((await get('/api/elements/missingness?batch=demo')).status, 401), {});
+  await withApp(db, async (get) => {
+    const r = await get('/api/elements?batch=demo&parts=dictionary');
+    assert.deepStrictEqual([r.status, r.json.parts, r.json.elements, r.json.truncated, 'missingness' in r.json, 'demo_range_note' in r.json], [200, ['dictionary'], [], false, false, false]);
+    assert.strictEqual(seen.filter((s) => !/pg_class/.test(s)).length, 1, 'only the dictionary query');
+    seen.length = 0;
+    assert.strictEqual((await get('/api/elements?batch=demo&parts=labs')).json.code, 'BAD_PARTS');
+    assert.strictEqual((await get('/api/elements?batch=demo&parts=dictionary&parts=labs')).json.code, 'BAD_PARTS');
+    for (const p of ['labs', 'missingness']) {
+      assert.strictEqual((await get(`/api/elements/${p}?batch=x%3Bdrop`)).json.code, 'BAD_BATCH');
+      assert.strictEqual((await get(`/api/elements/${p}?batch=other`)).status, 404);
+    }
+    assert.ok(seen.every((s) => /pg_class/.test(s)) && !seen.join().includes('cce_other'));
+    seen.length = 0;
+    const l = (await get('/api/elements/labs?batch=demo')).json, m = (await get('/api/elements/missingness?batch=demo')).json;
+    assert.deepStrictEqual([l.success, l.labs, typeof l.demo_range_note, m.success, m.missingness], [true, [], 'string', true, []]);
+    const whole = (await get('/api/elements?batch=demo')).json;
+    assert.deepStrictEqual([whole.elements, whole.missingness, typeof whole.demo_range_note], [[], [], 'string']);   // no parts: whole, as before
+  });
+});
+
+test('parts add up to the whole answer on PostgreSQL', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+  const { Client } = require('pg');
+  const batch = `elemparts_${process.pid}`;
+  const db = new Client({ connectionString: url });
+  await db.connect();
+  try {
+    for (const sql of ddlFor(batch)) await db.query(sql);
+    await db.query(`INSERT INTO fhir_patient_${batch} (fhir_resource_id, patient_id, gender, birth_date) VALUES ('p1', 'p1', 'male', '1980-01-01')`);
+    const obs = (code, value, unit) => ({ code: { coding: [{ system: LOINC, code, display: code }] }, valueQuantity: { value, unit }, effectiveDateTime: '2020-01-01' });
+    for (const [id, res] of [['o1', obs('718-7', 12.5, 'g/dL')], ['o2', obs('718-7', 20, 'g/dL')], ['o3', obs('2951-2', 150, 'mmol/L')]]) {
+      await db.query(`INSERT INTO fhir_observation_${batch} (fhir_resource_id, patient_id, json_content) VALUES ($1, 'p1', $2)`, [id, JSON.stringify(res)]);
+    }
+    await db.query(`INSERT INTO fhir_diagnosis_${batch} (fhir_resource_id, patient_id, json_content) VALUES ('c1', 'p1', $1)`, [JSON.stringify({ code: { coding: [{ system: 'urn:test', code: 'x1' }] }, onsetDateTime: '2020-01-02' })]);
+    await db.query(viewSql(batch));
+    await withApp(db, async (get) => {
+      const whole = (await get(`/api/elements?batch=${batch}`)).json;
+      const d = (await get(`/api/elements?batch=${batch}&parts=dictionary`)).json;
+      const l = (await get(`/api/elements/labs?batch=${batch}`)).json, m = (await get(`/api/elements/missingness?batch=${batch}`)).json;
+      const joined = d.elements.map((e) => ({ ...e, ...(l.labs.find((x) => x.resource === e.resource && x.system === e.system && x.code === e.code) && (({ flags, range_sources }) => ({ flags, range_sources }))(l.labs.find((x) => x.system === e.system && x.code === e.code))) }));
+      assert.deepStrictEqual(joined, whole.elements);
+      assert.deepStrictEqual(m.missingness, whole.missingness);
+      assert.ok(l.labs.length === 2 && l.labs.every((x) => x.flags && x.range_sources));
+      assert.ok(!JSON.stringify([d, l, m]).includes('"p1"'), 'no patient ids');
+    });
+  } finally {
+    await db.query(`DROP VIEW IF EXISTS cce_${batch}`);
+    const t = await db.query('SELECT tablename FROM pg_tables WHERE tablename LIKE $1', [`%${batch}`]);
+    for (const r of t.rows) await db.query(`DROP TABLE ${r.tablename} CASCADE`);
+    await db.end();
+  }
+});
