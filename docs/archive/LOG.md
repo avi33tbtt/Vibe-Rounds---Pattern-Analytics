@@ -95,3 +95,4 @@
 | 2026-12-18 | PF5a | pushed direct | index.html: shared ElementData cache (5 min, fresh batch list, cleared after import, failures not cached, read-only JSON); Elements tab uses it; Reload button; 11 tests pass. Next: PF5b. |
 | 2026-12-18 | PF5b | pushed direct | Test Cascade tab: codes from ElementData.dictionary, quality rows from ElementData.missingness, no whole answer; cascade-ui test stub serves parts; 23 tests pass. Next: PF5c. |
 | 2026-12-18 | PF5c | pushed direct | /api/elements needs parts=dictionary (400 BAD_PARTS), whole answer gone; tests fixed, 53 pass; 2 PostgreSQL tests skipped (no database). Also fixed stale route list. Next: PF6. |
+| 2026-12-18 | PF6 | pushed direct | batch-summary.js + table batch_summary: put (owner), get/fresh/isStale (read-only), records refused, grant in db-readonly.sql; PostgreSQL tests pass. Next: PF7. |

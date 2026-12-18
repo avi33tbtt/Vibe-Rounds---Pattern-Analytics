@@ -11,8 +11,8 @@
 'use strict';
 
 const { FHIR_TABLES, validSuffix, isReservedSuffix } = require('./fhir-tables');
-const { KINDS } = require('./batch-summary');
-const { baseOf, toKey } = require('./population');
+const { KINDS, get } = require('./batch-summary');
+const { baseOf, toKey, parse, suffixes } = require('./population');
 const { hide } = require('./cascade-strength');
 const { attach } = require('./perf');
 
@@ -94,37 +94,101 @@ function plan(suffixes) {
   return { batches, groups };
 }
 
+// Row PP2: the element view of the members, read as one set. Only checked suffixes go into SQL text.
+const LIST_MAX = 500;   // code-system rows per answer; `truncated` says when there are more
+function unionOf(members) {
+  if (!members.length) throw new Error('No batch');
+  return members.map((b) => `SELECT resource, system, patient, t_kind, t_precision FROM cce_${checked(b)}`).join(' UNION ALL ');
+}
+const systemsSql = (members) => `SELECT resource, COALESCE(system, '') AS system, count(*)::int AS n, count(DISTINCT patient)::int AS patients
+FROM (${unionOf(members)}) x GROUP BY resource, COALESCE(system, '') ORDER BY resource COLLATE "C", COALESCE(system, '') COLLATE "C" LIMIT ${LIST_MAX + 1}`;
+const timeKindsSql = (members) => `SELECT COALESCE(t_kind, 'none') AS kind, COALESCE(t_precision, 'none') AS precision, count(*)::int AS n
+FROM (${unionOf(members)}) x GROUP BY COALESCE(t_kind, 'none'), COALESCE(t_precision, 'none')
+ORDER BY COALESCE(t_kind, 'none') COLLATE "C", COALESCE(t_precision, 'none') COLLATE "C"`;
+const VIEWS_SQL = require('./elements-routes').BATCHES_SQL;
+
+// What is stored about the runs and patterns that used a population: nothing yet. Evidence rows carry no population and pa_run
+// arrives with row C11, so a count here would be invented. The answer says so instead of showing 0.
+const USED_BY = Object.freeze({ runs: null, patients: null, recorded: false, note: 'Not recorded yet: saved evidence does not store its population and runs arrive with row C11.' });
+
+// The counts of a set of batches: true (unmasked) facts, patients and the combined entry.
+async function loadCounts(db, key, members, timed) {
+  const facts = new Map(), patients = new Map();
+  await timed('counts', async () => {
+    for (const b of members) {
+      facts.set(b, factsOf((await db.query(batchSql(b), [b])).rows));
+      patients.set(b, (await db.query(patientsOfBatchSql(b))).rows[0].patients);
+    }
+  });
+  const all = members.map((b) => facts.get(b));
+  const n = members.length === 1 ? patients.get(members[0]) : (await timed('patients', () => db.query(patientsSql(members)))).rows[0].patients;
+  return { facts, patients, entry: entry(key, members.length === 1 ? all[0] : combine(all), n, members) };
+}
+
 function register(app, { getReadonly = () => null, logger = console } = {}) {
-  app.get('/api/populations', async (req, res) => {
+  const guard = (path, what, handler) => app.get(path, async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    const timed = attach(res, { logger, route: '/api/populations' });
+    const timed = attach(res, { logger, route: path });
     const db = getReadonly();
     if (!db) return res.status(503).json({ success: false, code: 'NO_DATABASE', error: 'The database is not available.' });
     try {
-      const found = (await timed('batches', () => db.query(BATCHES_SQL))).rows.map((r) => r.batch);
-      const truncated = found.length > LIMIT;
-      const { batches, groups } = plan(found.slice(0, LIMIT));
-      const facts = new Map(), patients = new Map(), out = [];
-      await timed('counts', async () => {
-        for (const b of batches) {
-          facts.set(b, factsOf((await db.query(batchSql(b), [b])).rows));
-          patients.set(b, (await db.query(patientsOfBatchSql(b))).rows[0].patients);
-        }
-      });
-      for (const b of batches) out.push(entry(toKey(`batch:${b}`), facts.get(b), patients.get(b), [b]));
-      await timed('groups', async () => {
-        for (const g of groups) out.push(entry(g.key, combine(g.members.map((m) => facts.get(m))), (await db.query(patientsSql(g.members))).rows[0].patients, g.members));
-      });
-      res.json({ success: true, populations: out, truncated });
+      await handler(req, res, db, timed);
     } catch (e) {
       // The message can quote record values, so only the database error code and the names of the table, column and routine are kept.
-      logger.error('Populations failed:', [e.code || e.name, e.routine, e.table, e.column].filter(Boolean).join(' '));
-      res.status(500).json({ success: false, code: 'POPULATIONS_FAILED', error: 'Could not list the populations.', db_code: String(e.code || e.name || '').slice(0, 20) });
+      logger.error(`${what} failed:`, [e.code || e.name, e.routine, e.table, e.column].filter(Boolean).join(' '));
+      res.status(500).json({ success: false, code: 'POPULATIONS_FAILED', error: `Could not read the ${what.toLowerCase()}.`, db_code: String(e.code || e.name || '').slice(0, 20) });
     }
+  });
+  const shown = async (db, timed) => plan((await timed('batches', () => db.query(BATCHES_SQL))).rows.map((r) => r.batch));
+
+  guard('/api/populations', 'Populations', async (req, res, db, timed) => {
+    const found = (await timed('batches', () => db.query(BATCHES_SQL))).rows.map((r) => r.batch);
+    const { batches, groups } = plan(found.slice(0, LIMIT));
+    const facts = new Map(), patients = new Map(), out = [];
+    await timed('counts', async () => {
+      for (const b of batches) {
+        facts.set(b, factsOf((await db.query(batchSql(b), [b])).rows));
+        patients.set(b, (await db.query(patientsOfBatchSql(b))).rows[0].patients);
+      }
+    });
+    for (const b of batches) out.push(entry(toKey(`batch:${b}`), facts.get(b), patients.get(b), [b]));
+    await timed('groups', async () => {
+      for (const g of groups) out.push(entry(g.key, combine(g.members.map((m) => facts.get(m))), (await db.query(patientsSql(g.members))).rows[0].patients, g.members));
+    });
+    res.json({ success: true, populations: out, truncated: found.length > LIMIT });
+  });
+
+  // Details of one population. The key must be canonical (population.parse) and name a listed population before it reaches any SQL.
+  guard('/api/populations/:key', 'Population details', async (req, res, db, timed) => {
+    const key = req.params.key, p = parse(key);
+    if (!p || key.length > 255) return res.status(400).json({ success: false, code: 'BAD_KEY', error: 'Choose a valid population.' });
+    const { batches, groups } = await shown(db, timed);
+    const members = p.type === 'batch' ? suffixes(key, batches) : (groups.find((g) => g.key === key) || { members: [] }).members;
+    if (!members.length) return res.status(404).json({ success: false, code: 'NO_POPULATION', error: 'This population does not exist.' });
+    const views = new Set((await timed('views', () => db.query(VIEWS_SQL))).rows.map((r) => r.batch));
+    const withView = members.filter((m) => views.has(m));
+    const { entry: head } = await loadCounts(db, key, members, timed);
+    const sys = withView.length ? (await timed('code_systems', () => db.query(systemsSql(withView)))).rows : [];
+    const kinds = withView.length ? (await timed('time_kinds', () => db.query(timeKindsSql(withView)))).rows : [];
+    const datasets = [];
+    for (const b of members) {
+      let row = null;
+      try { row = await get(db, b, 'dictionary'); } catch (e) { logger.warn('Stored summary not read:', e.code || e.name); }
+      datasets.push({ batch: b, hash: row ? row.dataset_hash : null, computed_at: row ? iso(row.computed_at) : null });
+    }
+    res.json({
+      success: true, ...head, members,
+      elements: { views: withView.length, batches: members.length },
+      code_systems: sys.slice(0, LIST_MAX).map((r) => ({ resource: r.resource, system: r.system, count: hide(r.n), patients: hide(r.patients) })),
+      code_systems_truncated: sys.length > LIST_MAX,
+      time_kinds: kinds.map((r) => ({ kind: r.kind, precision: r.precision, count: hide(r.n) })),
+      datasets, hash_note: 'The hash is the one stored with each batch summary; it is not recalculated here.',
+      used_by: USED_BY
+    });
   });
 }
 
-module.exports = { LIMIT, BATCHES_SQL, batchSql, patientsSql, factsOf, combine, entry, plan, register };
+module.exports = { LIMIT, BATCHES_SQL, batchSql, patientsSql, systemsSql, timeKindsSql, factsOf, combine, entry, plan, register };
 
 module.exports.selftest = () => {
   const assert = require('assert');

@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | PP2 | pushed direct | GET /api/populations/:key: masked counts per code system, time kinds, stored hash; used_by says not recorded (C11). Fixed COLLATE bug found on PostgreSQL. Next: PP3. |
 | 2026-12-18 | PP1 | pushed direct | populations-routes.js: GET /api/populations (batches, groups of 2+), counts under 5 as "<5", summary fresh/stale/none, audited; 9 tests + PostgreSQL pass. Next: PP2. |
 | 2026-12-18 | PP | pushed direct | Tracker only: new phase PP (populations: list, details, delete) as rows PP0 to PP8; PD-35 proposed; PP0 is the owner's. Next: PP1. |
 | 2026-12-18 | PERF2 | pushed direct | Start re-creates every cce_<batch> view from the current definition, so a redeploy alone applies PERF1 to stored batches; old view 25 s+ to 0.9 s on 2000 patients; 3 tests. Next: PJ4. |
@@ -12,4 +13,3 @@
 | 2026-12-18 | PF9 | pushed direct | Elements routes serve from the stored summary only when its hash is current, else live; reply has cached and computed_at; unreadable summary falls back. PostgreSQL test pass. PF done. |
 | 2026-12-18 | PF8 | pushed direct | batch-summary.js: lab flags stored per dataset hash; PostgreSQL test: same as labFlags and the labs route, recalculated after a change; no patient ids. Next: PF9. |
 | 2026-12-18 | PF7 | pushed direct | batch-summary.js refresh(): dictionary and missingness stored per dataset hash, reused when current, recalculated when data changes; equal to live queries on PostgreSQL. Next: PF8. |
-| 2026-12-18 | PF6 | pushed direct | batch-summary.js + table batch_summary: put (owner), get/fresh/isStale (read-only), records refused, grant in db-readonly.sql; PostgreSQL tests pass. Next: PF7. |

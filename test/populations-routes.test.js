@@ -7,6 +7,7 @@ const { createApp } = require('../server');
 const { ddlFor, FHIR_TABLES } = require('../fhir-tables');
 const { KINDS } = require('../batch-summary');
 const { audit } = require('../security.js');
+const { viewSql } = require('../cce');
 
 const quiet = { log() {}, warn() {}, error() {} };
 const auditStore = { async init() {}, async append() {} };
@@ -26,7 +27,11 @@ function fakeDb(facts, seen = []) {
   return {
     query: async (sql, params) => {
       seen.push(sql);
+      if (sql.includes("relkind = 'v'")) return { rows: Object.keys(facts).filter((b) => !facts[b].noView).map((batch) => ({ batch })) };
       if (sql.includes('pg_class')) return { rows: Object.keys(facts).map((batch) => ({ batch })) };
+      if (sql.includes('AS kind,')) return { rows: [{ kind: 'recorded', precision: 'day', n: 3 }, { kind: 'none', precision: 'none', n: 40 }] };
+      if (sql.includes('GROUP BY resource')) return { rows: [{ resource: 'Condition', system: 'urn:test', n: 4, patients: 2 }, { resource: 'Observation', system: '', n: 80, patients: 30 }] };
+      if (sql.startsWith('SELECT batch, kind, dataset_hash')) return { rows: params[0] === 'demo_2' ? [{ batch: 'demo_2', kind: 'dictionary', dataset_hash: 'ab'.repeat(32), payload: {}, computed_at: '2026-12-03T00:00:00Z' }] : [] };
       if (sql.startsWith('WITH t AS')) {
         const f = facts[params[0]];
         return { rows: FHIR_TABLES.map((t, i) => ({ resource: t.res, n: i < 2 ? f.n : 0, first_at: '2026-12-01T00:00:00Z', last_at: '2026-12-02T00:00:00Z', kinds: f.kinds, computed_at: f.kinds ? '2026-12-03T00:00:00Z' : null, after_import: f.kinds ? f.after : null })) };
@@ -76,6 +81,35 @@ test('reserved EMR batches are not listed; a bad catalog name never reaches SQL 
   });
 });
 
+test('details: masked counts, code systems, time kinds, stored hash; usage is reported as not recorded', async () => {
+  const seen = [];
+  const facts = { demo_1: { patients: 3, n: 3, kinds: KINDS.length, after: true }, demo_2: { patients: 40, n: 50, kinds: 1, after: true, noView: true }, solo: { patients: 7, n: 9, kinds: 0 } };
+  await withApp(fakeDb(facts, seen), async (get) => {
+    const g = await get('/api/populations/group:demo');
+    assert.strictEqual(g.status, 200);
+    assert.strictEqual(g.cc, 'no-store');
+    const d = g.json;
+    assert.deepStrictEqual([d.key, d.members, d.patients, d.elements], ['group:demo', ['demo_1', 'demo_2'], 42, { views: 1, batches: 2 }]);
+    assert.deepStrictEqual(d.code_systems, [{ resource: 'Condition', system: 'urn:test', count: '<5', patients: '<5' }, { resource: 'Observation', system: '', count: 80, patients: 30 }]);
+    assert.deepStrictEqual(d.time_kinds, [{ kind: 'recorded', precision: 'day', count: '<5' }, { kind: 'none', precision: 'none', count: 40 }]);
+    assert.deepStrictEqual(d.datasets.map((x) => [x.batch, x.hash && x.hash.length]), [['demo_1', null], ['demo_2', 64]]);
+    assert.deepStrictEqual([d.used_by.recorded, d.used_by.runs], [false, null]);
+    assert.ok(!seen.join('\n').includes('cce_demo_2'), 'a batch without a view is not queried');
+    const b = (await get('/api/populations/batch:solo')).json;
+    assert.deepStrictEqual([b.key, b.members, b.elements.views], ['batch:solo', ['solo'], 1]);
+  });
+});
+
+test('details: a bad, non-canonical, unknown or reserved key is refused before any SQL on its name', async () => {
+  const seen = [];
+  await withApp(fakeDb({ solo: { patients: 7, n: 9, kinds: 0 }, emr: { patients: 1, n: 1, kinds: 0 } }, seen), async (get) => {
+    for (const k of ['solo', 'batch:Solo', 'group:a%20b', 'batch:x%3Bdrop', 'batch:', 'group:']) assert.deepStrictEqual([k, (await get(`/api/populations/${k}`)).status], [k, 400]);
+    for (const k of ['batch:nope', 'group:solo', 'batch:emr', 'group:emr']) assert.deepStrictEqual([k, (await get(`/api/populations/${k}`)).status], [k, 404]);
+    assert.ok(!/nope|drop|fhir_patient_emr/.test(seen.join('\n')));
+  });
+  await withApp(null, async (get) => assert.strictEqual((await get('/api/populations/batch:solo')).status, 503));
+});
+
 test('a database error is a 500 that quotes no record value', async () => {
   const db = { query: async () => { const e = new Error('invalid input: patient p-123 value 4.2'); e.code = '22P02'; throw e; } };
   await withApp(db, async (get) => {
@@ -90,6 +124,8 @@ test('the request is audited as population.list in the data category', () => {
     const c = audit.pure.classify('GET', p);
     assert.deepStrictEqual([c.action, c.category], ['population.list', 'data'], p);
   }
+  const v = audit.pure.classify('GET', '/api/populations/group:demo');
+  assert.deepStrictEqual([v.action, v.category, v.target], ['population.view', 'data', 'group:demo']);
 });
 
 test('counts, groups, masking and summary state on PostgreSQL', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
@@ -110,6 +146,18 @@ test('counts, groups, masking and summary state on PostgreSQL', { skip: !url && 
     await add(one, 3, 0);          // 3 patients: masked
     await add(two, 6, 2);          // p2..p7: p2 repeats from batch one
     await db.query(`INSERT INTO batch_summary (batch, kind, dataset_hash, payload) SELECT $1, k, repeat('a', 64), '{}'::jsonb FROM unnest($2::text[]) k`, [two, KINDS]);
+    const code = { code: { coding: [{ system: 'urn:test', code: 'x1', display: 'Test item' }] }, onsetDateTime: '2020-01-02' };
+    await db.query(`INSERT INTO fhir_diagnosis_${one} (fhir_resource_id, patient_id, json_content) VALUES ('c1', 'p0', $1)`, [JSON.stringify(code)]);
+    for (const b of [one, two]) await db.query(viewSql(b));
+    await withApp(db, async (get) => {
+      const d = (await get(`/api/populations/group:${base}`)).json;
+      assert.deepStrictEqual([d.members, d.elements, d.patients], [[one, two], { views: 2, batches: 2 }, 8]);
+      assert.deepStrictEqual(d.code_systems, [{ resource: 'Condition', system: 'urn:test', count: '<5', patients: '<5' }]);
+      assert.ok(d.time_kinds.some((k) => k.precision === 'day'));
+      assert.deepStrictEqual(d.datasets.map((x) => [x.batch, x.hash]), [[one, null], [two, 'a'.repeat(64)]]);
+      assert.strictEqual((await get(`/api/populations/batch:${base}_9`)).status, 404);
+      assert.ok(!JSON.stringify(d).includes('"p0"'), 'no patient ids');
+    });
     await withApp(db, async (get) => {
       const by = Object.fromEntries((await get('/api/populations')).json.populations.filter((p) => p.name.startsWith(base)).map((p) => [p.key, p]));
       assert.deepStrictEqual([by[`batch:${one}`].patients, by[`batch:${one}`].summary.state], ['<5', 'none']);

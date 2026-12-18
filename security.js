@@ -669,6 +669,7 @@ const RULES = [
   ['GET',    /^\/api\/elements(?:\/(?:batches|labs|missingness))?\/?$/, 'elements.view', 'data', { query: true }],
   // the list of populations (row PP1): counts only, no query string
   ['GET',    /^\/api\/populations\/?$/, 'population.list', 'data'],
+  ['GET',    /^\/api\/populations\/([^/]+)$/, 'population.view', 'data'],                           // row PP2: the key is the target, counts only
   // adding data: counts only (opts.entries = number of Bundle entries), never the Bundle
   ['POST',   /^\/api\/import(?:\/([^/]+))?(?:\/.*)?$/, 'data.import', 'data', { entries: true }],
   // pattern discovery and the registry: ids and counts only; a route adds more through req.auditDetails
