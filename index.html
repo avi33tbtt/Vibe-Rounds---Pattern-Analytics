@@ -73,6 +73,8 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <p><button type="button" class="primary" id="imp-send" disabled aria-describedby="imp-why">Check and send</button> <button type="button" id="imp-retry" disabled>Retry failed parts</button> <button type="button" id="imp-clear" disabled>Clear files</button></p>
 <p class="hint" id="imp-why">Tick the confirmation, name the batch, enter the import password and choose files first.</p>
 <progress id="imp-progress" value="0" max="1" aria-label="Import progress" hidden></progress>
+<ol id="imp-steps" aria-label="Import steps"></ol>
+<div id="imp-summary"></div>
 <p id="imp-status" role="status" aria-live="polite"></p>
 <ul id="imp-report" aria-label="Import report"></ul>
 </div>
@@ -337,23 +339,48 @@ window.ElementData = (function () {
       .then(function (r) { return r.json().catch(function () { return { success: false, code: 'BAD_REPLY', error: 'The server answer could not be read.' }; }).then(function (j) { j.status = r.status; return j; }); })
       .catch(function () { return { success: false, code: 'NETWORK', error: 'The server could not be reached.', status: 0 }; });
   }
+  // Row PJ9: every step of an import is one line with its state: read the files, upload the parts, store them with their element view (one request does both:
+  // the reply confirms the part is stored and its view built), refresh the summaries (a job after the last part, shown with the shared progress widget).
+  var STEPS = [['read', 'Read files'], ['upload', 'Upload parts'], ['store', 'Store and element view'], ['summary', 'Summaries']], stepLi = {}, summaryJob = null, summaryWatch = null;
+  function steps(key, text) {
+    if (key === 'reset') {
+      var ol = $('imp-steps');
+      while (ol.firstChild) ol.removeChild(ol.firstChild);
+      STEPS.forEach(function (st) { var li = document.createElement('li'); li.textContent = st[1] + ': waiting'; stepLi[st[0]] = li; ol.appendChild(li); });
+      return;
+    }
+    STEPS.forEach(function (st) { if (st[0] === key && stepLi[key]) stepLi[key].textContent = st[1] + ': ' + text; });
+  }
+  function dropSummary(id) {   // an older part's summaries are out of date as soon as the next part arrives, so that job is not left running
+    if (!id) return;
+    var u = '/api/jobs/' + encodeURIComponent(id) + '/cancel';
+    fetch(u, { method: 'POST', credentials: 'same-origin' }).catch(function () {});
+  }
   // Sends parts one at a time. Parts that fail stay in `failed` (in memory only) so they can be retried.
   // A part that was stored before a lost answer is safe to send again: the server skips what it already has (B1d).
   function sendParts(parts, id, label) {
     var prog = $('imp-progress'), ok = 0, done = 0, stop = false, still = [];
     prog.max = parts.length; prog.value = 0; prog.hidden = false;
+    if (summaryWatch) { summaryWatch.stop(); summaryWatch = null; }
+    $('imp-summary').textContent = '';
+    steps('upload', 'running'); steps('store', 'waiting'); steps('summary', 'waiting');
     return parts.reduce(function (p, c, i) {
       return p.then(function () {
         if (stop) { still.push(c); return; }
         var name = label + ' ' + (i + 1) + ' of ' + parts.length + ' (' + c.resources.length + ' resources)';
         if (c.tooLarge) { still.push(c); line(name + ': too large to send; not sent.', true); return; }
         $('imp-status').textContent = 'Sending ' + label.toLowerCase() + ' ' + (i + 1) + ' of ' + parts.length + '.';
+        steps('upload', label.toLowerCase() + ' ' + (i + 1) + ' of ' + parts.length + ' running');
+        dropSummary(summaryJob); summaryJob = null;
         return post({ batchId: id, attested: true, bundle: c.resources }).then(function (j) {
           if (j.success) {
             ok++; line(name + ': sent (' + counts(j.imported) + ')');
+            steps('store', ok + ' of ' + parts.length + ' stored, element view built');
+            if (j.summary_job) summaryJob = j.summary_job;
             Object.keys(j.imported || {}).forEach(function (k) { totals[k] = (totals[k] || 0) + (j.imported[k] || 0); });
           } else {
             still.push(c); line(name + ': failed, ' + (j.code || 'ERROR') + '. ' + (j.error || ''), true);
+            steps('store', 'part ' + (i + 1) + ' failed (' + (j.code || 'ERROR') + '); nothing from it was stored');
             if (j.status === 401 || j.status === 403 || j.status === 429 || j.status === 503 || j.status === 0) stop = true;
           }
           prog.value = ++done;
@@ -366,6 +393,15 @@ window.ElementData = (function () {
       var retry = still.filter(function (c) { return !c.tooLarge; }).length;
       $('imp-status').textContent = ok + ' of ' + parts.length + ' parts sent' + (still.length ? '; ' + still.length + ' not sent' + (retry ? ' (' + retry + ' can be retried).' : '.') : '.');
       line('Total so far: ' + (counts(totals) || 'nothing stored yet'));
+      steps('upload', ok + ' of ' + parts.length + ' parts sent' + (still.length ? ', ' + still.length + ' not sent' : ''));
+      if (summaryJob) {
+        steps('summary', 'running');
+        summaryWatch = window.watchJob(summaryJob, function (job) {
+          summaryWatch = null;
+          steps('summary', job.state === 'done' ? 'done' : job.state === 'cancelled' ? 'cancelled' : 'not finished (' + job.state + '); they are calculated on first use');
+        }, { host: $('imp-summary'), label: 'Summary progress' });
+        summaryJob = null;
+      } else steps('summary', ok ? 'no job started; calculated on first use' : 'skipped');
     });
   }
   function finish() { sending = false; pw.value = ''; render(); }
@@ -373,20 +409,23 @@ window.ElementData = (function () {
     var id = batch.value.trim(), list = $('imp-report');
     while (list.firstChild) list.removeChild(list.firstChild);
     failed = []; totals = {}; sending = true; render();
+    steps('reset'); steps('read', 'running');
     $('imp-status').textContent = 'Reading files.';
     window.ImportClient.readFiles(files).then(function (texts) {
       var chk = window.ImportClient.check(texts);
       chk.files.forEach(function (f) { line(f.name + ': ' + (f.error || f.count + ' resources'), !!f.error); });
       line('Found: ' + (counts(chk.byType) || 'nothing'));
       var chunks = window.ImportClient.chunk(chk.resources, id);
-      if (!chunks.length) { $('imp-status').textContent = 'Nothing to send.'; return; }
+      if (!chunks.length) { steps('read', 'nothing to send'); steps('upload', 'skipped'); steps('store', 'skipped'); steps('summary', 'skipped'); $('imp-status').textContent = 'Nothing to send.'; return; }
+      steps('read', 'done, ' + chk.resources.length + ' resources in ' + chunks.length + (chunks.length === 1 ? ' part' : ' parts'));
       return sendParts(chunks, id, 'Part');
-    }).catch(function () { $('imp-status').textContent = 'The files could not be read.'; }).then(finish);
+    }).catch(function () { steps('read', 'failed'); $('imp-status').textContent = 'The files could not be read.'; }).then(finish);
   }
   function retry() {
     var parts = failed.filter(function (c) { return !c.tooLarge; });
     if (!parts.length) return;
     line('Retrying ' + parts.length + (parts.length === 1 ? ' part.' : ' parts.'));
+    steps('reset'); steps('read', 'not needed for a retry');
     sending = true; render();
     sendParts(parts, batch.value.trim(), 'Retry').then(finish);
   }

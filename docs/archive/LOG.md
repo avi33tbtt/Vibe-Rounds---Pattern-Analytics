@@ -108,3 +108,4 @@
 | 2026-12-18 | PP1 | pushed direct | populations-routes.js: GET /api/populations (batches, groups of 2+), counts under 5 as "<5", summary fresh/stale/none, audited; 9 tests + PostgreSQL pass. Next: PP2. |
 | 2026-12-18 | PP2 | pushed direct | GET /api/populations/:key: masked counts per code system, time kinds, stored hash; used_by says not recorded (C11). Fixed COLLATE bug found on PostgreSQL. Next: PP3. |
 | 2026-12-18 | PP3 | pushed direct | index.html: Populations tab with list and detail panel (masked counts, text only); import clears the element cache and details; 6 UI tests pass. Next: PJ4 (PP4 to PP8 wait for PP0). |
+| 2026-12-18 | PP0 | pushed direct | Owner accepted PD-35 (delete keeps patterns, evidence, tombstone). DECISIONS.md updated; PP4 to PP8 unblocked. Next: PP4. |

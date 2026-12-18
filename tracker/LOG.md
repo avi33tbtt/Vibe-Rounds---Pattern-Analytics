@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | PJ9 | pushed direct | Import screen: step lines (read, upload, store+view, summaries), last summary job followed with watchJob, older part jobs cancelled. 5 new UI tests pass. PJ phase next: PJ10. |
 | 2026-12-18 | PJ8 | pushed direct | Import reply carries summary_job; summaries refresh as a job after COMMIT (step per kind, cancel, batch busy). View stays in the import transaction (B11). 6 tests pass. Next: PJ9. |
 | 2026-12-18 | PJ7 | pushed direct | Test Cascade tab runs as a job: watchJob progress + Cancel, result on done, field change cancels it. 8 new UI tests pass; synced terminology-status route list (PP3 left it failing). Next: PJ8. |
 | 2026-12-18 | PJ6 | pushed direct | /api/cascade/test/start: 202 + job id, bucket reads with progress/cancel, result via /api/jobs/:id; audit+perm rules; populations busy() real. Strata still need all events. Next: PJ7. |
@@ -12,4 +13,3 @@
 | 2026-12-18 | PP6 | pushed direct | Delete-plan and DELETE routes, data:delete (admin only), audit population.delete counts only; bad confirm is 400 before SQL. Real busy check still due. Next: PP7. |
 | 2026-12-18 | PP5 | pushed direct | population-delete.js: remove() in one transaction (drop views, tables, summaries, tombstone); refuses emr, unknown, running job. PG test not run here. Next: PP6. |
 | 2026-12-18 | PP4 | pushed direct | population-delete.js: plan() dry run (masked counts, runs not recorded) + append-only population_deleted tombstone; 4 tests incl. PostgreSQL pass. Next: PP5. |
-| 2026-12-18 | PP0 | pushed direct | Owner accepted PD-35 (delete keeps patterns, evidence, tombstone). DECISIONS.md updated; PP4 to PP8 unblocked. Next: PP4. |
