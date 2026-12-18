@@ -20,6 +20,13 @@
 // A direction that is 0 beside a large other one is NOT a small cell: the statistics may run. DISPLAY: with opts.mask (the default) every count under 5 shows as '<5' (a 0 too): n_pairs, up, down, unchanged and the left-out only_pre, only_post, neither.
 // Whenever one is hidden, n_patients (the sum of the others), n_tested and ties_left_out are null, and so are median_change, q1, q3, p and direction: they would give a hidden count away or rest on it. Only the owner's own signed-in view may pass mask: false.
 // With a status ok and no hidden count the summary statistics are handed on; cells (n_pairs, up, down, unchanged, whole numbers) are given when ok, for the statistics rows that follow. Counts only: no patient, date or value is ever involved.
+// Row C8: event rates before vs after the anchor. eventWindows(anchor, events, params) is patientWindows for events (no value, no unit): params window_days and allow_kind_pairs as above; counts pre, at_anchor, post, outside, no_time, kind_mismatch, too_coarse
+// (same order of checks, same day rule, same unplaced rule when the anchor is unusable). eventRates(windows, params) takes one eventWindows result per patient and params { window_days, min_usable_time_share }.
+// Patients with no anchor (anchor_status no_anchor) are counted in no_anchor and are not exposed. A patient has a usable time when the anchor is usable AND none of his events is no_time, kind_mismatch or too_coarse.
+// usable_share = usable / exposed; under params.min_usable_time_share (plan 5.2, demo value 0.7, passed in) the result is unusable_dates and time_ok is false. Rates are worked out over usable patients only, with equal windows on both sides:
+// rate = events / (usable * window_days) * 365 (events per patient-year; the windows are full windows, follow-up is NOT checked, so it is crude); ratio = rate_post / rate_pre (null when no event before). Events on the anchor day are counted in at_anchor and left out of both rates.
+// Test: per patient, more events after than before (up), fewer (down) or equal (tied, left out); exact two-sided sign test (stats.js) on up against down: the patient is the unit, so many events in one patient count once. Crude, unadjusted: no cause is implied (PD-9).
+// rateStatus(result, params) with result = eventRates output plus q (adjustRun): insufficient_data when the dates are unusable or no patient changed; else supported (q below q_max AND ratio at least lift_min or at most lift_max), weak (one of the two) or unsupported. A ratio that cannot be worked out never counts as an effect.
 // changeSummary(pairs, params) (row C7b): pairs = one { pre, post } per patient, each side null or { value, unit } (the pre and post that patientWindows gives). params: unit (text, every value must be in it, units never converted);
 //   tolerance: optional, 0 or more, default 0: a change whose size is at most the tolerance counts as unchanged. Change = post minus pre, rounded to 10 decimals so float noise cannot make a change.
 // Only patients with BOTH a pre and a post value are pairs. Patients with only pre, only post or neither are counted (only_pre, only_post, neither), never dropped. n_patients = every entry.
@@ -42,10 +49,10 @@ const isStr = (x) => typeof x === 'string' && x.trim() !== '';
 const whole = (x, lo) => Number.isInteger(x) && x >= lo;
 function bad(msg) { const e = new Error(msg); e.code = 'invalid'; throw e; }
 
-function readParams(params) {
+function readParams(params, needUnit = true) {
   const p = isObj(params) ? params : {};
   if (!whole(p.window_days, 1)) bad('params.window_days must be a whole number, 1 or more');
-  if (!isStr(p.unit)) bad('params.unit must be the unit of the lab, as text');
+  if (needUnit && !isStr(p.unit)) bad('params.unit must be the unit of the lab, as text');
   let allowed = [];
   if (p.allow_kind_pairs !== undefined) {
     if (!Array.isArray(p.allow_kind_pairs)) bad('params.allow_kind_pairs must be a list of [anchorKind, valueKind]');
@@ -223,7 +230,73 @@ function applyTemporalCellRule(summary, params, opts) {
     cells: ok ? { n_pairs: c.n_pairs, up: c.up, down: c.down, unchanged: c.unchanged } : null };
 }
 
-module.exports = { patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, applyTemporalCellRule, CLASSES };
+const EVENT_CLASSES = ['pre', 'at_anchor', 'post', 'outside', 'no_time', 'kind_mismatch', 'too_coarse'];
+function eventWindows(anchor, events, params) {
+  const p = readParams(params, false);
+  if (!Array.isArray(events)) bad('events must be a list');
+  const counts = Object.fromEntries(EVENT_CLASSES.map((c) => [c, 0]));
+  const a = anchor === null || anchor === undefined ? null : (isObj(anchor) ? readTime(anchor, 'anchor') : bad('anchor must be { t, kind, precision } or null'));
+  const items = events.map((e, i) => (isObj(e) ? e : bad(`events[${i}] must be an object`)));
+  const anchorStatus = a === null ? 'no_anchor' : a.missing ? 'anchor_no_time' : ['year', 'month'].includes(a.precision) ? 'anchor_too_coarse' : 'ok';
+  if (anchorStatus !== 'ok') { items.forEach((e, i) => { readTime(e, `events[${i}]`); }); return { anchor_status: anchorStatus, counts, unplaced: items.length }; }
+  items.forEach((e, i) => {
+    const t = readTime(e, `events[${i}]`);
+    if (t.missing) { counts.no_time += 1; return; }
+    if (t.kind !== a.kind && !p.allowed.has(`${a.kind}|${t.kind}`)) { counts.kind_mismatch += 1; return; }
+    if (['year', 'month'].includes(t.precision)) { counts.too_coarse += 1; return; }
+    const diff = t.day - a.day;
+    if (diff === 0) counts.at_anchor += 1; else if (Math.abs(diff) > p.window) counts.outside += 1; else if (diff < 0) counts.pre += 1; else counts.post += 1;
+  });
+  return { anchor_status: 'ok', counts, unplaced: 0 };
+}
+
+function eventRates(windows, params) {
+  const q = isObj(params) ? params : {};
+  if (!whole(q.window_days, 1)) bad('params.window_days must be a whole number, 1 or more');
+  if (!(typeof q.min_usable_time_share === 'number' && q.min_usable_time_share > 0 && q.min_usable_time_share <= 1)) bad('params.min_usable_time_share must be above 0 and at most 1');
+  if (!Array.isArray(windows)) bad('windows must be a list of eventWindows results');
+  const out = { n_patients: windows.length, no_anchor: 0, exposed: 0, usable: 0, up: 0, down: 0, tied: 0, events_pre: 0, events_post: 0, at_anchor_events: 0 };
+  windows.forEach((w, i) => {
+    if (!isObj(w) || !isObj(w.counts) || typeof w.anchor_status !== 'string' || !EVENT_CLASSES.every((c) => whole(w.counts[c], 0)) || !whole(w.unplaced, 0)) bad(`windows[${i}] must be an eventWindows result`);
+    if (w.anchor_status === 'no_anchor') { out.no_anchor += 1; return; }
+    out.exposed += 1;
+    const c = w.counts;
+    if (w.anchor_status !== 'ok' || c.no_time + c.kind_mismatch + c.too_coarse > 0) return;
+    out.usable += 1; out.events_pre += c.pre; out.events_post += c.post; out.at_anchor_events += c.at_anchor;
+    if (c.post > c.pre) out.up += 1; else if (c.post < c.pre) out.down += 1; else out.tied += 1;
+  });
+  out.usable_share = out.exposed === 0 ? null : out.usable / out.exposed;
+  out.time_ok = out.exposed > 0 && out.usable_share >= q.min_usable_time_share;
+  out.status = out.time_ok ? null : 'unusable_dates';
+  const days = out.usable * q.window_days;
+  out.rate_pre = days === 0 ? null : out.events_pre / days * 365;
+  out.rate_post = days === 0 ? null : out.events_post / days * 365;
+  out.ratio = out.rate_pre === null || out.events_pre === 0 ? null : out.rate_post / out.rate_pre;
+  out.n_tested = out.up + out.down;
+  out.p = out.n_tested === 0 ? null : Math.min(1, signTest(out.up, out.down));
+  out.p_method = 'sign_test_exact';
+  out.direction = out.n_tested === 0 ? null : out.up > out.down ? 'up' : out.up < out.down ? 'down' : 'balanced';
+  return out;
+}
+
+function rateStatus(result, params) {
+  if (!isObj(result)) bad('result must be an eventRates output plus q');
+  const p = isObj(params) ? params : {};
+  const inRange = (x, lo, hi) => typeof x === 'number' && x > lo && x <= hi;
+  if (!inRange(p.q_max, 0, 1)) bad('params.q_max must be a number above 0 and at most 1');
+  if (!(typeof p.lift_min === 'number' && p.lift_min > 1)) bad('params.lift_min must be a number above 1');
+  if (!(typeof p.lift_max === 'number' && p.lift_max > 0 && p.lift_max < 1)) bad('params.lift_max must be a number above 0 and below 1');
+  if (result.time_ok !== true) return { status: 'insufficient_data', q_ok: null, effect_ok: null, reasons: ['unusable_dates'] };
+  if (result.p === null || result.p === undefined) return { status: 'insufficient_data', q_ok: null, effect_ok: null, reasons: ['nothing_to_test'] };
+  if (typeof result.q !== 'number' || !(result.q >= 0 && result.q <= 1)) bad('result.q must be a number from 0 to 1 (run adjustRun first)');
+  const r = result.ratio, defined = typeof r === 'number' && Number.isFinite(r);
+  const q_ok = result.q < p.q_max, effect_ok = defined && (r >= p.lift_min || r <= p.lift_max), reasons = [];
+  if (!q_ok) reasons.push('q_not_below_max');
+  if (!defined) reasons.push('ratio_undefined'); else if (!effect_ok) reasons.push('ratio_within_limits');
+  return { status: q_ok && effect_ok ? 'supported' : q_ok || effect_ok ? 'weak' : 'unsupported', q_ok, effect_ok, reasons };
+}
+
+module.exports = { patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, applyTemporalCellRule, eventWindows, eventRates, rateStatus, CLASSES, EVENT_CLASSES };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -240,5 +313,9 @@ if (require.main === module && process.argv.includes('--selftest')) {
   const c = changeSummary([pr(8, 7), pr(9, 7.5), pr(7, 7), pr(7, 8), pr(8, null), pr(null, 6), pr(null, null)], { unit: '%' });
   assert.deepStrictEqual([c.n_patients, c.n_pairs, c.only_pre, c.only_post, c.neither, c.up, c.down, c.unchanged, c.n_tested], [7, 4, 1, 1, 1, 1, 2, 1, 3]);
   assert.deepStrictEqual([c.median_change, c.q1, c.q3, c.p], [-0.5, -1.25, 0.5, 1]);
+  const ew = eventWindows(ev('2018-06-01'), [{ t: '2018-05-20', kind: 'onset', precision: 'day' }, { t: '2018-06-10', kind: 'onset', precision: 'day' }, { t: '2018-06-12', kind: 'onset', precision: 'day' }, { t: '2019-06-12', kind: 'onset', precision: 'day' }], P);
+  assert.deepStrictEqual([ew.anchor_status, ew.counts.pre, ew.counts.post, ew.counts.outside], ['ok', 1, 2, 1]);
+  const er = eventRates([ew, eventWindows(ev('2018-06-01'), [], P), eventWindows(null, [], P)], { window_days: 30, min_usable_time_share: 0.7 });
+  assert.deepStrictEqual([er.no_anchor, er.exposed, er.usable, er.events_pre, er.events_post, er.up, er.tied, er.time_ok], [1, 2, 2, 1, 2, 1, 1, true]);
   console.log('miner-temporal self-test ok');
 }

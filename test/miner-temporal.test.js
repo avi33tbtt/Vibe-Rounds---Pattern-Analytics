@@ -1,10 +1,10 @@
-// Rows C7a, C7b, C7c, C7d tests: patientWindows (windows around an anchor) and changeSummary (pre to post change, sign test), both pure; temporalQuery (aggregate SQL, fake pool; PostgreSQL part needs SMOKE_DATABASE_URL); applyTemporalCellRule (small-cell rule, PD-10). Run: node --test test/miner-temporal.test.js
+// Rows C7a, C7b, C7c, C7d, C8 tests: patientWindows (windows around an anchor) and changeSummary (pre to post change, sign test), both pure; temporalQuery (aggregate SQL, fake pool; PostgreSQL part needs SMOKE_DATABASE_URL); applyTemporalCellRule (small-cell rule, PD-10). Run: node --test test/miner-temporal.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, applyTemporalCellRule, CLASSES } = require('../miner-temporal');
+const { patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, applyTemporalCellRule, eventWindows, eventRates, rateStatus, CLASSES } = require('../miner-temporal');
 
 const ev = (t, kind = 'onset', precision = 'day') => ({ t, kind, precision });
 const lab = (t, value, kind = 'onset', precision = 'day', unit = '%') => ({ t, kind, precision, value, unit });
@@ -369,4 +369,77 @@ test('C7d: works on a changeSummary result, refuses bad parameters and bad summa
   assert.deepStrictEqual([r.ok, r.table.unchanged, r.n_patients, r.direction, r.median_change], [true, '<5', null, null, null]);   // 3 unchanged are hidden, so is everything that rests on them
   for (const f of [() => applyTemporalCellRule(mkSum(), {}), () => applyTemporalCellRule(mkSum(), { min_pairs: 0 }), () => applyTemporalCellRule(mkSum(), { min_pairs: 2.5 }), () => applyTemporalCellRule(null, TR), () => applyTemporalCellRule(mkSum({ up: 1 }), TR), () => applyTemporalCellRule({ n_pairs: 1 }, TR)])
     assert.throws(f, { code: 'invalid' });
+});
+
+// ---- Row C8: eventWindows, eventRates, rateStatus ----
+const evt = (t, kind = 'onset', precision = 'day') => ({ t, kind, precision });
+const EP = { window_days: 30 }, RP = { window_days: 30, min_usable_time_share: 0.7 };
+const ew = (a, e, p = EP) => eventWindows(a, e, p);
+// n patients, each with the given pre and post event counts around 2018-06-01
+const pt = (pre, post) => ew(evt('2018-06-01'), [...Array(pre).fill(evt('2018-05-20')), ...Array(post).fill(evt('2018-06-10'))]);
+
+test('C8: events land before, on the day of, or after the anchor; the window is inclusive; nothing is dropped without a count', () => {
+  const r = ew(evt('2018-06-01'), [evt('2018-05-02'), evt('2018-05-01'), evt('2018-06-01'), evt('2018-07-01'), evt('2018-07-02'), evt(null), evt('2018-06-03', 'effective'), evt('2018-06-03', 'onset', 'month')]);
+  assert.deepStrictEqual(Object.values(r.counts), [1, 1, 1, 2, 1, 1, 1]);   // EVENT_CLASSES order: pre, at_anchor, post, outside, no_time, kind_mismatch, too_coarse
+  assert.deepStrictEqual([r.anchor_status, r.unplaced], ['ok', 0]);
+  assert.strictEqual(Object.values(r.counts).reduce((a, b) => a + b, 0), 8);
+  assert.strictEqual(ew(evt('2018-06-01'), [evt('2018-06-03', 'effective')], { ...EP, allow_kind_pairs: [['onset', 'effective']] }).counts.post, 1);   // only when the run lists the pair
+});
+
+test('C8: an unusable anchor places nothing: every event is unplaced; bad input is refused', () => {
+  assert.deepStrictEqual([ew(null, [evt('2018-06-03')]).anchor_status, ew(null, [evt('2018-06-03')]).unplaced], ['no_anchor', 1]);
+  assert.strictEqual(ew(evt(null), [evt('2018-06-03')]).anchor_status, 'anchor_no_time');
+  assert.strictEqual(ew(evt('2018-06-01', 'onset', 'year'), [evt('2018-06-03')]).anchor_status, 'anchor_too_coarse');
+  for (const f of [() => ew(evt('2018-06-01'), 'x'), () => ew(evt('2018-06-01'), [null]), () => ew(evt('2018-06-01'), [evt('2018-02-31')]), () => ew(evt('2018-06-01'), [], {}), () => ew('x', [])])
+    assert.throws(f, { code: 'invalid' });
+});
+
+test('C8: rates over usable patients, hand-checked: 4 patients, 8 events before, 20 after, 30-day windows', () => {
+  const r = eventRates([pt(2, 5), pt(3, 6), pt(2, 4), pt(1, 5)], RP);
+  assert.deepStrictEqual([r.usable, r.events_pre, r.events_post, r.up, r.down, r.tied], [4, 8, 20, 4, 0, 0]);
+  assert.ok(Math.abs(r.rate_pre - 8 / 120 * 365) < 1e-9 && Math.abs(r.rate_post - 20 / 120 * 365) < 1e-9);
+  assert.ok(Math.abs(r.ratio - 2.5) < 1e-12);
+  assert.deepStrictEqual([r.n_tested, r.p, r.direction, r.time_ok, r.status], [4, 0.125, 'up', true, null]);   // exact sign test, 4 against 0: 2 * 1/16
+});
+
+test('C8: the patient is the unit: many events in one patient count once; ties are left out of the test', () => {
+  const r = eventRates([pt(0, 50), pt(3, 1), pt(2, 2), pt(1, 1), pt(1, 2)], RP);
+  assert.deepStrictEqual([r.up, r.down, r.tied, r.n_tested, r.events_post], [2, 1, 2, 3, 56]);
+  assert.strictEqual(r.p, 1);   // 2 against 1
+});
+
+test('C8: the 70% rule: under the share of usable patients the dates are unusable; patients with no anchor are not exposed', () => {
+  const bad = ew(evt('2018-06-01'), [evt(null), evt('2018-06-10')]), coarse = ew(evt('2018-06-01'), [evt('2018-06-10', 'onset', 'month')]), none = ew(null, [evt('2018-06-10')]), noAnc = ew(evt(null), []);
+  const ok7 = eventRates([...Array(7).fill(0).map(() => pt(1, 2)), bad, coarse, none], RP);   // 7 usable of 9 exposed (one has no anchor at all)
+  assert.deepStrictEqual([ok7.n_patients, ok7.no_anchor, ok7.exposed, ok7.usable], [10, 1, 9, 7]);
+  assert.ok(Math.abs(ok7.usable_share - 7 / 9) < 1e-12); assert.deepStrictEqual([ok7.time_ok, ok7.status], [true, null]);
+  const low = eventRates([...Array(6).fill(0).map(() => pt(1, 2)), bad, coarse, noAnc, none], RP);   // 6 of 9: 0.667
+  assert.deepStrictEqual([low.exposed, low.usable, low.time_ok, low.status], [9, 6, false, 'unusable_dates']);
+  assert.strictEqual(eventRates([pt(1, 2), bad], { ...RP, min_usable_time_share: 0.5 }).time_ok, true);   // exactly 0.5 is enough
+  const empty = eventRates([none], RP);
+  assert.deepStrictEqual([empty.exposed, empty.usable_share, empty.time_ok, empty.rate_pre, empty.ratio, empty.p], [0, null, false, null, null, null]);
+});
+
+test('C8: no event before gives no ratio; events on the anchor day are in neither rate', () => {
+  const r = eventRates([ew(evt('2018-06-01'), [evt('2018-06-01'), evt('2018-06-05')]), pt(0, 3)], RP);
+  assert.deepStrictEqual([r.ratio, r.rate_pre, r.events_post, r.at_anchor_events], [null, 0, 4, 1]);
+});
+
+test('C8: rateStatus: supported, weak, unsupported, insufficient_data; the thresholds are passed in', () => {
+  const SP = { q_max: 0.05, lift_min: 1.5, lift_max: 0.67 };
+  const base = { time_ok: true, p: 0.01, ratio: 2.5, q: 0.02 };
+  assert.deepStrictEqual(rateStatus(base, SP), { status: 'supported', q_ok: true, effect_ok: true, reasons: [] });
+  assert.strictEqual(rateStatus({ ...base, ratio: 0.5 }, SP).status, 'supported');   // a fall at or under lift_max
+  assert.deepStrictEqual([rateStatus({ ...base, ratio: 1.2 }, SP).status, rateStatus({ ...base, ratio: 1.2 }, SP).reasons], ['weak', ['ratio_within_limits']]);
+  assert.strictEqual(rateStatus({ ...base, q: 0.2 }, SP).status, 'weak');
+  assert.strictEqual(rateStatus({ ...base, q: 0.05 }, SP).q_ok, false);   // q must be below q_max
+  assert.deepStrictEqual([rateStatus({ ...base, q: 0.2, ratio: 1 }, SP).status, rateStatus({ ...base, ratio: null }, SP).reasons, rateStatus({ ...base, ratio: null }, SP).status], ['unsupported', ['ratio_undefined'], 'weak']);
+  assert.deepStrictEqual(rateStatus({ ...base, time_ok: false }, SP), { status: 'insufficient_data', q_ok: null, effect_ok: null, reasons: ['unusable_dates'] });
+  assert.deepStrictEqual(rateStatus({ ...base, p: null }, SP).reasons, ['nothing_to_test']);
+  for (const f of [() => rateStatus(base, {}), () => rateStatus(base, { ...SP, lift_min: 1 }), () => rateStatus(base, { ...SP, lift_max: 1 }), () => rateStatus({ ...base, q: undefined }, SP), () => rateStatus(null, SP)]) assert.throws(f, { code: 'invalid' });
+});
+
+test('C8: eventRates refuses bad parameters and things that are not eventWindows results', () => {
+  for (const f of [() => eventRates([], {}), () => eventRates([], { window_days: 30 }), () => eventRates([], { window_days: 30, min_usable_time_share: 0 }), () => eventRates([], { window_days: 30, min_usable_time_share: 1.1 }),
+    () => eventRates('x', RP), () => eventRates([{}], RP), () => eventRates([{ anchor_status: 'ok', counts: { pre: 1 }, unplaced: 0 }], RP)]) assert.throws(f, { code: 'invalid' });
 });
