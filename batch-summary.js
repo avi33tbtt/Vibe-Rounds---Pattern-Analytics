@@ -12,7 +12,7 @@
 
 const { validSuffix } = require('./fhir-tables');
 const { missingness, datasetVersion } = require('./cce-quality');
-const { labFlags } = require('./cce-flags');
+const { labScan, labEntries } = require('./cce-flags');
 
 const KINDS = Object.freeze(['dictionary', 'missingness', 'lab_flags']);
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -96,8 +96,7 @@ async function calculate(db, batch, kind) {
   }
   if (kind === 'missingness') return { missingness: await missingness(db, batch) };
   if (kind === 'lab_flags') {   // one entry per lab element, as /api/elements/labs sends it (PF8)
-    const labs = await labFlags(db, batch);
-    return { labs: [...labs.entries()].map(([k, v]) => { const [system, code] = k.split('\n'); return { resource: 'Observation', system, code, flags: v.flags, range_sources: v.range_sources }; }) };
+    return { labs: labEntries(await labScan(db, batch)) };
   }
   throw new Error('This summary is not calculated here yet');
 }

@@ -60,22 +60,43 @@ function flagOf(row) {
   return { flag: judge(row.value_num, range, row.unit), source: range.source };
 }
 
-// Map of "system\ncode" -> { flags: { low: n, ... }, range_sources: { 'demo default': n, ... } }
-async function labFlags(db, batch) {
-  const out = new Map();
+// One pass over the numeric Observations of a batch (row N13). flags: Map of "system\ncode" -> { flags: { low: n, ... }, range_sources: { 'demo default': n, ... } }
+// (labs only, as before). units: Map of "system\ncode" -> Map(unit -> number of numeric values), for every numeric code, vitals too.
+const MIN_CELL = 5;                                   // small-cell rule (PD-10): a count under 5 is shown as '<5'
+const MAX_UNITS = 20, MAX_UNIT_LENGTH = 40;           // a unit is a short label; anything longer is not offered as a suggestion
+async function labScan(db, batch) {
+  const flags = new Map(), units = new Map();
   for (const row of (await db.query(rowsSql(batch))).rows) {
+    const key = `${row.system}\n${row.code}`;
+    const u = typeof row.unit === 'string' ? row.unit.trim() : '';
+    if (u && u.length <= MAX_UNIT_LENGTH) {
+      if (!units.has(key)) units.set(key, new Map());
+      units.get(key).set(u, (units.get(key).get(u) || 0) + 1);
+    }
     const f = flagOf(row);
     if (!f) continue;
-    const key = `${row.system}\n${row.code}`;
-    if (!out.has(key)) out.set(key, { flags: {}, range_sources: {} });
-    const e = out.get(key);
+    if (!flags.has(key)) flags.set(key, { flags: {}, range_sources: {} });
+    const e = flags.get(key);
     e.flags[f.flag] = (e.flags[f.flag] || 0) + 1;
     e.range_sources[f.source] = (e.range_sources[f.source] || 0) + 1;
   }
-  return out;
+  return { flags, units };
+}
+const labFlags = async (db, batch) => (await labScan(db, batch)).flags;
+
+// Most used unit first (ties by name); counts after the small-cell rule, never an exact count under 5.
+const unitList = (m) => [...(m || [])].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, MAX_UNITS).map(([unit, n]) => ({ unit, n: n < MIN_CELL ? '<5' : n }));
+
+// The shape /api/elements/labs and the lab_flags summary send: one entry per numeric code, with its flags (empty when not a lab) and its units.
+function labEntries({ flags, units }) {
+  const keys = [...flags.keys(), ...[...units.keys()].filter((k) => !flags.has(k))];
+  return keys.map((k) => {
+    const [system, code] = k.split('\n'), v = flags.get(k) || { flags: {}, range_sources: {} };
+    return { resource: 'Observation', system, code, flags: v.flags, range_sources: v.range_sources, units: unitList(units.get(k)) };
+  });
 }
 
-module.exports = { LOINC, SEED_NOTE, rowsSql, ageAt, flagOf, labFlags };
+module.exports = { LOINC, SEED_NOTE, MIN_CELL, rowsSql, ageAt, flagOf, labFlags, labScan, labEntries, unitList };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -83,5 +104,11 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.deepStrictEqual(flagOf({ system: LOINC, code: '2951-2', unit: 'mmol/L', value_num: '150' }), { flag: 'high', source: 'demo default' });
   assert.throws(() => rowsSql('x;'), /Invalid batch/);
   assert.ok(!/json_content AS resource/.test(rowsSql('demo')), 'the whole resource is not selected');
+  // units (N13): most used first, small counts hidden, blank and very long units left out
+  const U = (code, unit) => ({ system: LOINC, code, unit, value_num: '1', resource: {} });
+  const rows = [...Array(7).fill(0).map(() => U('2951-2', 'mmol/L')), U('2951-2', 'mg/dL'), U('2951-2', ' '), U('2951-2', null), U('2951-2', 'x'.repeat(41))];
+  labScan({ query: async () => ({ rows }) }, 'demo').then((scan) => {
+    assert.deepStrictEqual(labEntries(scan)[0].units, [{ unit: 'mmol/L', n: 7 }, { unit: 'mg/dL', n: '<5' }]);
+  }).catch((e) => { console.error(e); process.exit(1); });
   console.log('cce-flags.js selftest: ok');
 }

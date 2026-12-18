@@ -8,7 +8,7 @@
 const { validSuffix } = require('./fhir-tables');
 const { missingness, datasetVersion } = require('./cce-quality');
 const { fresh } = require('./batch-summary');
-const { labFlags, SEED_NOTE } = require('./cce-flags');
+const { labScan, labEntries, SEED_NOTE } = require('./cce-flags');
 const { attach } = require('./perf');
 
 const LIMIT = 2000;   // dictionary rows per answer; `truncated` says when there are more
@@ -66,7 +66,6 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
     if (!(await batchesOf(db, res.locals.timed)).includes(batch)) { res.status(404).json({ success: false, code: 'NO_BATCH', error: 'This batch has no elements.' }); return null; }
     return batch;
   };
-  const labList = (labs) => [...labs.entries()].map(([k, v]) => { const [system, code] = k.split('\n'); return { resource: 'Observation', system, code, flags: v.flags, range_sources: v.range_sources }; });
 
   // Row PF3: the answer is built in parts so a screen can show the dictionary at once and ask for the slow parts after.
   // Row PF5c: `parts=dictionary` is required here. Lab flags and missingness have their own routes; there is no whole answer.
@@ -87,7 +86,7 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
     if (!batch) return;
     const row = await stored(res, db, batch, 'lab_flags');
     if (row) return res.json({ success: true, batch, demo_range_note: SEED_NOTE, labs: row.payload.labs, ...when(row) });
-    res.json({ success: true, batch, demo_range_note: SEED_NOTE, labs: labList(await res.locals.timed('lab_flags', () => labFlags(db, batch))), ...when(null) });
+    res.json({ success: true, batch, demo_range_note: SEED_NOTE, labs: labEntries(await res.locals.timed('lab_flags', () => labScan(db, batch))), ...when(null) });
   });
 
   route('/api/elements/missingness', async (req, res, db) => {

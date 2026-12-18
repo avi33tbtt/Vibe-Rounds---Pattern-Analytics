@@ -691,7 +691,7 @@ window.ElementData = (function () {
 <script>
 (function () {
   var $ = function (id) { return document.getElementById(id); };
-  var pick = $('tc-batch'), status = $('tc-status'), elements = [], latest = 0, seq = 0;
+  var pick = $('tc-batch'), status = $('tc-status'), elements = [], units = {}, latest = 0, seq = 0;   // units: code key -> [{unit, n}] seen in the batch (N14)
   var rows = { cohort: [], steps: [] };
   // BEGIN:tc-build  Same rules and wording as cascade-def.js (the server checks again). Inputs are the text of the fields.
   var DAYS = { same_encounter: 'encounter', same_day: 0, d7: 7, d30: 30, d90: 90, d180: 180, d365: 365, lifetime: Infinity };
@@ -758,6 +758,16 @@ window.ElementData = (function () {
     option(select, '', 'Choose a code');
     elements.forEach(function (e) { option(select, e.key, e.text); if (e.key === keep) kept = true; });
     select.value = kept ? keep : '';
+  }
+  // N14: suggestions come from /api/elements/labs (units with counts, most used first, counts under 5 shown as <5). Only the unit chosen matches (no conversion).
+  function suggestUnits(r, keepList) {
+    var u = units[r.code.value] || [], typed = r.unit.value.trim();
+    if (!keepList) { r.list.textContent = ''; u.forEach(function (x) { option(r.list, x.unit, x.unit + ' (' + x.n + ')'); }); }
+    var seen = u.map(function (x) { return x.unit + ' (' + x.n + ')'; }).join(', ');
+    var text = u.length ? 'Units used for this code in this batch: ' + seen + '.' : '';
+    if (u.length > 1) text += ' The values are in more than one unit. Only the unit you choose is matched; there is no conversion.';
+    if (u.length && typed && !u.some(function (x) { return x.unit === typed; })) text += ' "' + typed + '" is not used for this code in this batch, so nothing will match it.';
+    r.unitNote.textContent = text;
   }
   var current = null;   // the hypothesis as the fields say now, or null while something is wrong
   function fields(r) { return { key: r.code.value, op: r.op.value, value: r.value.value, unit: r.unit.value, episodes: r.episodes.value }; }
@@ -921,22 +931,34 @@ window.ElementData = (function () {
     r.episodes = field(box, 'Minimum episodes', el('input')); r.episodes.type = 'number'; r.episodes.min = '1'; r.episodes.value = '1';
     r.remove = el('button', 'Remove'); r.remove.type = 'button';
     box.appendChild(r.remove);
+    // N14: the units this code has in the batch are suggested (a datalist: the box stays free text, nothing is filled in for the user)
+    r.list = el('datalist'); r.list.id = 'tc-ul' + (++seq); r.unit.setAttribute('list', r.list.id);
+    r.unitNote = el('p'); r.unitNote.className = 'hint'; r.unitNote.setAttribute('role', 'status');
+    box.appendChild(r.list); box.appendChild(r.unitNote);
     r.remove.addEventListener('click', function () { $('tc-' + kind).removeChild(box); rows[kind].splice(rows[kind].indexOf(r), 1); buttons(); changed(); });
-    [r.code, r.op, r.value, r.unit, r.episodes].forEach(function (c) { c.addEventListener('input', changed); });
+    [r.code, r.op, r.value, r.unit, r.episodes].forEach(function (c) {
+      c.addEventListener('input', function () { if (c === r.code) suggestUnits(r); else if (c === r.unit) suggestUnits(r, true); changed(); });
+    });
     fillElements(r.code);
     rows[kind].push(r);
     $('tc-' + kind).appendChild(box);
     buttons();
   }
-  function refill() { rows.cohort.concat(rows.steps).forEach(function (r) { fillElements(r.code); }); changed(); }
+  function refill() { rows.cohort.concat(rows.steps).forEach(function (r) { fillElements(r.code); suggestUnits(r); }); changed(); }
   function loadElements() {
     var mine = ++latest;
-    elements = []; missingness = []; refill();
+    elements = []; units = {}; missingness = []; refill();
     if (!pick.value) return;
     status.textContent = 'Loading codes...';
     // PF5b: codes come from the shared dictionary part, quality rows from the missingness part (own request, never the whole answer)
     window.ElementData.missingness(pick.value).then(function (j) {
       if (mine === latest) missingness = j.missingness || [];
+    }).catch(function () {});
+    // N14: units are their own request (lab part, shared cache); the code list does not wait for it, and a failure only means no suggestions
+    window.ElementData.labs(pick.value).then(function (j) {
+      if (mine !== latest) return;
+      (j.labs || []).forEach(function (l) { if (l.system && l.code) units[JSON.stringify([l.system, l.code])] = Array.isArray(l.units) ? l.units : []; });
+      rows.cohort.concat(rows.steps).forEach(function (r) { suggestUnits(r); });
     }).catch(function () {});
     window.ElementData.dictionary(pick.value).then(function (j) {
       if (mine !== latest) return;

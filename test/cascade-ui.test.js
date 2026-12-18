@@ -28,13 +28,14 @@ class Node {
 const tick = () => new Promise((r) => setImmediate(r));
 // Row PJ7: Run posts to /api/cascade/test/start and follows the job. `reply()` is the run's answer: an error is returned as the start answer; a good
 // answer becomes a job that `job()` reports (default: done at once with that answer as the result).
-function page(reply, job) {
+function page(reply, job, labs) {
   const ids = {}, sent = [], urls = [], jobCalls = [];
   let good = null;
   const document = { getElementById: (id) => ids[id] || (ids[id] = new Node()), createElement: () => new Node() };
   const fetch = async (url, opts) => {
     if (url === '/api/elements/batches') return { ok: true, json: async () => ({ batches: ['demo'] }) };
     if (url.startsWith('/api/elements/missingness?')) { urls.push(url); return { ok: true, json: async () => ({ missingness: [{ resource: 'Condition', total: 30, no_time: 2, no_code: 0, numeric_values: 0, no_unit: 0 }] }) }; }
+    if (url.startsWith('/api/elements/labs?')) return labs ? { ok: true, status: 200, json: async () => ({ success: true, labs: labs() }) } : { ok: false, status: 500, json: async () => ({}) };
     if (url.startsWith('/api/elements?')) { urls.push(url); return { ok: true, json: async () => ({ elements: ['1', '2', '3'].map((code) => ({ system: S, code, display: `c${code}` })) }) }; }
     if (url.startsWith('/api/jobs/')) {
       jobCalls.push({ url, method: (opts && opts.method) || 'GET' });
@@ -239,4 +240,43 @@ test('PJ7: changing a field while the job runs cancels it and drops its answer',
   assert.strictEqual(p.$('tc-progress').children.length, 0);
   assert.strictEqual(p.$('tc-run-status').textContent, '');
   assert.strictEqual(p.$('tc-result').hidden, true);
+});
+
+// Row N14: the Unit box suggests the units the batch uses for the chosen code.
+const LAB = (code, units) => ({ resource: 'Observation', system: S, code, flags: {}, range_sources: {}, ...(units === undefined ? {} : { units }) });
+const stepBox = (p, n) => p.$('tc-steps').children[n].children;   // 7 is the datalist, 8 the note (after the remove button)
+
+test('N14: choosing a code suggests its units, most used first, with counts; nothing is filled in', async () => {
+  const p = page(() => ({ ok: false, status: 500, json: async () => ({}) }), undefined, () => [LAB('1', [{ unit: 'mmol/L', n: 40 }, { unit: 'mg/dL', n: '<5' }]), LAB('2', [{ unit: 'g/dL', n: 12 }])]);
+  await p.open();
+  p.set('tc-steps', 0, 1, key('1'));
+  const box = stepBox(p, 0), unit = box[4].children[0];
+  assert.deepStrictEqual(box[7].children.map((o) => [o.value, o.textContent]), [['mmol/L', 'mmol/L (40)'], ['mg/dL', 'mg/dL (<5)']]);
+  assert.strictEqual(unit.attrs.list, box[7].id); assert.strictEqual(unit.value, '');
+  assert.match(box[8].textContent, /mmol\/L \(40\), mg\/dL \(<5\)/);
+  assert.match(box[8].textContent, /more than one unit.*no conversion/);
+  p.set('tc-steps', 0, 1, key('2'));
+  assert.deepStrictEqual(box[7].children.map((o) => o.value), ['g/dL']);
+  assert.doesNotMatch(box[8].textContent, /more than one unit/);
+});
+
+test('N14: a unit typed that the code does not use gets a note; free text is still accepted', async () => {
+  const p = page(() => ({ ok: false, status: 500, json: async () => ({}) }), undefined, () => [LAB('1', [{ unit: 'mmol/L', n: 40 }])]);
+  await p.open();
+  p.set('tc-steps', 0, 1, key('1'));
+  p.set('tc-steps', 0, 4, 'mg/dL');
+  assert.match(stepBox(p, 0)[8].textContent, /"mg\/dL" is not used for this code.*nothing will match/);
+  p.set('tc-steps', 0, 4, 'mmol/L');
+  assert.doesNotMatch(stepBox(p, 0)[8].textContent, /not used for this code/);
+});
+
+test('N14: no units known (older stored summary, code without numbers, or labs unavailable) means no suggestions and no note', async () => {
+  for (const labs of [() => [LAB('1')], () => [LAB('1', [])], undefined]) {
+    const p = page(() => ({ ok: false, status: 500, json: async () => ({}) }), undefined, labs);
+    await p.open();
+    p.set('tc-steps', 0, 1, key('1'));
+    p.set('tc-steps', 0, 4, 'mmol/L');
+    assert.deepStrictEqual([stepBox(p, 0)[7].children.length, stepBox(p, 0)[8].textContent], [0, '']);
+    assert.ok(p.$('tc-steps').children.length === 2, 'the code list still works');
+  }
 });

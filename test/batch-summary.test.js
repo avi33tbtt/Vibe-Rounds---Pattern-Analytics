@@ -96,7 +96,7 @@ test('PF7: refresh calculates once per hash, serves the stored summary after, re
   const a = await B.refresh(db, db, 'demo');
   assert.deepStrictEqual(Object.keys(a.summaries), ['dictionary', 'missingness', 'lab_flags']);
   assert.deepStrictEqual([a.summaries.dictionary.cached, a.summaries.missingness.cached, a.summaries.lab_flags.cached], [false, false, false]);
-  assert.deepStrictEqual(a.summaries.lab_flags.payload, { labs: [{ resource: 'Observation', system: 'http://loinc.org', code: '2951-2', flags: { high: 1 }, range_sources: { 'demo default': 1 } }] });
+  assert.deepStrictEqual(a.summaries.lab_flags.payload, { labs: [{ resource: 'Observation', system: 'http://loinc.org', code: '2951-2', flags: { high: 1 }, range_sources: { 'demo default': 1 }, units: [{ unit: 'mmol/L', n: '<5' }] }] });
   assert.strictEqual(a.summaries.dictionary.payload.elements[0].code, 'x');
   assert.strictEqual(a.summaries.dictionary.payload.truncated, false);
   assert.strictEqual(a.summaries.missingness.payload.missingness[0].total, 2);
@@ -152,12 +152,12 @@ test('PF7: PostgreSQL: stored parts equal the live queries; an imported change m
   }
 });
 
-// Row PF8: stored lab flags are the same as labFlags and as the /api/elements/labs answer.
+// Row PF8: stored lab flags are the same as labEntries(labScan) and as the /api/elements/labs answer.
 test('PF8: PostgreSQL: stored lab_flags equal labFlags and the labs route; a change recalculates', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
   const { Pool } = require('pg');
   const { ddlFor } = require('../fhir-tables');
   const { viewSql } = require('../cce');
-  const { labFlags } = require('../cce-flags');
+  const { labScan, labEntries } = require('../cce-flags');
   const { createApp } = require('../server');
   const batch = `bslab_${process.pid}`, LOINC = 'http://loinc.org';
   const pool = new Pool({ connectionString: url });
@@ -172,9 +172,9 @@ test('PF8: PostgreSQL: stored lab_flags equal labFlags and the labs route; a cha
     }
     await pool.query(viewSql(batch));
     const a = await B.refresh(pool, pool, batch, ['lab_flags']);
-    const live = [...(await labFlags(pool, batch)).entries()].map(([k, v]) => { const [system, code] = k.split('\n'); return { resource: 'Observation', system, code, flags: v.flags, range_sources: v.range_sources }; });
+    const live = labEntries(await labScan(pool, batch));
     assert.ok(live.length === 2 && live.every((x) => Object.keys(x.flags).length), 'the fixture produces flags');
-    assert.deepStrictEqual(a.summaries.lab_flags.payload.labs, live);                       // same as labFlags
+    assert.deepStrictEqual(a.summaries.lab_flags.payload.labs, live);                       // same as labEntries(labScan)
     const app = createApp({ env: { AUTH_DISABLED: 'true' }, auditStore: { async init() {}, async append() {} }, logger: { log() {}, warn() {}, error() {} } });
     app.locals.readonly = pool;
     const srv = app.listen(0, '127.0.0.1'); await new Promise((r) => srv.once('listening', r));
