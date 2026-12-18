@@ -4,8 +4,7 @@ Status: **OPEN**. Read paths over a batch that never changes after import: measu
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| PF4 | PF3 | S | `index.html` Elements tab: table shows at once, flag and missingness parts fill in with a "calculating" note and an error note each | TODO |  | §4 | One UI section. Use `parts=dictionary`, then drop the default-whole answer in `elements-routes.js` and the Test Cascade tab's use of it (PF5 reads the dictionary only) |
-| PF5 | PF4 | S | `index.html`: one dictionary fetch per batch shared by the Elements and Test Cascade tabs; no reload on every tab click; reload button | TODO |  | §4 | Drop the cache when the batch list changes |
+| PF5 | PF4 | S | `index.html`: one dictionary fetch per batch shared by the Elements and Test Cascade tabs; no reload on every tab click; reload button | TODO |  | §4 | Drop the cache when the batch list changes. Then drop the default-whole answer in `elements-routes.js` (parts required) and fix its tests |
 | PF6 | PF1 | S | `batch-summary.js` + table `batch_summary` (batch, dataset hash, kind, payload, computed_at); get, put, stale check; owner pool writes, read-only role reads | TODO |  | §4 | Counts and labels only. `db-readonly.sql` grant |
 | PF7 | PF6 | S | `batch-summary.js`: compute dictionary and missingness into the summary, keyed by `datasetVersion` hash; recompute when the hash differs | TODO |  | §4 | Live query stays as the fallback |
 | PF8 | PF7, PF2 | S | `batch-summary.js`: lab-flag counts into the summary the same way | TODO |  | §4 | Same output as `labFlags`: compare in a test |

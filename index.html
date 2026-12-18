@@ -87,8 +87,10 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <p id="el-status" role="status"></p>
 <h3>Dictionary</h3>
 <p class="hint" id="el-note" hidden></p>
+<p class="hint" id="el-labs-status" role="status"></p>
 <div class="wide"><table><thead><tr><th>Resource</th><th>System</th><th>Code</th><th>Display</th><th>Count</th><th>Patients</th><th>Time kinds</th><th>Precision</th><th>Lab flags</th><th>Range source</th></tr></thead><tbody id="el-dict"></tbody></table></div>
 <h3>Missingness</h3>
+<p class="hint" id="el-miss-status" role="status"></p>
 <div class="wide"><table><thead><tr><th>Resource</th><th>Total</th><th>No time</th><th>No code</th><th>Numeric values</th><th>Numeric without unit</th></tr></thead><tbody id="el-miss"></tbody></table></div>
 </section>
 <!-- END:elements -->
@@ -338,19 +340,41 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
   }
   var note = document.getElementById('el-note');
   function tally(o) { return Object.keys(o || {}).sort().map(function (k) { return k + ' ' + o[k]; }).join(', '); }
+  var labsNote = document.getElementById('el-labs-status'), missNote = document.getElementById('el-miss-status');
+  // PF4: the dictionary is drawn as soon as it arrives. Lab flags and missingness are separate requests that fill in later,
+  // each with its own "calculating" and error note, so a slow part never hides the rest.
   function show() {
-    var mine = ++latest, batch = pick.value;
-    fill('el-dict', []); fill('el-miss', []); note.hidden = true;
+    var mine = ++latest, batch = pick.value, els = [], labs = null, labsState = 'pending';
+    fill('el-dict', []); fill('el-miss', []); note.hidden = true; labsNote.textContent = ''; missNote.textContent = '';
     if (!batch) return;
     status.textContent = 'Loading...';
-    fetch('/api/elements?batch=' + encodeURIComponent(batch), { credentials: 'same-origin' }).then(read).then(function (j) {
+    labsNote.textContent = 'Calculating lab flags...'; missNote.textContent = 'Calculating missingness...';
+    var q = encodeURIComponent(batch), opt = { credentials: 'same-origin' };
+    function draw() {
+      fill('el-dict', els.map(function (e) {
+        var l = e.resource === 'Observation' ? (labsState === 'pending' ? 'calculating...' : labsState === 'failed' ? 'not available' : labs[e.system + '\n' + e.code]) : null;
+        var flags = typeof l === 'string' ? l : l ? tally(l.flags) : '', ranges = typeof l === 'string' ? '' : l ? tally(l.range_sources) : '';
+        return [e.resource, e.system, e.code, e.display, e.count, e.patients, e.time_kinds.join(', '), e.precisions.join(', '), flags, ranges];
+      }));
+    }
+    fetch('/api/elements?batch=' + q + '&parts=dictionary', opt).then(read).then(function (j) {
       if (mine !== latest) return;
-      fill('el-dict', j.elements.map(function (e) { return [e.resource, e.system, e.code, e.display, e.count, e.patients, e.time_kinds.join(', '), e.precisions.join(', '), tally(e.flags), tally(e.range_sources)]; }));
-      note.hidden = !j.elements.some(function (e) { return e.range_sources && e.range_sources['demo default']; });
-      note.textContent = 'Ranges marked "demo default" are: ' + j.demo_range_note + '.';
-      fill('el-miss', j.missingness.map(function (m) { return [m.resource, m.total, m.no_time, m.no_code, m.numeric_values, m.no_unit]; }));
-      status.textContent = j.elements.length ? j.elements.length + ' elements' + (j.truncated ? ' (list cut off: there are more)' : '') + '.' : 'This batch has no elements.';
+      els = j.elements; draw();
+      status.textContent = els.length ? els.length + ' elements' + (j.truncated ? ' (list cut off: there are more)' : '') + '.' : 'This batch has no elements.';
     }).catch(function (e) { if (mine === latest) status.textContent = 'The elements could not be read' + why(e) + '.'; });
+    fetch('/api/elements/labs?batch=' + q, opt).then(read).then(function (j) {
+      if (mine !== latest) return;
+      labs = {}; j.labs.forEach(function (l) { labs[l.system + '\n' + l.code] = l; });
+      labsState = 'ok'; labsNote.textContent = '';
+      note.hidden = !j.labs.some(function (l) { return l.range_sources && l.range_sources['demo default']; });
+      note.textContent = 'Ranges marked "demo default" are: ' + j.demo_range_note + '.';
+      draw();
+    }).catch(function (e) { if (mine === latest) { labsState = 'failed'; labsNote.textContent = 'The lab flags could not be read' + why(e) + '.'; draw(); } });
+    fetch('/api/elements/missingness?batch=' + q, opt).then(read).then(function (j) {
+      if (mine !== latest) return;
+      missNote.textContent = '';
+      fill('el-miss', j.missingness.map(function (m) { return [m.resource, m.total, m.no_time, m.no_code, m.numeric_values, m.no_unit]; }));
+    }).catch(function (e) { if (mine === latest) missNote.textContent = 'The missingness could not be read' + why(e) + '.'; });
   }
   function load() {   // each time the tab is opened, so a new import shows up
     var keep = pick.value;

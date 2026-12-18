@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | PF4 | pushed direct | Elements tab shows the dictionary first; lab flags and missingness fill in with own notes and errors; fake-DOM tests (also fail if dictionary waits for labs). Next: PF5. |
 | 2026-12-18 | PF3 | pushed direct | Elements in parts: parts=dictionary, /labs, /missingness (audited, permissioned); default still whole until PF4; PostgreSQL test: parts add up to whole. Next: PF4. |
 | 2026-12-18 | PF2 | pushed direct | cce-flags.js: slim lab query (matching component picked in SQL); PostgreSQL test: same flags as old query, unused fields not sent, under a third of the bytes. Next: PF3. |
 | 2026-12-18 | PF1 | pushed direct | perf.js: step timings in Server-Timing and one log line (names and ms only); elements routes timed; 3 tests pass, PostgreSQL test skipped (no database). Next: PF2. |
@@ -12,4 +13,3 @@
 | 2026-12-18 | D2c | pushed direct | registry.js: same definition on an existing pattern adds one evidence row to that version only; PostgreSQL test. Next: D3. |
 | 2026-12-18 | D2b | pushed direct | registry.js: changed definition = next version, current_version raised, locked against parallel saves; rollback tested. Next: D2c. |
 | 2026-12-18 | D2a | pushed direct | registry.js saveDraft: new pattern, version 1, hash and first evidence in one transaction; PostgreSQL tests incl. rollback pass. Next: D2b. |
-| 2026-12-18 | D2 | pushed direct | Split D2 (M) into D2a to D2c, each S (tracker only). Next: D2a. |
