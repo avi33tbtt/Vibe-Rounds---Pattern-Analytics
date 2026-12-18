@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | PERF1 | pushed direct | Fix: date regex ran ~30x per row in cce view (OFFSET 0) and JIT off per connection. 2000 patients: over 25 s to 0.6 s; 10000: 3 s. Tests added. Next: PJ4. |
 | 2026-12-18 | PJ3 | pushed direct | jobs-routes.js: GET /api/jobs/:id and POST cancel, owner only (404 for others), audited job.view/job.cancel with counts only; 6 tests pass. Next: PJ4. |
 | 2026-12-18 | PJ2 | pushed direct | chunked.js: patient-bucket chunks with yield, progress, stop and merged counts; JS and SQL bucket split; equals unchunked incl. distinct patients; 8 tests pass incl. PostgreSQL. Next: PJ3. |
 | 2026-12-18 | PJ1 | pushed direct | jobs.js: in-memory registry: n of N with declared steps (no free text), masked partials, cancel, TTL, stall, owner only, caps, lost after restart; 7 tests pass. Next: PJ2. |
@@ -11,4 +12,3 @@
 | 2026-12-18 | PF6 | pushed direct | batch-summary.js + table batch_summary: put (owner), get/fresh/isStale (read-only), records refused, grant in db-readonly.sql; PostgreSQL tests pass. Next: PF7. |
 | 2026-12-18 | PF5c | pushed direct | /api/elements needs parts=dictionary (400 BAD_PARTS), whole answer gone; tests fixed, 53 pass; 2 PostgreSQL tests skipped (no database). Also fixed stale route list. Next: PF6. |
 | 2026-12-18 | PF5b | pushed direct | Test Cascade tab: codes from ElementData.dictionary, quality rows from ElementData.missingness, no whole answer; cascade-ui test stub serves parts; 23 tests pass. Next: PF5c. |
-| 2026-12-18 | PF5a | pushed direct | index.html: shared ElementData cache (5 min, fresh batch list, cleared after import, failures not cached, read-only JSON); Elements tab uses it; Reload button; 11 tests pass. Next: PF5b. |

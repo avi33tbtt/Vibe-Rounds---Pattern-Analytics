@@ -40,6 +40,9 @@ function makePools({ env = process.env, Pool = require('pg').Pool, logger = cons
   const make = (u) => {
     const p = new Pool({ connectionString: u, ssl: sslOption(u, env) });
     if (p.on) p.on('error', (e) => logger.error('Database pool error:', e.message));   // an idle client dropping must not stop the server
+    // JIT compiling the big date-parsing view costs seconds per query (5.5 s of 5.5 s on 32 000 rows; 0.3 s without it), so it is off per connection.
+    // A connect hook, not a startup option: hosted poolers refuse those. DB_JIT=on keeps the server default. A failed SET is ignored.
+    if (p.on && String(env.DB_JIT).trim().toLowerCase() !== 'on') p.on('connect', (c) => { Promise.resolve(c.query('SET jit = off')).catch(() => {}); });
     return p;
   };
   const pool = make(url);

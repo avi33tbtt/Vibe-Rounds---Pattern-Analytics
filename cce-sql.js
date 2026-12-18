@@ -26,13 +26,15 @@ const INSTANT = `to_char(make_timestamp(${n(1)}, ${n(2)}, ${n(3)}, ${n(4)}, ${n(
 const T = `CASE WHEN m[2] IS NULL THEN m[1] || '-01-01' WHEN m[3] IS NULL THEN m[1] || '-' || m[2] || '-01' WHEN m[4] IS NULL THEN m[1] || '-' || m[2] || '-' || m[3] ELSE ${INSTANT} END`;
 const PRECISION = `CASE WHEN m[2] IS NULL THEN 'year' WHEN m[3] IS NULL THEN 'month' WHEN m[4] IS NULL THEN 'day' ELSE 'instant' END`;
 
+// OFFSET 0 stops PostgreSQL from inlining the inner select: `m` is used about 30 times, so without it the date regex ran about 30 times per row
+// and a batch of 2000 patients needed 25 s for its time columns. Same values, one regex per row.
 // One value (`out`) read from one JSON path; null unless the field is a JSON string holding a real date or time.
 function parsed(column, path, out) {
   if (!COLUMN.test(column)) throw new Error('Invalid column name');
   if (!PATH.test(path)) throw new Error('Invalid field path');
   const at = `'{${path.split('.').join(',')}}'`;
   const text = `CASE WHEN jsonb_typeof(${column} #> ${at}) = 'string' THEN btrim(${column} #>> ${at}, E' \\t\\n\\r\\f\\x0b') END`;
-  return `(SELECT CASE WHEN ${VALID} THEN ${out} END FROM (SELECT regexp_match(${text}, E'${RE.replace(/\\/g, '\\\\')}') AS m) AS p)`;
+  return `(SELECT CASE WHEN ${VALID} THEN ${out} END FROM (SELECT regexp_match(${text}, E'${RE.replace(/\\/g, '\\\\')}') AS m OFFSET 0) AS p)`;
 }
 
 // The four columns for one resource type, always in this order and all of type text.

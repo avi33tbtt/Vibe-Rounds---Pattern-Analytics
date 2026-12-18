@@ -13,7 +13,7 @@ test('two logins give two pools, each with an error handler', () => {
   assert.ok(r.isolated && r.required);
   assert.strictEqual(r.pool.o.connectionString, URL_RW);
   assert.strictEqual(r.readonly.o.connectionString, URL_RO);
-  assert.deepStrictEqual([r.pool.events, r.readonly.events], [['error'], ['error']]);
+  assert.deepStrictEqual([r.pool.events, r.readonly.events], [['error', 'connect'], ['error', 'connect']]);
 });
 
 test('fails closed unless REQUIRE_READONLY is exactly false', () => {
@@ -31,4 +31,15 @@ test('no DATABASE_URL is an error; TLS checks the certificate by default', () =>
   assert.strictEqual(sslOption(URL_RW, {}), false);
   assert.deepStrictEqual(sslOption('postgres://u@x.render.com/d', {}), { rejectUnauthorized: true });
   assert.deepStrictEqual(sslOption(URL_RW, { DB_SSL: 'true', DB_SSL_INSECURE: 'true' }), { rejectUnauthorized: false });
+});
+
+test('JIT is switched off on every new connection unless DB_JIT=on', () => {
+  const sent = [];
+  class Hook { constructor() { this.h = {}; } on(n, f) { this.h[n] = f; } }
+  const connect = (env) => { const r = makePools({ env: { DATABASE_URL: URL_RW, REQUIRE_READONLY: 'false', ...env }, Pool: Hook, logger: { warn() {}, error() {} } }); return r.pool.h.connect; };
+  const on = connect({});
+  on({ query: (sql) => { sent.push(sql); return Promise.resolve(); } });
+  assert.deepStrictEqual(sent, ['SET jit = off']);
+  assert.doesNotThrow(() => on({ query: () => Promise.reject(new Error('no such setting')) }), 'a failed SET never stops the pool');
+  assert.strictEqual(connect({ DB_JIT: 'on' }), undefined);
 });
