@@ -2,7 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
-| 2026-12-19 | C7c | pushed direct | temporalQuery: one SELECT, aggregates only; temporalSummaryOf, temporal. Fake-pool tests; PG test equals patientWindows+changeSummary (checked on PG16). Next: C7d. |
+| 2026-12-19 | C7c | pushed direct | temporalQuery: one SELECT, aggregates only; temporalSummaryOf, temporal. Fake-pool tests; PG test equals patientWindows+changeSummary (PG16). Next: C7d. |
 | 2026-12-19 | C7b | pushed direct | changeSummary: pairs, median, quartiles, up/down/unchanged, exact sign test (ties out); only-pre/only-post/neither counted. Selftest, 8 tests. Next: C7c. |
 | 2026-12-19 | C7a | pushed direct | miner-temporal.js patientWindows: pre/at_anchor/post/outside, every value counted, units never converted, cross-kind only if run lists the pair. Selftest, 13 tests. Next: C7b. |
 | 2026-12-19 | C7 split | pushed direct | Tracker only: C7 (M) split into C7a patient windows, C7b change summary, C7c aggregate SQL, C7d small-cell rule (all S). Next: C7a. |
