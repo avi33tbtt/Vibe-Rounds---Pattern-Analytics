@@ -31,8 +31,8 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 
 ## SNAPSHOT
 
-- Last delivered: E3 split (2026-12-19), tracker only, pushed direct.
-- **Next row: E3a.** All phases unlocked on 2026-12-18 ("unlock all"); rows wait only for their Needs.
+- Last delivered: E3a (2026-12-19), pushed direct.
+- **Next row: E3b.** All phases unlocked on 2026-12-18 ("unlock all"); rows wait only for their Needs.
 - A, B, M, PF, PP, PJ, N, F done; rest OPEN.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16.
 - PD-23, 25, 31 to 34 proposed; PD-35, 36 accepted. Phase IS (CS8) added.

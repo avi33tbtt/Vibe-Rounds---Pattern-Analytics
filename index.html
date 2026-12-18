@@ -21,7 +21,7 @@ main { padding:16px; max-width:960px; }
 code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 .imp label { display:block; margin:12px 0 4px; font-weight:600; }
 .imp textarea, .imp select { width:100%; max-width:24rem; padding:8px; font:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:6px; }
-.imp input[type=text] { width:100%; max-width:24rem; padding:8px; font:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:6px; }
+.imp input[type=text], .imp input[type=password] { width:100%; max-width:24rem; padding:8px; font:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:6px; }
 .imp .attest { display:flex; gap:8px; align-items:flex-start; font-weight:400; padding:8px; border:1px solid var(--line); border-radius:6px; }
 .imp .attest input { margin-top:5px; width:1.1rem; height:1.1rem; }
 .imp .pick { display:flex; flex-wrap:wrap; gap:12px; margin:8px 0; }
@@ -244,6 +244,17 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <p id="rv-ai-follow-h">Suggested follow-ups:</p><ul id="rv-ai-follow"></ul>
 <p id="rv-ai-lit-h">Literature comparison (model recollection, not verified citations):</p><p id="rv-ai-lit"></p>
 </div>
+</div>
+<div id="ai-set" aria-labelledby="ai-set-h">
+<h4 id="ai-set-h">AI settings (this browser only)</h4>
+<p class="hint">The model is called from this browser with your own endpoint and key. They stay in this page's memory only: they are never saved, never sent to this server, and gone when you reload.</p>
+<label for="ai-endpoint">Model endpoint URL</label>
+<input type="text" id="ai-endpoint" autocomplete="off" maxlength="500" placeholder="https://" aria-describedby="ai-set-status">
+<label for="ai-model">Model name</label>
+<input type="text" id="ai-model" autocomplete="off" maxlength="200" aria-describedby="ai-set-status">
+<label for="ai-key">API key</label>
+<input type="password" id="ai-key" autocomplete="off" maxlength="500" aria-describedby="ai-set-status">
+<p id="ai-set-status" role="status" aria-live="polite">Not set yet.</p>
 </div>
 <form id="rv-form" aria-labelledby="rv-h" novalidate>
 <label for="rv-pattern">Pattern id</label>
@@ -892,6 +903,37 @@ window.ElementData = (function () {
       if (n) { n.focus(); n.click(); e.preventDefault(); }
     });
   });
+})();
+(function () {
+  // Row E3a: AI settings on the Review tab (endpoint URL, model name, API key). They live only in these three fields (page memory): no browser storage, no cookie, never sent to this server.
+  // window.AiSettings.get() returns { endpoint, model, key, ok, problems }; check(values) is the same test on plain values; clear() wipes the key. Later rows (E3d, E3e) read it to call the model.
+  var $ = function (id) { return document.getElementById(id); };
+  var LOCAL = { localhost: 1, '127.0.0.1': 1, '[::1]': 1 };
+  function check(v) {
+    var problems = [], endpoint = String(v.endpoint || '').trim(), model = String(v.model || '').trim(), key = String(v.key || '').trim();
+    if (!endpoint) problems.push('Enter the model endpoint URL.');
+    else {
+      var u = null;
+      try { u = new URL(endpoint); } catch (e) { u = null; }
+      if (!u || (u.protocol !== 'https:' && u.protocol !== 'http:')) problems.push('The endpoint must be a web address starting with https://.');
+      else if (u.protocol === 'http:' && !LOCAL[u.hostname]) problems.push('Use https:// (plain http is allowed only for localhost).');
+      else if (u.username || u.password) problems.push('Do not put a user name or password in the address; use the key field.');
+      else if (u.hash) problems.push('The endpoint must not contain a # part.');
+    }
+    if (!model) problems.push('Enter the model name.');
+    else if (model.length > 200) problems.push('The model name is too long.');
+    if (!key) problems.push('Enter your API key.');
+    else if (key.length > 500 || /[\s\u0000-\u001f\u007f]/.test(key)) problems.push('The API key looks wrong (spaces or line breaks).');
+    return { endpoint: endpoint, model: model, key: key, ok: problems.length === 0, problems: problems };
+  }
+  function get() { return check({ endpoint: $('ai-endpoint').value, model: $('ai-model').value, key: $('ai-key').value }); }
+  function show() {
+    var r = get(), blank = !r.endpoint && !r.model && !r.key;
+    $('ai-set-status').textContent = r.ok ? 'Ready: these settings are used only from this browser.' : blank ? 'Not set yet.' : r.problems[0];
+  }
+  ['ai-endpoint', 'ai-model', 'ai-key'].forEach(function (id) { $(id).addEventListener('input', show); });
+  window.AiSettings = { get: get, check: check, clear: function () { $('ai-key').value = ''; show(); } };
+  show();
 })();
 </script>
 <script>
