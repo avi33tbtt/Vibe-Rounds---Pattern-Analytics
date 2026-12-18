@@ -33,7 +33,7 @@ function page() {
   return { els, document: { getElementById: (id) => (els[id] = els[id] || new El()), createElement: () => new El() } };
 }
 function load() {
-  const a = html.indexOf('(function () {\n  // Row F3c'), b = html.indexOf('(function () {\n  var tabs = ');
+  const a = html.indexOf('(function () {\n  // Row F3c'), b = html.indexOf('(function () {\n  // Row F4');
   assert.ok(a > 0 && b > a, 'AI script markers');
   const { els, document } = page(), window = {};
   for (const id of ['rv-pattern', 'rv-version', 'rv-evidence', 'rv-decision', 'rv-ack', 'rv-note']) document.getElementById(id);

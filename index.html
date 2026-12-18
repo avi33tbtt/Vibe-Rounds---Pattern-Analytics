@@ -261,6 +261,12 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 </form>
 <p id="rv-result" role="status" aria-live="polite"></p>
 <p id="rv-error" role="alert"></p>
+<div id="rv-tl" aria-labelledby="rv-tl-h">
+<h4 id="rv-tl-h">Review timeline</h4>
+<p id="rv-tl-note" class="hint">Reviews are only added, never edited or removed. "Human Verified" here means a named, signed-in reviewer approved the pattern in this app. It is not a regulatory or clinical-governance approval.</p>
+<p id="rv-tl-empty">No reviews yet.</p>
+<table id="rv-tl-table" hidden><thead><tr><th>When</th><th>Review</th><th>Version</th><th>Evidence run</th><th>Outcome</th><th>By</th><th>Note</th></tr></thead><tbody id="rv-tl-rows"></tbody></table>
+</div>
 <p class="soon">Asking for an AI review is not built yet (row E3).</p>
 </section>
 <!-- END:review -->
@@ -829,6 +835,44 @@ window.ElementData = (function () {
   }
   window.ReviewAi = { show: show };
   none(EMPTY);
+})();
+(function () {
+  // Row F4: the review timeline. window.ReviewTimeline.show(pattern) draws the human and AI reviews of a pattern, newest first, as plain rows with no edit or delete control.
+  // pattern = { id, current_version, reviews: { human: [...], ai: [...] } } (rows as pa_review_human and pa_review_ai store them). A human row without reviewer, time, version and
+  // evidence run id is not drawn (it counts for nothing, as in registry.js). Every value is written with textContent. The "not a regulatory approval" line is always on the page (PD-8).
+  var $ = function (id) { return document.getElementById(id); };
+  var DECISION = { verified: 'Verified', rejected: 'Rejected', needs_investigation: 'Needs investigation' };
+  var PLAUS = { plausible: 'Plausible', questionable: 'Questionable', implausible: 'Implausible', cannot_judge: 'Cannot judge' };
+  function text(v) { return typeof v === 'string' ? v.trim() : ''; }
+  function has(v) { return v !== undefined && v !== null && v !== ''; }
+  function ms(t) { var n = new Date(t).getTime(); return isNaN(n) ? null : n; }
+  function when(n) { return new Date(n).toISOString().slice(0, 16).replace('T', ' ') + ' UTC'; }
+  function clear() { $('rv-tl-rows').textContent = ''; $('rv-tl-table').hidden = true; $('rv-tl-empty').hidden = false; }
+  function show(p) {
+    clear();
+    if (!p || typeof p !== 'object') return;
+    var r = p.reviews && typeof p.reviews === 'object' ? p.reviews : {}, all = [];
+    (Array.isArray(r.human) ? r.human : []).forEach(function (d) {
+      if (!d || typeof d !== 'object' || !text(d.reviewer) || ms(d.created_at) === null || !Number.isInteger(d.version) || !has(d.evidence_id) || !DECISION[d.decision]) return;
+      all.push({ at: ms(d.created_at), kind: 'Human', v: d.version, run: String(d.evidence_id), out: DECISION[d.decision] + (d.decision === 'verified' ? ' (limitations acknowledged)' : ''), by: text(d.reviewer), note: text(d.note), id: String(d.id || '') });
+    });
+    (Array.isArray(r.ai) ? r.ai : []).forEach(function (a) {
+      if (!a || typeof a !== 'object' || ms(a.created_at) === null || !Number.isInteger(a.version) || !has(a.evidence_id)) return;
+      var o = a.output && typeof a.output === 'object' ? a.output : {}, pl = text(a.plausibility) || text(o.plausibility);
+      all.push({ at: ms(a.created_at), kind: 'AI (advisory)', v: a.version, run: String(a.evidence_id), out: a.status === 'error' ? 'Failed, no assessment' : 'Plausibility: ' + (pl ? PLAUS[pl] || pl : 'not stated'), by: text(a.model) || 'model unknown', note: '', id: String(a.id || '') });
+    });
+    if (!all.length) return;
+    all.forEach(function (x, i) { x.i = i; });
+    all.sort(function (a, b) { return b.at - a.at || (b.id.length - a.id.length) || (b.id < a.id ? -1 : b.id > a.id ? 1 : 0) || b.i - a.i; });
+    all.forEach(function (x) {
+      var tr = document.createElement('tr');
+      [when(x.at), x.kind, x.v + (x.v === p.current_version ? '' : ' (older)'), x.run, x.out, x.by, x.note].forEach(function (c) { var td = document.createElement('td'); td.textContent = c; tr.appendChild(td); });
+      $('rv-tl-rows').appendChild(tr);
+    });
+    $('rv-tl-table').hidden = false; $('rv-tl-empty').hidden = true;
+  }
+  window.ReviewTimeline = { show: show };
+  clear();
 })();
 (function () {
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[role=tab]'));
