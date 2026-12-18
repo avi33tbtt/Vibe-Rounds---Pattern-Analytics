@@ -51,11 +51,11 @@ const DETAIL = { success: true, key: 'group:demo', patients: 42, resources: { Pa
   hash_note: 'The hash is the one stored.', used_by: { runs: null, patients: null, recorded: false, note: 'Not recorded yet: C11.' } };
 
 function run(routes) {
-  const { els, document } = page(), calls = [], cleared = [];
-  const fetch = async (u) => { calls.push(u); const r = routes[u]; return r instanceof Function ? r() : r; };
+  const { els, document } = page(), calls = [], cleared = [], inits = [];
+  const fetch = async (u, init) => { calls.push(u); inits.push(init); const r = routes[(init && init.method === 'DELETE' ? 'DELETE ' : '') + u]; return r instanceof Function ? r() : r; };
   const window = { ElementData: { clear: () => cleared.push(1) } };
   new Function('document', 'fetch', 'window', script())(document, fetch, window);
-  return { els, calls, cleared, window };
+  return { els, calls, cleared, inits, window };
 }
 
 test('opening the tab lists every population with masked counts and a Details button each', async () => {
@@ -116,4 +116,70 @@ test('a slow answer for an earlier choice is dropped', async () => {
   t.els['pp-list'].kids[1].kids[6].kids[0].on.click(); await tick();
   release(); await tick();
   assert.match(t.els['pp-head'].textContent, /^Patients 42\./);
+});
+
+// Row PP7: delete section of the detail panel.
+const PLAN = { success: true, ok: true, key: 'group:demo', batches: ['demo_1', 'demo_2'], tables: [{ name: 'a', rows: '<5' }, { name: 'b', rows: 9 }], views: ['cce_demo_1'], summaries: '<5', runs: { recorded: false, note: 'Not recorded yet.' }, will_keep: 'Patterns stay.' };
+async function opened(extra = {}) {
+  const t = run({ '/api/populations': reply(200, LIST), '/api/populations/group%3Ademo': reply(200, DETAIL), '/api/populations/group%3Ademo/delete-plan': reply(200, PLAN), ...extra });
+  t.els['tab-populations'].on.click(); await tick();
+  t.els['pp-list'].kids[1].kids[6].kids[0].on.click(); await tick();
+  return t;
+}
+
+test('delete: the panel has a plan button, a typed confirmation and a disabled delete button; no markup is built', () => {
+  for (const id of ['pp-del-plan', 'pp-del-box', 'pp-del-text', 'pp-del-confirm', 'pp-del-go', 'pp-del-status']) assert.ok(panel.includes(`id="${id}"`), id);
+  assert.match(panel, /id="pp-del-box" hidden/);
+  assert.match(panel, /id="pp-del-go" disabled/);
+  assert.ok(!/innerHTML|insertAdjacentHTML/.test(html));
+});
+
+test('delete: the plan is shown first; the button stays off until the exact name is typed; no DELETE before that', async () => {
+  const t = await opened();
+  assert.strictEqual(t.els['pp-del-box'].hidden, true);
+  t.els['pp-del-plan'].on.click(); await tick();
+  assert.ok(t.calls.includes('/api/populations/group%3Ademo/delete-plan'));
+  assert.match(t.els['pp-del-text'].textContent, /remove 2 tables, 1 element views and <5 stored summaries from 2 batch\(es\): demo_1, demo_2\..*Patterns stay\./);
+  assert.strictEqual(t.els['pp-del-box'].hidden, false);
+  for (const v of ['', 'demo', 'group:Demo', 'group:demo ']) { t.els['pp-del-confirm'].value = v; t.els['pp-del-confirm'].on.input(); assert.strictEqual(t.els['pp-del-go'].disabled, true, JSON.stringify(v)); }
+  t.els['pp-del-go'].on.click(); await tick();
+  assert.ok(!t.inits.some((i) => i && i.method === 'DELETE'), 'nothing was sent');
+  t.els['pp-del-confirm'].value = 'group:demo'; t.els['pp-del-confirm'].on.input();
+  assert.strictEqual(t.els['pp-del-go'].disabled, false);
+});
+
+test('delete: a typed name sends DELETE with the confirm text, then clears the element cache, closes the panel and reloads the list', async () => {
+  let after = false;
+  const t = await opened({ '/api/populations': () => reply(200, after ? { ...LIST, populations: [LIST.populations[0]] } : LIST), 'DELETE /api/populations/group%3Ademo': reply(200, { success: true }) });
+  t.els['pp-del-plan'].on.click(); await tick();
+  t.els['pp-del-confirm'].value = 'group:demo'; t.els['pp-del-confirm'].on.input();
+  after = true;
+  t.els['pp-del-go'].on.click(); await tick();
+  const d = t.inits.find((i) => i && i.method === 'DELETE');
+  assert.deepStrictEqual([d.method, JSON.parse(d.body)], ['DELETE', { confirm: 'group:demo' }]);
+  assert.strictEqual(t.cleared.length, 1);
+  assert.strictEqual(t.els['pp-detail'].hidden, true);
+  assert.strictEqual(t.els['pp-status'].textContent, 'Deleted group:demo. A record of the delete was kept. 1 populations.');
+  assert.strictEqual(t.els['pp-list'].kids.length, 1);
+});
+
+test('delete: a refusal is explained and nothing is cleared; a non-admin gets a plain message', async () => {
+  const t = await opened({ 'DELETE /api/populations/group%3Ademo': reply(409, { code: 'JOB_RUNNING' }) });
+  t.els['pp-del-plan'].on.click(); await tick();
+  t.els['pp-del-confirm'].value = 'group:demo'; t.els['pp-del-confirm'].on.input();
+  t.els['pp-del-go'].on.click(); await tick();
+  assert.strictEqual(t.els['pp-del-status'].textContent, 'A job is still running on this population. Cancel it or wait.');
+  assert.deepStrictEqual([t.cleared.length, t.els['pp-detail'].hidden], [0, false]);
+  const u = await opened({ '/api/populations/group%3Ademo/delete-plan': reply(403, { code: 'FORBIDDEN' }) });
+  u.els['pp-del-plan'].on.click(); await tick();
+  assert.strictEqual(u.els['pp-del-status'].textContent, 'Only an administrator can delete a population.');
+  assert.strictEqual(u.els['pp-del-box'].hidden, true);
+});
+
+test('delete: opening another population resets the plan and the typed name', async () => {
+  const t = await opened({ '/api/populations/batch%3Ademo_1': reply(200, DETAIL) });
+  t.els['pp-del-plan'].on.click(); await tick();
+  t.els['pp-del-confirm'].value = 'group:demo'; t.els['pp-del-confirm'].on.input();
+  t.els['pp-list'].kids[0].kids[6].kids[0].on.click(); await tick();
+  assert.deepStrictEqual([t.els['pp-del-box'].hidden, t.els['pp-del-confirm'].value, t.els['pp-del-go'].disabled, t.els['pp-del-text'].textContent], [true, '', true, '']);
 });

@@ -32,8 +32,8 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 
 ## SNAPSHOT
 
-- Last delivered: PP6 (2026-12-18).
-- **Next row: PP7** (`tracker/PHASE-PP-populations.md`), size S. PP before PJ, PJ before N (owner).
+- Last delivered: PP7 (2026-12-18).
+- **Next row: PP8** (`tracker/PHASE-PP-populations.md`), size S. PP before PJ, PJ before N (owner).
 - A, B, M, PF done; PP, PJ, N, D open (D4 on stays LOCKED rows); rest LOCKED.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16. Phase I-cases needs "start phase I-cases".
 - PD-23, 25, 31 to 34 proposed; PD-35 accepted 2026-12-18.

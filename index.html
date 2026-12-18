@@ -101,6 +101,16 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <div class="wide"><table><thead><tr><th>Batch</th><th>Hash</th><th>Calculated</th></tr></thead><tbody id="pp-ds"></tbody></table></div>
 <h4>Used by runs and patterns</h4>
 <p class="hint" id="pp-used"></p>
+<h4>Delete this population</h4>
+<p class="hint">Administrators only. Removes the imported tables, the element views and the stored summaries. Patterns, runs and masked evidence stay, and a record of the delete (name, counts, who, when) is kept.</p>
+<button type="button" id="pp-del-plan">Show the delete plan</button>
+<div id="pp-del-box" hidden>
+<p id="pp-del-text"></p>
+<label for="pp-del-confirm">Type the population name to confirm</label>
+<input type="text" id="pp-del-confirm" autocomplete="off" spellcheck="false">
+<button type="button" id="pp-del-go" disabled>Delete this population</button>
+</div>
+<p id="pp-del-status" role="status"></p>
 </div>
 </section>
 <!-- END:populations -->
@@ -482,10 +492,40 @@ window.ElementData = (function () {
   function tally(o) { return Object.keys(o || {}).map(function (k) { return k + ' ' + o[k]; }).join(', '); }
   function when(t) { return t ? t.replace('T', ' ').slice(0, 16) + ' UTC' : ''; }
   var SUMMARY = { fresh: 'fresh', stale: 'stale', none: 'not calculated' };
-  function close() { latest++; $('pp-detail').hidden = true; }
+  // Row PP7: delete. Plan first, then the name must be typed exactly; the server checks it again. Text only.
+  var current = null;
+  function resetDelete() { $('pp-del-box').hidden = true; $('pp-del-text').textContent = ''; $('pp-del-confirm').value = ''; $('pp-del-go').disabled = true; $('pp-del-status').textContent = ''; }
+  function mask(v) { return v === null || v === undefined ? '' : String(v); }
+  $('pp-del-plan').addEventListener('click', function () {
+    var key = current, st = $('pp-del-status');
+    if (!key) return;
+    st.textContent = 'Loading the plan...'; $('pp-del-box').hidden = true;
+    fetch('/api/populations/' + encodeURIComponent(key) + '/delete-plan', { credentials: 'same-origin' }).then(read).then(function (j) {
+      if (key !== current) return;
+      st.textContent = '';
+      $('pp-del-text').textContent = 'This will remove ' + j.tables.length + ' tables, ' + j.views.length + ' element views and ' + mask(j.summaries) + ' stored summaries from ' + j.batches.length + ' batch(es): ' + j.batches.join(', ') + '. ' + (j.runs && j.runs.note ? j.runs.note + ' ' : '') + (j.will_keep || '');
+      $('pp-del-confirm').value = ''; $('pp-del-go').disabled = true; $('pp-del-box').hidden = false; $('pp-del-confirm').focus();
+    }).catch(function (e) { if (key === current) st.textContent = e && e.status === 403 && e.code !== 'RESERVED' ? 'Only an administrator can delete a population.' : 'The delete plan could not be made' + why(e) + '.'; });
+  });
+  $('pp-del-confirm').addEventListener('input', function () { $('pp-del-go').disabled = !current || $('pp-del-confirm').value !== current; });
+  $('pp-del-go').addEventListener('click', function () {
+    var key = current, st = $('pp-del-status');
+    if (!key || $('pp-del-confirm').value !== key) return;
+    $('pp-del-go').disabled = true; st.textContent = 'Deleting...';
+    fetch('/api/populations/' + encodeURIComponent(key), { method: 'DELETE', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ confirm: $('pp-del-confirm').value }) }).then(read).then(function (j) {
+      if (window.ElementData) window.ElementData.clear();   // the Elements tab must not show a population that is gone
+      close();
+      load().then(function () { $('pp-status').textContent = 'Deleted ' + key + '. A record of the delete was kept. ' + $('pp-status').textContent; });
+    }).catch(function (e) {
+      st.textContent = e && e.status === 403 && e.code !== 'RESERVED' ? 'Only an administrator can delete a population.' : e && e.code === 'JOB_RUNNING' ? 'A job is still running on this population. Cancel it or wait.' : 'The delete failed' + why(e) + '. Nothing was removed.';
+      $('pp-del-go').disabled = $('pp-del-confirm').value !== current;
+    });
+  });
+  function close() { latest++; current = null; resetDelete(); $('pp-detail').hidden = true; }
   function open(key) {
     var mine = ++latest, box = $('pp-detail');
     box.hidden = false; $('pp-detail-h').textContent = 'Details: ' + key;
+    current = key; resetDelete();
     $('pp-detail-status').textContent = 'Loading...'; $('pp-head').textContent = '';
     ['pp-res', 'pp-sys', 'pp-time', 'pp-ds'].forEach(function (id) { fill(id, []); });
     $('pp-used').textContent = ''; $('pp-sys-note').hidden = true;
@@ -506,7 +546,7 @@ window.ElementData = (function () {
   function load() {   // each time the tab is opened, so a new import shows up
     var status = $('pp-status'), shown = $('pp-detail-h').textContent.replace(/^Details: /, '');
     status.textContent = 'Loading...';
-    fetch('/api/populations', { credentials: 'same-origin' }).then(read).then(function (j) {
+    return fetch('/api/populations', { credentials: 'same-origin' }).then(read).then(function (j) {
       status.textContent = j.populations.length ? j.populations.length + ' populations' + (j.truncated ? ' (list cut off: there are more)' : '') + '.' : 'No population yet: import data in the Data tab.';
       fill('pp-list', j.populations.map(function (p) {
         var b = document.createElement('button');
