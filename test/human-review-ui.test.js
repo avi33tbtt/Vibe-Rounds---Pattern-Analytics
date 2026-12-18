@@ -34,7 +34,7 @@ function page() {
   return { els, document: { getElementById: (id) => (els[id] = els[id] || new El()) } };
 }
 function script() {
-  const a = html.indexOf('(function () {\n  // Row F3a'), b = html.indexOf('(function () {\n  var tabs = ');
+  const a = html.indexOf('(function () {\n  // Row F3a'), b = html.indexOf('(function () {\n  // Row F3b');
   assert.ok(a > 0 && b > a, 'review script markers');
   return html.slice(a, b);
 }

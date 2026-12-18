@@ -222,6 +222,16 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <p>AI review (advisory) and human review (named reviewer).</p>
 <h3 id="rv-h">Human review</h3>
 <p class="hint">Your decision is added to the record and is never edited. The reviewer is your sign-in. Verifying needs the limitations tick.</p>
+<div id="rv-ev" aria-labelledby="rv-ev-h">
+<h4 id="rv-ev-h">Evidence being reviewed</h4>
+<p id="rv-ev-empty">No pattern shown yet: open a pattern to see its evidence here.</p>
+<div id="rv-ev-body" hidden>
+<p id="rv-ev-head"></p>
+<table><thead><tr><th>Measure</th><th>Value</th></tr></thead><tbody id="rv-ev-stats"></tbody></table>
+<p id="rv-ev-lim-h"></p>
+<ul id="rv-ev-lim"></ul>
+</div>
+</div>
 <form id="rv-form" aria-labelledby="rv-h" novalidate>
 <label for="rv-pattern">Pattern id</label>
 <input type="text" id="rv-pattern" autocomplete="off" placeholder="PAT-000001">
@@ -729,6 +739,44 @@ window.ElementData = (function () {
       .then(function () { busy = false; $('rv-submit').disabled = false; });
   }
   $('rv-form').addEventListener('submit', function (e) { if (e && e.preventDefault) e.preventDefault(); submit(); });
+})();
+(function () {
+  // Row F3b: the evidence summary above the review form. window.ReviewEvidence.show(pattern) draws the CURRENT version's LATEST evidence run of a pattern object
+  // (as GET /api/patterns/:id returns it) and fills the three ids the decision is pinned to. It never picks a decision. Every value is written with textContent.
+  var $ = function (id) { return document.getElementById(id); };
+  var STANDARD = ['Crude statistics: confounding is not adjusted.', 'Selection: the data are not a random sample.', 'Coding practice differs between sites and over time.', 'Missing data can change the result.', 'Many patterns were tried: a chance finding is possible.'];   // PD-9
+  function when(t) { var d = new Date(t); return isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC'; }
+  function put(id, rows) {
+    var body = $(id);
+    body.textContent = '';
+    rows.forEach(function (cells) {
+      var tr = document.createElement('tr');
+      cells.forEach(function (v) { var td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+      body.appendChild(tr);
+    });
+  }
+  function list(id, items) {
+    var ul = $(id);
+    ul.textContent = '';
+    items.forEach(function (v) { var li = document.createElement('li'); li.textContent = v; ul.appendChild(li); });
+  }
+  function empty(text) { $('rv-ev-empty').textContent = text; $('rv-ev-empty').hidden = false; $('rv-ev-body').hidden = true; put('rv-ev-stats', []); list('rv-ev-lim', []); }
+  function show(p) {
+    if (!p || typeof p !== 'object') return empty('No pattern shown yet: open a pattern to see its evidence here.');
+    var runs = (Array.isArray(p.evidence) ? p.evidence : []).filter(function (e) { return e && e.version === p.current_version; });
+    if (!runs.length) return empty('This pattern has no evidence run for its current version, so there is nothing to review yet.');
+    var e = runs[runs.length - 1], stats = e.stats && typeof e.stats === 'object' && !Array.isArray(e.stats) ? e.stats : {};
+    var rows = Object.keys(stats).filter(function (k) { return k !== 'limitations' && (typeof stats[k] === 'number' || typeof stats[k] === 'string'); }).map(function (k) { return [k, String(stats[k])]; });
+    var own = Array.isArray(stats.limitations) ? stats.limitations.filter(function (x) { return typeof x === 'string' && x; }) : [];
+    $('rv-ev-empty').hidden = true; $('rv-ev-body').hidden = false;
+    $('rv-ev-head').textContent = p.id + ' version ' + p.current_version + ', evidence run ' + e.id + (e.run_id ? ' (job run ' + e.run_id + ')' : '') + (when(e.created_at) ? ', run ' + when(e.created_at) : '') + '. Statistical status: ' + e.stat_status + '. Only the latest run can be reviewed.';
+    put('rv-ev-stats', rows.length ? rows : [['(no counts stored)', '']]);
+    $('rv-ev-lim-h').textContent = own.length ? 'Limitations of this run:' : 'Standard limitations (PD-9); this run stored none of its own:';
+    list('rv-ev-lim', own.length ? own : STANDARD);
+    $('rv-pattern').value = String(p.id); $('rv-version').value = String(p.current_version); $('rv-evidence').value = String(e.id);
+  }
+  window.ReviewEvidence = { show: show };
+  empty('No pattern shown yet: open a pattern to see its evidence here.');
 })();
 (function () {
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[role=tab]'));
