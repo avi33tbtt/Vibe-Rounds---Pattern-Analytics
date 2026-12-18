@@ -63,6 +63,7 @@ Added at the owner's request from a review of the plan and tracker. Detail is Cl
 | PD-32 | Answer states | A tested question ends in one of the §17 states. Absence of a record is never a negative finding. |
 | PD-33 | Bias checks | Crude figures are shown beside strata; no adjusted model (PD-9, PD-23, PD-29 stand). |
 | PD-34 | Proof of correctness | Synthetic data with planted, null, confounded and non-replicating effects. It shows the machinery works, not that the app has clinical value. |
+| PD-35 | Deleting a population (proposed) | Only an admin deletes, after a plan and a typed confirmation. The imported tables, the element view and the stored summaries go. Patterns, runs and evidence stay: they hold masked counts, no patient data (append-only history, PD-4). A tombstone (name, counts, who, when) is kept, and a pattern whose run cites a deleted population shows "source data deleted" and cannot be revalidated on it. Needs the owner's OK (row PP0). |
 
 ## Answers to the open questions (from plan section 3)
 

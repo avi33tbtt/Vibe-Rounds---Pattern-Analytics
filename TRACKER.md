@@ -1,8 +1,7 @@
 # VibeRounds Pattern Analytics: Tracker (index)
 
 Prototype. Synthetic or de-identified, approved data only. Not for clinical use.
-Plan index: `PLAN.md`.
-Reference repos: see `PLAN.md`.
+Plan index and reference repos: `PLAN.md`.
 
 ## READ THIS FIRST (rules for Claude; this index stays under about 6 KB)
 
@@ -21,23 +20,23 @@ Reference repos: see `PLAN.md`.
 9. Replies short: no recap of finished work, no long code echo. One row in flight at a time.
 10. **Heavy work** (a row that scans a whole batch, imports, mines, revalidates, compares or calls the LLM; over about 2 s on demo data) never runs inside one request. It runs as a job (`jobs.js`, `chunked.js`): patient-bucket chunks, yield between chunks, progress n of N, cancel, owner-only result, masked partials, `watchJob` bar. Sync only for a cached summary or a few hundred rows. Before PJ1 to PJ4 are DONE, a picked heavy row first gets those Needs (tracker-only session).
 
-Other commands: `status`, `redo <id>`, `skip <id>`, `split <id>`, `start phase <X>`, `unlock all`, `done <id>`, `do next x2` (both rows `S` and tiny).
+Other commands: `status`, `redo <id>`, `skip <id>`, `split <id>`, `start phase <X>`, `unlock all`, `do next x2` (both rows `S` and tiny).
 
 Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 
 ## Archiving
 
 - `node tools/tracker.js done <id> "note"` moves a finished row to `docs/archive/tracker/PHASE-<X>.md`, deletes an emptied phase file and trims the log. Then mark an emptied phase `DONE` below.
-- Plan file no live or later row needs: `git mv` to `docs/archive/plan/`, fix the `PLAN.md` table.
+- Plan file no live row needs: `git mv` to `docs/archive/plan/`, fix `PLAN.md`.
 - `npm test` checks size limits (this file and plan files 7 KB, phase files 4 KB, `PLAN.md` 3 KB). Over: split the file.
 
 ## SNAPSHOT
 
-- Last delivered: PJ3 (2026-12-18).
-- **Next row: PJ4** (`tracker/PHASE-PJ-jobs-progress.md`), size S. PJ runs before N (owner, 2026-12-18); N9b waits.
-- A, B, M, PF done; PJ, N, D open (D4 on stays LOCKED rows); rest LOCKED.
-- PD-1 to PD-18 and section 3 answers accepted 2026-12-16. Phase I-cases needs its own "start phase I-cases".
-- PD-23, PD-25, PD-31 to PD-34 proposed.
+- Last delivered: PERF2 (2026-12-18).
+- **Next row: PP1** (`tracker/PHASE-PP-populations.md`), size S. PP runs before PJ, PJ before N (owner); PP0 is yours.
+- A, B, M, PF done; PP, PJ, N, D open (D4 on stays LOCKED rows); rest LOCKED.
+- PD-1 to PD-18 and section 3 answers accepted 2026-12-16. Phase I-cases needs "start phase I-cases".
+- PD-23, 25, 31 to 35 proposed.
 
 ## PHASES (release order, §17; "do next" follows this table)
 
@@ -47,6 +46,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 | B | Data in, contextual elements | `tracker/PHASE-B-data-in-contextual-elements.md` | DONE | 0 | 0 |
 | M | Cascade event foundation | `tracker/PHASE-M-cascade-foundation.md` | DONE | 0 | 0 |
 | PF | Speed, elements and summaries | `tracker/PHASE-PF-speed-elements.md` | DONE | 0 | 0 |
+| PP | Populations: list, details, delete | `tracker/PHASE-PP-populations.md` | OPEN | 9 | 0 |
 | PJ | Jobs, chunks, progress | `tracker/PHASE-PJ-jobs-progress.md` | OPEN | 8 | 0 |
 | N | Test Your Cascade | `tracker/PHASE-N-test-your-cascade.md` | OPEN | 3 | 0 |
 | D | Pattern Registry | `tracker/PHASE-D-pattern-registry.md` | OPEN | 6 | 2 |
@@ -73,7 +73,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 | K | Links to other apps | `tracker/PHASE-K-links-to-other-apps.md` | LOCKED | 3 | 2 |
 | I-cases | De-identified case sharing | `tracker/PHASE-I-cases-de-identified-case-sharing.md` | LOCKED | 4 | 2 |
 
-Total 146 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
+Total 128 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
 
 ## Logs
 
