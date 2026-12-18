@@ -16,12 +16,17 @@
 // DISPLAY: with opts.mask (the default) every class count under 5 shows as '<5' (a 0 too), and the totals both_present, usable and ordered are left out (null) whenever a class is hidden, because they would give it away;
 // so is the unusable share. n (patients in the batch) is not a sum of the classes and stays. Only the owner's own signed-in view may pass mask: false. A later row that works out a ratio or p from the cells must not show it in a masked view while a class is hidden.
 // The minimum cell is never lower than MIN_CELL (5, cascade-strength.js) whatever the parameter says. Unusable = no_time + kind_mismatch + too_coarse: patients with both elements that could not be put in order; their share of both_present is reported.
-// Row C6 adds the direction ratio and sign test.
+// Row C6: seqStats(ready) works out the crude direction measures for ONE pair that passed applyOrderCellRule (ok: true): ordered = a_then_b + b_then_a, direction_share = a_then_b / ordered, ratio = a_then_b / b_then_a (null when b_then_a is 0),
+// and the exact two-sided sign test (stats.js signTest) of a_then_b against b_then_a at 0.5. same_day (day-precision ties) and neither are reported but are NOT in the test: a tie is not "before". direction: a_first, b_first or balanced (share exactly 0.5).
+// seqStatus(result, params) gives the statistical status (PD-9, PD-11) of one item { pair, rule, stats, q } (adjustRun in miner-assoc.js works on these items as they are: it needs rule.ok and stats.p) from the run parameters only:
+// q_max (q below it) and direction_min (the larger of direction_share and 1 - direction_share at or above it, a number above 0.5 and at most 1; a demo value passed in, never hard-coded). Both pass = supported, exactly one = weak, neither = unsupported,
+// a pair that did not pass the small-cell rule = insufficient_data. These describe order of recording in this dataset, crude and unadjusted: an association in time, never a cause. A masked view must not show direction_share, ratio or p while a class is hidden.
 // Self-test: node miner-seq.js --selftest
 'use strict';
 
 const { validSuffix } = require('./fhir-tables');
 const { MIN_CELL, hide } = require('./cascade-strength');
+const { signTest } = require('./stats');
 
 const CLASSES = ['a_then_b', 'b_then_a', 'same_day', 'neither', 'no_time', 'kind_mismatch', 'too_coarse'];
 const USABLE = ['a_then_b', 'b_then_a', 'same_day', 'neither'];
@@ -138,7 +143,38 @@ function applyOrderCellRule(counts, params, opts) {
     cells: ok ? { a_then_b: c.a_then_b, b_then_a: c.b_then_a, same_day: c.same_day, neither: c.neither } : null };
 }
 
-module.exports = { classifyOrder, tallyOrder, dayNumber, seqCountsQuery, seqCountsOf, seqCounts, applyOrderCellRule, CLASSES, USABLE };
+function seqStats(ready) {
+  if (!isObj(ready) || ready.ok !== true || !isObj(ready.cells)) bad('seqStats needs a pair that passed the small-cell rule (applyOrderCellRule ok: true)');
+  const { a_then_b: ab, b_then_a: ba, same_day, neither } = ready.cells;
+  for (const [k, v] of Object.entries({ a_then_b: ab, b_then_a: ba, same_day, neither })) if (!whole(v, 0)) bad(`cells.${k} must be a whole number, 0 or more`);
+  const ordered = ab + ba;
+  if (ordered < 1) bad('seqStats needs at least one ordered pair');
+  const share = ab / ordered;
+  return { cells: { a_then_b: ab, b_then_a: ba, same_day, neither }, ordered, direction_share: share, ratio: ba === 0 ? null : ab / ba,
+    p: Math.min(1, signTest(ab, ba)), p_method: 'sign_test_exact', direction: share > 0.5 ? 'a_first' : share < 0.5 ? 'b_first' : 'balanced', ties_left_out: same_day };
+}
+
+function seqStatus(result, params) {
+  if (!isObj(result) || !isObj(result.rule)) bad('result needs a pair, rule, stats and q (an adjustRun item)');
+  const p = isObj(params) ? params : {};
+  if (typeof p.q_max !== 'number' || !(p.q_max > 0 && p.q_max <= 1)) bad('params.q_max must be a number above 0 and at most 1');
+  if (typeof p.direction_min !== 'number' || !(p.direction_min > 0.5 && p.direction_min <= 1)) bad('params.direction_min must be a number above 0.5 and at most 1');
+  const has = result.stats !== null && result.stats !== undefined;
+  if (!has) {
+    if (result.rule.ok === true) bad('a pair that passed the small-cell rule must have stats');
+    return { status: 'insufficient_data', q_ok: null, direction_ok: null, reasons: Array.isArray(result.rule.reasons) ? [...result.rule.reasons] : [] };
+  }
+  if (result.rule.ok !== true || !isObj(result.stats)) bad('stats need a pair that passed the small-cell rule');
+  const share = result.stats.direction_share;
+  if (typeof result.q !== 'number' || !(result.q >= 0 && result.q <= 1)) bad('result.q must be a number from 0 to 1 (run adjustRun first)');
+  if (typeof share !== 'number' || !(share >= 0 && share <= 1)) bad('stats.direction_share must be a number from 0 to 1');
+  const q_ok = result.q < p.q_max, direction_ok = Math.max(share, 1 - share) >= p.direction_min, reasons = [];
+  if (!q_ok) reasons.push('q_not_below_max');
+  if (!direction_ok) reasons.push('direction_below_min');
+  return { status: q_ok && direction_ok ? 'supported' : q_ok || direction_ok ? 'weak' : 'unsupported', q_ok, direction_ok, reasons };
+}
+
+module.exports = { classifyOrder, tallyOrder, dayNumber, seqCountsQuery, seqCountsOf, seqCounts, applyOrderCellRule, seqStats, seqStatus, CLASSES, USABLE };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -164,5 +200,10 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.deepStrictEqual([r0.ok, r0.status, r0.cells.a_then_b, r0.ordered, r0.unusable_share], [true, null, 30, 40, 16 / 66]);
   const r1 = applyOrderCellRule({ ...base, a_then_b: 2, b_then_a: 1, both_present: 29, same_day: 5, neither: 5, no_time: 6, kind_mismatch: 5, too_coarse: 5 }, { min_exposed: 20 });
   assert.deepStrictEqual([r1.ok, r1.status, r1.reasons, r1.table.a_then_b, r1.both_present, r1.cells], [false, 'insufficient_data', ['too_few_usable', 'small_key_cell'], '<5', null, null]);
+  const st = seqStats(r0), tie = seqStats({ ok: true, cells: { ...r0.cells, same_day: 99 } });
+  assert.deepStrictEqual([st.ordered, st.direction_share, st.ratio, st.direction, st.p_method], [40, 0.75, 3, 'a_first', 'sign_test_exact']);
+  assert.strictEqual(tie.p, st.p);   // ties are left out of the test
+  assert.strictEqual(seqStatus({ pair: 'x', rule: { ok: true, reasons: [] }, stats: st, q: 0.01 }, { q_max: 0.05, direction_min: 0.7 }).status, 'supported');
+  assert.strictEqual(seqStatus({ pair: 'x', rule: { ok: true, reasons: [] }, stats: st, q: 0.2 }, { q_max: 0.05, direction_min: 0.9 }).status, 'unsupported');
   console.log('miner-seq self-test ok');
 }

@@ -1,11 +1,13 @@
-// Rows C5a, C5b and C5c tests: the order classifier and the tally (pure), the planted fixture's obesity then HTN order, the count SQL (fake pool; PostgreSQL part needs SMOKE_DATABASE_URL) and the small-cell rule on the ordered counts.
+// Rows C5a, C5b, C5c and C6 tests: the order classifier and the tally (pure), the planted fixture's obesity then HTN order, the count SQL (fake pool; PostgreSQL part needs SMOKE_DATABASE_URL) the small-cell rule on the ordered counts, and the direction statistics and status (with the planted fixture).
 // Run: node --test test/miner-seq.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { classifyOrder, tallyOrder, dayNumber, seqCountsQuery, seqCountsOf, seqCounts, applyOrderCellRule, CLASSES } = require('../miner-seq');
+const { classifyOrder, tallyOrder, dayNumber, seqCountsQuery, seqCountsOf, seqCounts, applyOrderCellRule, seqStats, seqStatus, CLASSES } = require('../miner-seq');
+const { adjustRun } = require('../miner-assoc');
+const { signTest } = require('../stats');
 const { MIN_CELL } = require('../cascade-strength');
 
 const at = (t, kind = 'onset', precision = 'day') => ({ t, kind, precision });
@@ -269,4 +271,116 @@ test('C5c: works on seqCounts output end to end (fake pool)', async () => {
   const db = { query: async () => ({ rows: [mk({ a_then_b: 12, b_then_a: 0, same_day: 6, neither: 6 })] }) };
   const r = applyOrderCellRule(await seqCounts(db, 'demo', PAIR, RUN), { min_exposed: 20 });
   assert.deepStrictEqual([r.ok, r.table.b_then_a, r.cells.a_then_b], [true, '<5', 12]);
+});
+
+// ---- C6: direction statistics and status ----
+const rdy = (ab, ba, same_day = 0, neither = 0) => ({ ok: true, cells: { a_then_b: ab, b_then_a: ba, same_day, neither } });
+const near = (x, y, e = 1e-12) => assert.ok(Math.abs(x - y) <= e, `${x} vs ${y}`);
+
+test('C6: direction share, ratio and exact sign test, checked by hand (9 against 1 gives 2 * 11 / 1024)', () => {
+  const s = seqStats(rdy(9, 1));
+  assert.deepStrictEqual([s.ordered, s.direction_share, s.ratio, s.direction, s.p_method], [10, 0.9, 9, 'a_first', 'sign_test_exact']);
+  near(s.p, 22 / 1024);
+  near(seqStats(rdy(12, 0)).p, 2 / 4096);
+  near(seqStats(rdy(5, 5)).p, 1); assert.strictEqual(seqStats(rdy(5, 5)).direction, 'balanced');
+  const rev = seqStats(rdy(1, 9)); assert.deepStrictEqual([rev.direction, rev.direction_share], ['b_first', 0.1]); near(rev.p, 22 / 1024);
+});
+
+test('C6: a ratio against a direction that never happens is null, not infinity; the share still says it all', () => {
+  const s = seqStats(rdy(12, 0));
+  assert.deepStrictEqual([s.ratio, s.direction_share, s.direction], [null, 1, 'a_first']);
+});
+
+test('C6: same-day ties and neither are reported but never change the test (day precision, PD-12)', () => {
+  const base = seqStats(rdy(9, 1)), ties = seqStats(rdy(9, 1, 40, 25));
+  assert.deepStrictEqual([ties.p, ties.direction_share, ties.ratio, ties.ordered], [base.p, base.direction_share, base.ratio, base.ordered]);
+  assert.deepStrictEqual([ties.ties_left_out, ties.cells.neither], [40, 25]);
+  assert.strictEqual(seqStats(rdy(5, 5, 1000)).p, 1);   // a thousand ties do not make an order
+});
+
+test('C6: day-precision ties built with classifyOrder: instants hours apart on one day are ties, the next day is an order', () => {
+  const x = (t) => ({ t, kind: 'effective', precision: 'instant' });
+  const pairs = [['2018-05-01T01:00:00.000Z', '2018-05-01T23:00:00.000Z'], ['2018-05-01T23:00:00.000Z', '2018-05-01T01:00:00.000Z'], ['2018-05-01T23:59:00.000Z', '2018-05-02T00:01:00.000Z']];
+  const t = tallyOrder(pairs.map(([a, b]) => classifyOrder(x(a), x(b), { window_days: 7 })));
+  assert.deepStrictEqual([t.same_day, t.a_then_b, t.b_then_a], [2, 1, 0]);
+});
+
+test('C6: a pair that did not pass the small-cell rule, or has nothing ordered, is refused', () => {
+  const low = applyOrderCellRule(mk({ a_then_b: 3, b_then_a: 1, same_day: 20, neither: 20 }), OP);
+  for (const x of [low, null, { ok: true }, { ok: false, cells: { a_then_b: 9, b_then_a: 1, same_day: 0, neither: 0 } }, rdy(0, 0, 9, 9), { ok: true, cells: { a_then_b: 1.5, b_then_a: 1, same_day: 0, neither: 0 } }])
+    assert.throws(() => seqStats(x), (e) => e.code === 'invalid');
+});
+
+const SP = { q_max: 0.05, direction_min: 0.7 };
+const item = (q, share, name = 'x') => ({ pair: name, rule: { ok: true, reasons: [] }, stats: { direction_share: share, p: q }, q });
+
+test('C6: status from the run parameters only: both checks pass supported, one weak, none unsupported; either direction counts', () => {
+  assert.deepStrictEqual(seqStatus(item(0.01, 0.9), SP), { status: 'supported', q_ok: true, direction_ok: true, reasons: [] });
+  assert.strictEqual(seqStatus(item(0.01, 0.1), SP).status, 'supported');                 // B mostly first
+  assert.strictEqual(seqStatus(item(0.01, 0.7), SP).status, 'supported');                 // exactly direction_min
+  assert.strictEqual(seqStatus(item(0.01, 0.65), SP).status, 'weak');
+  assert.deepStrictEqual(seqStatus(item(0.2, 0.95), SP).reasons, ['q_not_below_max']);
+  assert.strictEqual(seqStatus(item(0.2, 0.95), SP).status, 'weak');
+  assert.deepStrictEqual(seqStatus(item(0.2, 0.55), SP), { status: 'unsupported', q_ok: false, direction_ok: false, reasons: ['q_not_below_max', 'direction_below_min'] });
+  assert.strictEqual(seqStatus(item(0.05, 0.9), SP).q_ok, false);                          // q equal to q_max is not below it
+  assert.strictEqual(seqStatus(item(0.03, 0.9), { ...SP, q_max: 0.01 }).status, 'weak');   // the parameters decide
+  assert.strictEqual(seqStatus(item(0.03, 0.9), { ...SP, direction_min: 0.95 }).status, 'weak');
+});
+
+test('C6: a pair that failed the small-cell rule is insufficient_data with its reasons', () => {
+  const low = applyOrderCellRule(mk({ a_then_b: 3, b_then_a: 1, same_day: 20, neither: 20 }), OP);
+  assert.deepStrictEqual(seqStatus({ pair: 'x', rule: low, stats: null, q: null }, SP), { status: 'insufficient_data', q_ok: null, direction_ok: null, reasons: ['small_key_cell'] });
+});
+
+test('C6: bad parameters or items are refused, not guessed', () => {
+  for (const p of [undefined, {}, { q_max: 0, direction_min: 0.7 }, { q_max: 2, direction_min: 0.7 }, { q_max: 0.05, direction_min: 0.5 }, { q_max: 0.05, direction_min: 1.1 }, { q_max: 0.05 }, { q_max: '0.05', direction_min: 0.7 }])
+    assert.throws(() => seqStatus(item(0.01, 0.9), p), (e) => e.code === 'invalid');
+  for (const x of [null, {}, item(null, 0.9), item(1.5, 0.9), item(0.01, 1.2), item(0.01, undefined), { pair: 'a', rule: { ok: true, reasons: [] }, stats: null }, { pair: 'a', rule: { ok: false, reasons: [] }, stats: { direction_share: 0.9 }, q: 0.01 }])
+    assert.throws(() => seqStatus(x, SP), (e) => e.code === 'invalid');
+});
+
+test('C6 planted: obesity before HTN (12 against 0), HTN before CKD (8 against 0), the reverse reads as B first; q over the run and status', () => {
+  const dir = path.join(__dirname, 'fixtures', 'planted');
+  const X = JSON.parse(fs.readFileSync(path.join(dir, 'expected.json'), 'utf8'));
+  const res = JSON.parse(fs.readFileSync(path.join(dir, 'bundle.json'), 'utf8')).entry.map((e) => e.resource).filter((r) => r.resourceType === 'Condition');
+  const first = (code) => {
+    const m = new Map();
+    for (const r of res.filter((x) => x.code.coding[0].code === code)) {
+      const pt = r.subject.reference.replace('Patient/', ''), t = r.onsetDateTime || null;
+      m.set(pt, t === null ? { t: null, kind: 'onset', precision: null } : { t, kind: 'onset', precision: t.length === 10 ? 'day' : 'instant' });
+    }
+    return m;
+  };
+  const counts = (ca, cb) => {
+    const A = first(ca), B = first(cb), t = tallyOrder([...A.keys()].filter((k) => B.has(k)).map((k) => classifyOrder(A.get(k), B.get(k), { window_days: 3650 })));
+    return { n: X.patients, both_present: t.n, ...Object.fromEntries(CLASSES.map((k) => [k, t[k]])) };
+  };
+  const ob = X.codes.obesity.code, ht = X.codes.htn.code, ck = X.codes.ckd.code;
+  const P = { min_exposed: 8 };
+  const items = [['obesity->htn', ob, ht], ['htn->ckd', ht, ck], ['ckd->htn', ck, ht]].map(([name, a, b]) => {
+    const rule = applyOrderCellRule(counts(a, b), P);
+    return { pair: name, rule, stats: rule.ok ? seqStats(rule) : null };
+  });
+  assert.deepStrictEqual(items.map((i) => i.rule.ok), [true, true, true]);
+  const [o, h, r] = items.map((i) => i.stats);
+  assert.deepStrictEqual([o.cells.a_then_b, o.cells.b_then_a, h.cells.a_then_b, h.cells.b_then_a, r.cells.a_then_b, r.cells.b_then_a], [12, 0, 8, 0, 0, 8]);
+  near(o.p, 2 / 4096); near(h.p, 2 / 256); near(r.p, 2 / 256);
+  assert.deepStrictEqual([o.direction, h.direction, r.direction], ['a_first', 'a_first', 'b_first']);
+  assert.strictEqual(o.cells.a_then_b, X.order_obesity_before_htn.obesity_first);
+  const adj = adjustRun(items);
+  assert.strictEqual(adj.tests, 3);
+  const SPN = { q_max: 0.05, direction_min: 0.8 };
+  const st = adj.items.map((i) => seqStatus(i, SPN).status);
+  assert.deepStrictEqual(st, ['supported', 'supported', 'supported']);
+  assert.ok(adj.items.every((i) => i.q >= i.stats.p && i.q <= 1));
+  // the same planted pairs with the usual 20 exposed: too few usable patients, so insufficient_data and no statistics
+  const low = applyOrderCellRule(counts(ob, ht), { min_exposed: 20 });
+  assert.deepStrictEqual([low.ok, low.status, low.reasons, low.cells], [false, 'insufficient_data', ['too_few_usable'], null]);
+  assert.ok(!/caus/i.test(JSON.stringify(st)));
+});
+
+test('C6: end to end with counts from the SQL shape: stats p equals the stats.js sign test of the two directions', () => {
+  const rule = applyOrderCellRule(mk({ a_then_b: 30, b_then_a: 10 }), OP), s = seqStats(rule);
+  assert.strictEqual(s.p, Math.min(1, signTest(30, 10)));
+  assert.ok(s.p < 0.01 && s.direction === 'a_first');
 });
