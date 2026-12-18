@@ -162,6 +162,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <ul id="tc-errors" class="bad"></ul>
 <p><button type="button" class="primary" id="tc-run" disabled>Run</button></p>
 <p id="tc-run-status" role="status"></p>
+<div id="tc-progress"></div>
 <div id="tc-result" hidden>
 <h3>Result (pre-specified)</h3>
 <p id="tc-eligible"></p>
@@ -755,7 +756,13 @@ window.ElementData = (function () {
       })
       .catch(function () { if (mine !== asked) return; $('tc-show').disabled = false; $('tc-ex-status').textContent = 'The server could not be reached.'; });
   }
-  function clearResult() { asked++; clearExamples(); $('tc-result').hidden = true; $('tc-run-status').textContent = ''; }
+  var watcher = null, jobId = null;   // Row PJ7: the test runs as a job; a changed field or a new run drops the one still running
+  function dropJob() {
+    if (watcher) { watcher.stop(); watcher = null; }
+    if (jobId) { var u = '/api/jobs/' + encodeURIComponent(jobId) + '/cancel'; fetch(u, { method: 'POST', credentials: 'same-origin' }).catch(function () {}); jobId = null; }   // frees the job slot
+    $('tc-progress').textContent = '';
+  }
+  function clearResult() { asked++; dropJob(); clearExamples(); $('tc-result').hidden = true; $('tc-run-status').textContent = ''; }
   function items(id, counts, label) {
     var list = $(id), keys = Object.keys(counts || {});
     list.textContent = '';
@@ -813,20 +820,33 @@ window.ElementData = (function () {
     if (status === 403) return 'Your account may not run tests.';
     return [j.error || 'The test could not be run.'].concat(j.errors || []).join(' ');
   }
+  // Row PJ7: POST /api/cascade/test/start answers with a job id; window.watchJob (PJ4) shows "load: n of N" with Cancel and reports the end.
+  function finished(job, mine) {
+    if (mine !== asked) return;
+    jobId = null; watcher = null;
+    $('tc-run').disabled = false;
+    var status = $('tc-run-status');
+    if (job.state === 'done' && job.result) { status.textContent = 'Done.'; showResult(job.result); }
+    else if (job.state === 'cancelled') status.textContent = 'Cancelled. There is no result.';
+    else if (job.state === 'failed') status.textContent = 'The test failed' + (job.error ? ' (' + job.error + ')' : '') + '. Run it again.';
+    else if (job.state === 'lost') status.textContent = 'The server was restarted, so the test was lost. Run it again.';
+    else if (job.state === 'missing') status.textContent = 'The server does not know this job any more. Run it again.';
+    else status.textContent = 'The job could not be read. It may still be running; wait a moment, then run it again.';
+  }
   function run() {
     if (!current || !pick.value) return;
     clearResult();
     var mine = asked;
     $('tc-run').disabled = true;
-    $('tc-run-status').textContent = 'Running...';
-    fetch('/api/cascade/test', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch: pick.value, hypothesis: current }) })
+    $('tc-run-status').textContent = 'Starting...';
+    fetch('/api/cascade/test/start', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch: pick.value, hypothesis: current }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
       .then(function (a) {
         if (mine !== asked) return;
-        $('tc-run').disabled = false;
-        if (!a.ok || !a.j.success) { $('tc-run-status').textContent = plainError(a.status, a.j); return; }
-        $('tc-run-status').textContent = 'Done.';
-        showResult(a.j);
+        if (!a.ok || !a.j.success || !a.j.job_id) { $('tc-run').disabled = false; $('tc-run-status').textContent = plainError(a.status, a.j); return; }
+        jobId = a.j.job_id;
+        $('tc-run-status').textContent = 'Running as a job. You can cancel it.';
+        watcher = window.watchJob(jobId, function (job) { finished(job, mine); }, { host: $('tc-progress'), label: 'Cascade test progress' });
       })
       .catch(function () { if (mine !== asked) return; $('tc-run').disabled = false; $('tc-run-status').textContent = 'The server could not be reached.'; });
   }

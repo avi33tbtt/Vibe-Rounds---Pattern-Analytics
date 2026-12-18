@@ -11,36 +11,52 @@ const panel = html.slice(html.indexOf('<!-- BEGIN:cascade -->'), html.indexOf('<
 const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes("'tc-batch'"));
 const S = 'http://snomed.info/sct';
 
+const watchBlock = html.slice(html.indexOf('// BEGIN:watchjob'), html.indexOf('// END:watchjob'));   // the shared progress widget (PJ4) lives in an earlier script block
 const elementDataBlock = html.slice(html.indexOf('/* BEGIN:element-data */'), html.indexOf('/* END:element-data */'));
 
 // A very small stand-in for the DOM: only what the tab's script uses.
 class Node {
-  constructor() { this.children = []; this.on = {}; this.value = ''; this.text = ''; this.hidden = false; this.disabled = false; }
+  constructor() { this.children = []; this.on = {}; this.value = ''; this.text = ''; this.hidden = false; this.disabled = false; this.attrs = {}; this.max = 1; }
   set textContent(t) { this.text = String(t); this.children = []; }
   get textContent() { return this.text + this.children.map((c) => c.textContent).join(' '); }
   appendChild(c) { this.children.push(c); return c; }
   removeChild(c) { this.children.splice(this.children.indexOf(c), 1); }
   addEventListener(type, fn) { this.on[type] = fn; }
+  setAttribute(k, v) { this.attrs[k] = v; }
+  removeAttribute() {}
 }
 const tick = () => new Promise((r) => setImmediate(r));
-function page(reply) {
-  const ids = {}, sent = [], urls = [];
+// Row PJ7: Run posts to /api/cascade/test/start and follows the job. `reply()` is the run's answer: an error is returned as the start answer; a good
+// answer becomes a job that `job()` reports (default: done at once with that answer as the result).
+function page(reply, job) {
+  const ids = {}, sent = [], urls = [], jobCalls = [];
+  let good = null;
   const document = { getElementById: (id) => ids[id] || (ids[id] = new Node()), createElement: () => new Node() };
   const fetch = async (url, opts) => {
     if (url === '/api/elements/batches') return { ok: true, json: async () => ({ batches: ['demo'] }) };
     if (url.startsWith('/api/elements/missingness?')) { urls.push(url); return { ok: true, json: async () => ({ missingness: [{ resource: 'Condition', total: 30, no_time: 2, no_code: 0, numeric_values: 0, no_unit: 0 }] }) }; }
     if (url.startsWith('/api/elements?')) { urls.push(url); return { ok: true, json: async () => ({ elements: ['1', '2', '3'].map((code) => ({ system: S, code, display: `c${code}` })) }) }; }
+    if (url.startsWith('/api/jobs/')) {
+      jobCalls.push({ url, method: (opts && opts.method) || 'GET' });
+      if (opts && opts.method === 'POST') return { ok: true, status: 200, json: async () => ({ success: true }) };
+      if (job) return job();
+      return { ok: true, status: 200, json: async () => ({ success: true, job: { state: 'done', done: 17, total: 17, step: 'analyze', result: await good.json() } }) };
+    }
     sent.push({ url, body: JSON.parse(opts.body) });
-    return reply();
+    const r = reply();
+    if (url !== '/api/cascade/test/start' || !r.ok) return r;
+    good = r;
+    return { ok: true, status: 202, json: async () => ({ success: true, job_id: 'j1' }) };
   };
-  const ctx = vm.createContext({ document, fetch, Promise, Date, JSON, Object, encodeURIComponent, window: {} });
+  const ctx = vm.createContext({ document, fetch, Promise, Date, JSON, Object, encodeURIComponent, window: {}, setTimeout: () => 0, clearTimeout: () => {} });   // no real timers: a running job is polled once
   vm.runInContext(elementDataBlock, ctx);   // the shared cache the tab reads through (PF5a)
+  vm.runInContext(watchBlock, ctx);
   vm.runInContext(script, ctx);
   const $ = document.getElementById;
   // row n of a list: [title, code label, op label, value label, unit label, episodes label, remove]
   const set = (list, n, i, v) => { const c = $(list).children[n].children[i].children[0]; c.value = v; c.on.input(); };
   const open = async () => { $('tab-cascade').on.click(); for (let i = 0; i < 4; i++) await tick(); };
-  return { $, sent, urls, set, open };
+  return { $, sent, urls, jobCalls, set, open };
 }
 const key = (code) => JSON.stringify([S, code]);
 
@@ -97,8 +113,8 @@ const answer = { success: true, total: 20, eligible: 12, by_class: { complete: '
   alternative_orders: [{ order: [0, 1], is_original: true, by_class: { complete: '<5', partial: 6 }, strength: { measures: null } },
     { order: [1, 0], is_original: false, by_class: { complete: 7, partial: 5 }, strength: { measures: { odds_ratio: 18, or_ci95: [5.1234, 63.2] } } }],
   limitations: ['An association in this dataset, not a cause (PD-9).'] };
-async function ran(reply) {
-  const p = page(reply);
+async function ran(reply, job) {
+  const p = page(reply, job);
   await p.open();
   p.set('tc-steps', 0, 1, key('1')); p.set('tc-steps', 1, 1, key('2'));
   p.$('tc-run').on.click();
@@ -106,9 +122,9 @@ async function ran(reply) {
   return p;
 }
 
-test('Run posts the batch and hypothesis and shows counts with denominators, <5 as is', async () => {
+test('Run starts a job with the batch and hypothesis and shows counts with denominators, <5 as is', async () => {
   const p = await ran(() => ({ ok: true, status: 200, json: async () => answer }));
-  assert.strictEqual(p.sent[0].url, '/api/cascade/test');
+  assert.strictEqual(p.sent[0].url, '/api/cascade/test/start');
   assert.strictEqual(p.sent[0].body.batch, 'demo');
   assert.ok(require('../cascade-def').validateHypothesis(p.sent[0].body.hypothesis).ok);
   assert.match(p.$('tc-eligible').textContent, /12 of 20/);
@@ -173,4 +189,54 @@ test('PF5b: the tab asks for the dictionary and missingness parts, never the who
   assert.strictEqual(p.$('tc-steps').children.length, 2);
   assert.match(p.$('tc-steps').children[0].textContent, /c1 \(sct 1\)/);
   assert.ok(!/fetch\('\/api\/elements/.test(script));
+});
+
+// Row PJ7: progress, cancel and the ways a job can end.
+const running = (done) => () => ({ ok: true, status: 200, json: async () => ({ success: true, job: { state: 'running', done, total: 17, step: 'load' } }) });
+const ended = (state, extra) => () => ({ ok: true, status: 200, json: async () => ({ success: true, job: { state, ...extra } }) });
+const ok = () => ({ ok: true, status: 200, json: async () => answer });
+
+test('PJ7: the panel has a progress host; Run stays off while the job runs, which shows "load: n of N" and Cancel', async () => {
+  assert.ok(panel.includes('id="tc-progress"'));
+  const p = await ran(ok, running(2));
+  assert.strictEqual(p.$('tc-run').disabled, true);
+  assert.match(p.$('tc-run-status').textContent, /Running as a job/);
+  assert.match(p.$('tc-progress').textContent, /load: 2 of 17/);
+  assert.strictEqual(p.$('tc-result').hidden, true, 'no result before the job is done');
+  assert.ok(p.$('tc-progress').children.some((c) => c.text === 'Cancel'));
+});
+
+test('PJ7: Cancel stops the job and no result is shown', async () => {
+  let state = 'running';
+  const p = await ran(ok, () => ({ ok: true, status: 200, json: async () => ({ success: true, job: state === 'running' ? { state, done: 3, total: 17, step: 'load' } : { state } }) }));
+  const cancel = p.$('tc-progress').children.find((c) => c.text === 'Cancel');
+  cancel.on.click(); state = 'cancelled';
+  assert.deepStrictEqual(p.jobCalls.filter((c) => c.method === 'POST'), [{ url: '/api/jobs/j1/cancel', method: 'POST' }]);
+});
+
+test('PJ7: cancelled, failed, lost and unknown jobs end in plain words, enable Run again and show no result', async () => {
+  for (const [state, extra, re] of [['cancelled', {}, /Cancelled/], ['failed', { error: 'CASCADE_FAILED' }, /failed \(CASCADE_FAILED\)/], ['lost', {}, /restarted/]]) {
+    const p = await ran(ok, ended(state, extra));
+    assert.match(p.$('tc-run-status').textContent, re, state);
+    assert.strictEqual(p.$('tc-run').disabled, false, state);
+    assert.strictEqual(p.$('tc-result').hidden, true, state);
+  }
+  const gone = await ran(ok, () => ({ ok: false, status: 404, json: async () => ({ success: false }) }));
+  assert.match(gone.$('tc-run-status').textContent, /does not know this job/);
+});
+
+test('PJ7: too many jobs and other start errors are shown as sent; no job is watched', async () => {
+  const p = await ran(() => ({ ok: false, status: 429, json: async () => ({ success: false, code: 'TOO_MANY_JOBS', error: 'Too many jobs are running. Wait for one to finish or cancel it.' }) }));
+  assert.match(p.$('tc-run-status').textContent, /Too many jobs/);
+  assert.strictEqual(p.$('tc-run').disabled, false);
+  assert.strictEqual(p.jobCalls.length, 0);
+});
+
+test('PJ7: changing a field while the job runs cancels it and drops its answer', async () => {
+  const p = await ran(ok, running(4));
+  p.set('tc-steps', 1, 1, key('3'));
+  assert.deepStrictEqual(p.jobCalls.filter((c) => c.method === 'POST'), [{ url: '/api/jobs/j1/cancel', method: 'POST' }]);
+  assert.strictEqual(p.$('tc-progress').children.length, 0);
+  assert.strictEqual(p.$('tc-run-status').textContent, '');
+  assert.strictEqual(p.$('tc-result').hidden, true);
 });
