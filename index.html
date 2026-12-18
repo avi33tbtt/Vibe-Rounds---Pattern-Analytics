@@ -471,6 +471,71 @@ window.ElementData = (function () {
   document.getElementById('el-reload').addEventListener('click', function () { ElementData.clear(); load(); });
 })();
 (function () {
+  // BEGIN:watchjob  Row PJ4: window.watchJob(id, onDone, opts), the one progress widget for every heavy job (TRACKER rule 10).
+  // Mounts a progress bar, "step: n of N" and a Cancel button into opts.host (a new element is returned when there is no host), polls
+  // GET /api/jobs/:id and calls onDone(job) once when the job is done, failed, cancelled or lost (job.state says which), or onDone({ state: 'unreachable' })
+  // after 3 reads in a row fail, or onDone({ state: 'missing' }) when the server does not know the job. opts: host, interval (ms, default 1000),
+  // onPartial(masked partial), label. Returns { el, stop() }. Every word is written with textContent; the server sends counts and step names only.
+  var FAILS = 3;
+  function words(s) { return String(s || '').replace(/[-_]+/g, ' '); }
+  window.watchJob = function (id, onDone, opts) {
+    opts = opts || {};
+    var el = opts.host || document.createElement('div'), gone = false, finished = false, timer = null, bad = 0, cancelling = false;
+    el.textContent = ''; el.setAttribute('role', 'group'); el.setAttribute('aria-label', opts.label || 'Job progress');
+    var bar = document.createElement('progress'), text = document.createElement('span'), cancel = document.createElement('button');
+    bar.setAttribute('aria-label', opts.label || 'Job progress'); bar.max = 1; bar.value = 0;
+    text.setAttribute('role', 'status'); text.textContent = 'Starting...';
+    cancel.type = 'button'; cancel.textContent = 'Cancel';
+    el.appendChild(bar); el.appendChild(text); el.appendChild(cancel);
+    var url = '/api/jobs/' + encodeURIComponent(id);
+    function end(job, message) {
+      if (finished) return;
+      finished = true; clearTimeout(timer); cancel.hidden = true; text.textContent = message;
+      if (job.state === 'done') bar.value = bar.max = 1;
+      if (typeof onDone === 'function') onDone(job);
+    }
+    function show(job) {
+      if (job.state === 'running') {
+        var total = Number(job.total) || 0, done = Number(job.done) || 0;
+        if (total > 0) { bar.max = total; bar.value = Math.min(done, total); } else { bar.removeAttribute('value'); }   // no total yet: the browser shows a moving bar
+        text.textContent = (cancelling ? 'Cancelling... ' : '') + (job.step ? words(job.step) + ': ' : '') + (total > 0 ? done + ' of ' + total : 'working');
+        if (job.partial && typeof opts.onPartial === 'function') opts.onPartial(job.partial);
+        return false;
+      }
+      if (job.state === 'done') return end(job, 'Done.'), true;
+      if (job.state === 'cancelled') return end(job, 'Cancelled.'), true;
+      if (job.state === 'failed') return end(job, 'Failed' + (job.error ? ' (' + job.error + ')' : '') + '.'), true;
+      if (job.state === 'lost') return end(job, 'The server was restarted, so this job was lost. Start it again.'), true;
+      return end({ state: 'failed', error: 'UNKNOWN_STATE' }, 'Failed (UNKNOWN_STATE).'), true;
+    }
+    function poll() {
+      if (gone || finished) return;
+      fetch(url, { credentials: 'same-origin' }).then(function (r) {
+        if (r.status === 404) return { missing: true };
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(function (j) {
+        if (gone || finished) return;
+        bad = 0;
+        if (j.missing) return end({ state: 'missing' }, 'This job does not exist any more.');
+        if (!show(j.job || {})) timer = setTimeout(poll, opts.interval || 1000);
+      }).catch(function () {
+        if (gone || finished) return;
+        if (++bad >= FAILS) return end({ state: 'unreachable' }, 'The job could not be read. It may still be running.');
+        timer = setTimeout(poll, opts.interval || 1000);
+      });
+    }
+    cancel.addEventListener('click', function () {
+      if (finished || cancelling) return;
+      cancelling = true; cancel.disabled = true; text.textContent = 'Cancelling...';
+      fetch(url + '/cancel', { method: 'POST', credentials: 'same-origin' }).catch(function () { cancelling = false; cancel.disabled = false; });   // polling shows the outcome
+    });
+    poll();
+    return { el: el, stop: function () { gone = true; clearTimeout(timer); } };
+  };
+  // END:watchjob
+})();
+(function () {
   // Row PP3: the Populations tab. List and details come from GET /api/populations and /api/populations/:key; every value is written with textContent.
   var $ = function (id) { return document.getElementById(id); };
   var latest = 0;   // a slow answer for an earlier choice is dropped
