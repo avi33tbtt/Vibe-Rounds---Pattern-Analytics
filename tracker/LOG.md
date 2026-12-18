@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | D2b | pushed direct | registry.js: changed definition = next version, current_version raised, locked against parallel saves; rollback tested. Next: D2c. |
 | 2026-12-18 | D2a | pushed direct | registry.js saveDraft: new pattern, version 1, hash and first evidence in one transaction; PostgreSQL tests incl. rollback pass. Next: D2b. |
 | 2026-12-18 | D2 | pushed direct | Split D2 (M) into D2a to D2c, each S (tracker only). Next: D2a. |
 | 2026-12-18 | D1 | pushed direct | registry-schema.js: pa_pattern, pa_pattern_version, pa_evidence, PAT- ids, append-only triggers; real PostgreSQL test passes. Next: D2 (size M, split first). |
@@ -12,4 +13,3 @@
 | 2026-12-18 | N6 | pushed direct | Split N6 into N6a (examples endpoint, admin only) and N6b (tab section); tracker only, no code. Next: N6a. |
 | 2026-12-18 | N5d | pushed direct | Time between steps, strength, other orders, data quality on the tab. Age filter still excludes all. Next: N6. |
 | 2026-12-18 | N5c | pushed direct | Run button, eligible, reasons and class counts with denominators. Age filter excludes all: no index date. Next: N5d. |
-| 2026-12-18 | N5b | pushed direct | Window, gap, age and sex inputs; client check as cascade-def.js; plain wording. Next: N5c. |

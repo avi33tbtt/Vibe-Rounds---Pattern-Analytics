@@ -56,3 +56,43 @@ test('PostgreSQL D2a: a failure leaves nothing behind (no pattern, version or ev
     assert.strictEqual((await saveDraft(pool, cand(), 'avi')).version, 1);                                                                                   // and the pool still works
   } finally { await pool.end(); }
 });
+
+const defN = (n) => ({ steps: [el('A'), el('B')], window: 100 + n });   // a different window is a different definition, so a different hash
+const noKind = (more) => { const c = cand(more); delete c.kind; return c; };
+
+test('PostgreSQL D2b: a changed definition is the next version; current_version rises; evidence follows the version', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+  const pool = await fresh();
+  try {
+    const first = await saveDraft(pool, cand(), 'avi');
+    const v2 = await saveDraft(pool, noKind({ pattern_id: first.id, title: 'wider window', definition: defN(1) }), 'sita');
+    const v3 = await saveDraft(pool, noKind({ pattern_id: first.id, title: 'wider still', definition: defN(2) }), 'avi');
+    assert.deepStrictEqual([v2.id, v2.version, v3.version], [first.id, 2, 3]);
+    assert.notStrictEqual(v2.hash, first.hash);
+    const p = (await pool.query('SELECT created_by, kind, current_version FROM pa_pattern')).rows;
+    assert.deepStrictEqual(p, [{ created_by: 'avi', kind: 'hypothesis', current_version: 3 }]);       // identity unchanged, only current_version moved
+    const v = (await pool.query('SELECT version, title, created_by, definition_hash FROM pa_pattern_version ORDER BY version')).rows;
+    assert.deepStrictEqual(v.map((x) => [x.version, x.title, x.created_by]), [[1, 'A then B', 'avi'], [2, 'wider window', 'sita'], [3, 'wider still', 'avi']]);
+    assert.strictEqual(new Set(v.map((x) => x.definition_hash)).size, 3);
+    const e = (await pool.query('SELECT version FROM pa_evidence ORDER BY version')).rows.map((x) => x.version);
+    assert.deepStrictEqual(e, [1, 2, 3]);
+    // the old versions are untouched
+    assert.strictEqual((await pool.query('SELECT definition FROM pa_pattern_version WHERE version = 1')).rows[0].definition.window, 100);
+  } finally { await pool.end(); }
+});
+
+test('PostgreSQL D2b: unknown pattern, same definition, and a failing save leave the pattern as it was; parallel saves get different versions', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+  const pool = await fresh();
+  try {
+    const first = await saveDraft(pool, cand(), 'avi');
+    await assert.rejects(saveDraft(pool, noKind({ pattern_id: 'PAT-000099', definition: defN(1) }), 'avi'), /does not exist/);
+    await assert.rejects(saveDraft(pool, noKind({ pattern_id: first.id }), 'avi'), /already has this definition as version 1/);
+    // jsonb refuses \u0000: fails at the evidence insert, after the version row and the current_version change; both must roll back
+    await assert.rejects(saveDraft(pool, noKind({ pattern_id: first.id, definition: defN(1), evidence: { stats: { s: 'a\u0000b' }, stat_status: 'ok' } }), 'avi'), /unicode|\\u0000/i);
+    assert.strictEqual((await pool.query('SELECT current_version FROM pa_pattern')).rows[0].current_version, 1);
+    assert.strictEqual((await pool.query('SELECT count(*)::int AS n FROM pa_pattern_version')).rows[0].n, 1);
+    assert.strictEqual((await pool.query('SELECT count(*)::int AS n FROM pa_evidence')).rows[0].n, 1);
+    const both = await Promise.all([1, 2, 3].map((n) => saveDraft(pool, noKind({ pattern_id: first.id, title: `p${n}`, definition: defN(n) }), 'avi')));
+    assert.deepStrictEqual(both.map((x) => x.version).sort(), [2, 3, 4]);
+    assert.strictEqual((await pool.query('SELECT current_version FROM pa_pattern')).rows[0].current_version, 4);
+  } finally { await pool.end(); }
+});
