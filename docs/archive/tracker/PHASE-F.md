@@ -1,0 +1,1 @@
+| F1 | D3 | S | `pa_review_human` table, `human-review.js`: append decision, pin to version and evidence id, second-reviewer rule (PD-18), test | DONE | 2026-12-18 | §6, PD-7 | pa_review_human (append-only, pinned to version and run, tick for verified), human-review.js appendDecision with second-reviewer rule, humanReviews loader; 8 tests, PostgreSQL passes |
