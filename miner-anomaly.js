@@ -12,11 +12,16 @@
 // Raw counts, not an applyCellRule result: a rare pair has a small "both" cell by definition, which the small-cell rule would turn away. Hiding small cells in what is shown is C9d, not here. No p value or q is worked out: this is a lead list, never a finding.
 // A pair is listed when both elements are common (patients with A, and with B, each at least params.min_exposed), expected = A x B / n is at least params.min_expected, and observed both is at most params.rare_ratio x expected.
 // both = 0 is marked never_together. Rank: expected minus observed, high to low, then key. Cap: params.max_items (truncated says if it cut). Returns { examined, listed, truncated, items }. Input is not changed.
+// Row C9d: applyAnomalyCellRule(item, params, opts) is the small-cell rule (PD-10) on ONE listed item (from rankUnexpected or rareCombinations). The minimum cell is never under MIN_CELL (5); params.min_cell may raise it.
+// With opts.mask (the default), a cell under the minimum shows '<5' in table, and when any cell is hidden everything that would give it away is hidden too (null): total, expected, expected_cells, residual, p, q, gap, ratio, exposed counts,
+// low_expected and never_together (a never-together flag says the count is 0). The item stays LISTED: key, pair, direction and table remain, so a rare pair with a hidden observed count is still a lead. Only the owner's own signed-in view may pass mask: false.
+// Returns a new object { key, pair, direction, table, hidden (names of hidden cells), masked, ...the numbers above }; the input is not changed.
 // Self-test: node miner-anomaly.js --selftest
 'use strict';
 
 const { fisherExact, bhFdr } = require('./stats');
 const { countsOf } = require('./miner-assoc');
+const { MIN_CELL } = require('./cascade-strength');
 
 const LOW_EXPECTED = 5;
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -91,7 +96,25 @@ function rareCombinations(items, params) {
   return { examined: items.length, listed: found.length, truncated: found.length > p.max_items, items: found.slice(0, p.max_items) };
 }
 
-module.exports = { pairExpected, rankUnexpected, rareCombinations, LOW_EXPECTED };
+const GIVES_AWAY = ['n', 'observed', 'expected', 'expected_cells', 'residual', 'p', 'q', 'gap', 'ratio', 'exposed_a', 'exposed_b', 'low_expected', 'never_together'];
+
+function applyAnomalyCellRule(item, params, opts) {
+  const p = isObj(params) ? params : {}, o = isObj(opts) ? opts : {};
+  if (!isObj(item) || !isObj(item.cells)) bad('applyAnomalyCellRule needs a listed item with cells');
+  if (p.min_cell !== undefined && (!Number.isInteger(p.min_cell) || p.min_cell < 1)) bad('params.min_cell must be a whole number, 1 or more');
+  const cells = item.cells, names = ['a', 'b', 'c', 'd'];
+  if (!names.every((k) => Number.isInteger(cells[k]) && cells[k] >= 0)) bad('item cells must be whole numbers, 0 or more');
+  const minCell = Math.max(MIN_CELL, p.min_cell === undefined ? MIN_CELL : p.min_cell), mask = o.mask !== false;
+  const hidden = mask ? names.filter((k) => cells[k] < minCell) : [];
+  const out = { ...item };
+  out.table = Object.fromEntries(names.map((k) => [k, hidden.includes(k) ? '<5' : cells[k]]));
+  delete out.cells;
+  if (hidden.length) for (const k of GIVES_AWAY) out[k] = null;
+  out.hidden = hidden; out.masked = mask; out.min_cell = minCell;
+  return out;
+}
+
+module.exports = { pairExpected, rankUnexpected, rareCombinations, applyAnomalyCellRule, LOW_EXPECTED };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -111,5 +134,8 @@ if (require.main === module && process.argv.includes('--selftest')) {
   const raw = (k, both, a_only, b_only, neither) => ({ pair: k, counts: { n: both + a_only + b_only + neither, both, a_only, b_only, neither } });
   const rc = rareCombinations([raw('never', 0, 40, 40, 20), raw('few', 2, 38, 38, 22), raw('fine', 16, 24, 24, 36), raw('uncommon', 0, 5, 40, 55)], { min_exposed: 20, rare_ratio: 0.25, min_expected: 5, max_items: 10 });
   assert.deepStrictEqual([rc.items.map((i) => i.key), rc.items[0].never_together], [['never', 'few'], true]);
+  const mr = applyAnomalyCellRule(rc.items[0], {});
+  assert.deepStrictEqual([mr.table.a, mr.hidden, mr.n, mr.expected, mr.never_together, mr.key], ['<5', ['a'], null, null, null, 'never']);
+  assert.strictEqual(applyAnomalyCellRule(rc.items[0], {}, { mask: false }).table.a, 0);
   console.log('miner-anomaly self-test ok');
 }

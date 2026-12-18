@@ -139,3 +139,47 @@ test('bad parameters, bad counts and bad items are refused; the input is not cha
   assert.throws(() => rareCombinations([{ pair: 'x', counts: { n: 10, both: 2, a_only: 3, b_only: 1, neither: 3 } }], RP), /add up/);
   assert.throws(() => rareCombinations([{ pair: 'x' }], RP), /counts/);
 });
+
+// ---- Row C9d: applyAnomalyCellRule ----
+const { applyAnomalyCellRule } = require('../miner-anomaly');
+const HIDDEN = ['n', 'observed', 'expected', 'expected_cells', 'residual', 'p', 'q', 'gap', 'ratio', 'exposed_a', 'exposed_b', 'low_expected', 'never_together'];
+const rareItem = () => rareCombinations([raw('never', 0, 40, 40, 20)], RP).items[0];
+const unexItem = () => rankUnexpected([mk('more', 30, 10, 10, 50)], P).items[0];
+
+test('a rare item with a hidden observed count is still listed: key and table stay, every giveaway is null', () => {
+  const m = applyAnomalyCellRule(rareItem(), {});
+  assert.deepStrictEqual([m.key, m.table, m.hidden, m.masked], ['never', { a: '<5', b: 40, c: 40, d: 20 }, ['a'], true]);
+  for (const k of HIDDEN) assert.strictEqual(m[k], null, k);
+  assert.ok(!('cells' in m));
+});
+
+test('an unexpected item with a hidden cell loses expected, residual, p, q and the total, and keeps its direction', () => {
+  const it = rankUnexpected([mk('x', 20, 10, 5, 45)], { min_residual: 0, q_max: 1, max_items: 5 }).items[0];
+  const small = { ...it, cells: { a: 20, b: 4, c: 5, d: 45 } };
+  const m = applyAnomalyCellRule(small, {});
+  assert.deepStrictEqual([m.table, m.hidden, m.direction], [{ a: 20, b: '<5', c: 5, d: 45 }, ['b'], 'more']);
+  for (const k of HIDDEN) assert.strictEqual(m[k], null, k);
+});
+
+test('no small cell: nothing is hidden and every number stays', () => {
+  const it = unexItem(), m = applyAnomalyCellRule(it, {});
+  assert.deepStrictEqual([m.table, m.hidden, m.masked], [{ a: 30, b: 10, c: 10, d: 50 }, [], true]);
+  for (const k of HIDDEN) assert.strictEqual(m[k], it[k], k);
+});
+
+test('the minimum cell is never under 5; a higher params.min_cell hides more; a cell of exactly 5 is shown at 5', () => {
+  const it = { ...unexItem(), cells: { a: 5, b: 10, c: 10, d: 50 } };
+  assert.strictEqual(applyAnomalyCellRule(it, { min_cell: 1 }).table.a, 5);
+  assert.strictEqual(applyAnomalyCellRule(it, { min_cell: 1 }).min_cell, 5);
+  assert.deepStrictEqual(applyAnomalyCellRule(it, { min_cell: 8 }).hidden, ['a']);
+  assert.throws(() => applyAnomalyCellRule(it, { min_cell: 0 }), /min_cell/);
+});
+
+test('owner view (mask: false) shows the real counts and numbers; the input is never changed', () => {
+  const it = rareItem(), copy = JSON.parse(JSON.stringify(it));
+  const m = applyAnomalyCellRule(it, {}, { mask: false });
+  assert.deepStrictEqual([m.table.a, m.hidden, m.masked, m.never_together, m.expected], [0, [], false, true, 16]);
+  applyAnomalyCellRule(it, {}); assert.deepStrictEqual(it, copy);
+  assert.throws(() => applyAnomalyCellRule({}, {}), /cells/);
+  assert.throws(() => applyAnomalyCellRule({ cells: { a: 1, b: 2, c: -1, d: 3 } }, {}), /whole numbers/);
+});

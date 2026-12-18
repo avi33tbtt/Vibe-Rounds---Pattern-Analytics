@@ -4,7 +4,6 @@ Status: **OPEN** (waits for "start phase C"). Rules: `TRACKER.md`. Ref files: `P
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| C9d | C9b, C9c | S | `miner-anomaly.js` part 1d: `applyAnomalyCellRule(item, params, opts)`: small-cell rule (PD-10) on an unexpected or rare item: any of the four cells under 5 shows `<5` in a masked view and hides expected, residual, p, q and the total, which would give the cell away; owner view may pass `mask: false`; test | TODO |  | §5.2, PD-10 | min cell never under 5; same masking idea as `applyCellRule`; rare items with a hidden observed count still listed |
 | C9e | C9d | S | `miner-anomaly.js --selftest` and a planted-fixture test: the planted DM2 and HbA1c pair is listed as more often than expected with a hand-checked residual, the no-effect rhinitis and sprain control is not, a never-together pair is listed as rare, the list is capped, the masked view hides small cells | TODO |  | §5.2 | planted fixture in `test/fixtures/planted`; counts from `tools/make-planted.js` data, no new fixture |
 | C10 | C9 | S | `miner-anomaly.js` part 2: patient-level outliers (value, interval) on median/MAD; output is "needs investigation", never a finding | TODO |  | §5.2 |  |
 | C11 | C4, C6, C8, C10 | M | `run.js` + `pa_run` table: run orchestration, parameters, dataset version, test count, run record; selftest | TODO |  | §5.2, §6 |  |
