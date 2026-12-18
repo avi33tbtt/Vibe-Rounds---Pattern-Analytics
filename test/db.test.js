@@ -43,3 +43,54 @@ test('JIT is switched off on every new connection unless DB_JIT=on', () => {
   assert.doesNotThrow(() => on({ query: () => Promise.reject(new Error('no such setting')) }), 'a failed SET never stops the pool');
   assert.strictEqual(connect({ DB_JIT: 'on' }), undefined);
 });
+
+// Row PJ10: statement timeout and pool size for the read-only pool only.
+test('PJ10: the read-only pool gets the default timeout and size; the owner pool is left alone', () => {
+  const sent = [];
+  class Hook { constructor(o) { this.o = o; this.h = {}; this.hooks = []; } on(n, f) { if (n === 'connect') this.hooks.push(f); } }
+  const r = makePools({ env: { DATABASE_URL: URL_RW, DATABASE_READONLY_URL: URL_RO }, Pool: Hook, logger: { warn() {}, error() {} } });
+  assert.deepStrictEqual(r.limits, { statementTimeoutMs: 120000, readonlyPoolMax: 10 });
+  assert.strictEqual(r.readonly.o.max, 10);
+  assert.ok(!('max' in r.pool.o));
+  for (const f of r.readonly.hooks) f({ query: (sql) => { sent.push(sql); return Promise.resolve(); } });
+  assert.deepStrictEqual(sent, ['SET jit = off', 'SET statement_timeout = 120000']);
+  const ownerSent = [];
+  for (const f of r.pool.hooks) f({ query: (sql) => { ownerSent.push(sql); return Promise.resolve(); } });
+  assert.deepStrictEqual(ownerSent, ['SET jit = off'], 'no statement timeout on the owner pool: imports may run long');
+});
+
+test('PJ10: env sets both; a bad value is ignored with a warning, never written into SQL', () => {
+  class Hook { constructor(o) { this.o = o; this.hooks = []; } on(n, f) { if (n === 'connect') this.hooks.push(f); } }
+  const build = (extra) => { const warnings = []; const r = makePools({ env: { DATABASE_URL: URL_RW, DATABASE_READONLY_URL: URL_RO, DB_JIT: 'on', ...extra }, Pool: Hook, logger: { warn: (m) => warnings.push(m), error() {} } }); return { r, warnings }; };
+  const sqlOf = (r) => { const out = []; r.readonly.hooks.forEach((f) => f({ query: (s) => { out.push(s); return Promise.resolve(); } })); return out; };
+  const ok = build({ DB_STATEMENT_TIMEOUT_MS: '30000', DB_READONLY_POOL_MAX: '4' });
+  assert.deepStrictEqual([ok.r.readonly.o.max, sqlOf(ok.r), ok.warnings], [4, ['SET statement_timeout = 30000'], []]);
+  for (const bad of ['0', '999', '3600001', '-5', '1.5', '1e3', 'abc', '120000; DROP TABLE users', '60 s']) {
+    const b = build({ DB_STATEMENT_TIMEOUT_MS: bad, DB_READONLY_POOL_MAX: bad });
+    assert.deepStrictEqual(b.r.limits, { statementTimeoutMs: 120000, readonlyPoolMax: 10 }, bad);
+    assert.deepStrictEqual(sqlOf(b.r), ['SET statement_timeout = 120000'], bad);
+    assert.strictEqual(b.warnings.length, 2, bad);
+  }
+});
+
+test('PJ10: without a separate read-only role nothing is limited; a failed SET never stops the pool', () => {
+  class Hook { constructor(o) { this.o = o; this.hooks = []; } on(n, f) { if (n === 'connect') this.hooks.push(f); } }
+  const r = makePools({ env: { DATABASE_URL: URL_RW, REQUIRE_READONLY: 'false' }, Pool: Hook, logger: { warn() {}, error() {} } });
+  assert.strictEqual(r.readonly, r.pool);
+  assert.ok(!('max' in r.pool.o));
+  const two = makePools({ env: { DATABASE_URL: URL_RW, DATABASE_READONLY_URL: URL_RO }, Pool: Hook, logger: { warn() {}, error() {} } });
+  assert.doesNotThrow(() => two.readonly.hooks.forEach((f) => f({ query: () => Promise.reject(new Error('refused')) })));
+});
+
+test('PJ10: a timed-out query gets a short code and plain words, never the database message', () => {
+  const { dbErrorInfo } = require('../db.js');
+  const e = Object.assign(new Error('canceling statement due to statement timeout; patient p7 HbA1c 9.1'), { code: '57014' });
+  const i = dbErrorInfo(e, 45000);
+  assert.deepStrictEqual([i.code, i.status], ['QUERY_TIMEOUT', 504]);
+  assert.match(i.text, /longer than 45 seconds/);
+  assert.match(i.text, /DB_STATEMENT_TIMEOUT_MS/);
+  assert.ok(!/p7|HbA1c/.test(i.text));
+  assert.strictEqual(dbErrorInfo(Object.assign(new Error('canceling statement due to user request'), { code: '57014' })).code, 'QUERY_CANCELLED');
+  assert.strictEqual(dbErrorInfo(Object.assign(new Error('boom'), { code: '23505' })), null);
+  assert.strictEqual(dbErrorInfo(null), null);
+});

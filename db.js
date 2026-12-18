@@ -1,6 +1,11 @@
 // VibeRounds Pattern Analytics: database pools (row A5a) and read-only guard (row A5b).
 // `pool` owns the tables and is used for sign-in, audit and writes. `readonly` is a SELECT-only role (db-readonly.sql)
 // and is the only pool analytics may use. REQUIRE_READONLY is on unless it is exactly "false" (fail closed).
+// Row PJ10: the read-only pool has a statement timeout and a size, so one query can no longer hold the server for minutes.
+//   DB_STATEMENT_TIMEOUT_MS  whole number, 1000 to 3600000, default 120000 (the same 120 s as db-readonly.sql). Set on every new read-only connection.
+//   DB_READONLY_POOL_MAX     whole number, 1 to 50, default 10 (the pg default). Anything else is ignored with a warning and the default is used.
+//   Only the read-only pool is limited: the owner pool runs imports, which may take longer. When there is no separate read-only role the one pool is the owner pool and
+//   is left alone. dbErrorInfo(e) turns a timed-out query into a short code and plain words (never the database message, which can quote record values).
 // Self-test:  node db.js --selftest
 'use strict';
 
@@ -25,6 +30,18 @@ function sameLogin(a, b) {
   return key(a) === key(b);
 }
 
+const DEFAULTS = Object.freeze({ statementTimeoutMs: 120000, readonlyPoolMax: 10 });
+const LIMITS = Object.freeze({ statementTimeoutMs: [1000, 3600000], readonlyPoolMax: [1, 50] });
+
+function intSetting(env, name, key, logger) {
+  const raw = String(env[name] === undefined ? '' : env[name]).trim();
+  if (raw === '') return DEFAULTS[key];
+  const n = Number(raw), [lo, hi] = LIMITS[key];
+  if (/^\d+$/.test(raw) && Number.isInteger(n) && n >= lo && n <= hi) return n;
+  logger.warn(`${name} must be a whole number from ${lo} to ${hi}; using ${DEFAULTS[key]}.`);
+  return DEFAULTS[key];
+}
+
 // Creating a pool does not connect, so this throws only for wrong settings.
 function makePools({ env = process.env, Pool = require('pg').Pool, logger = console } = {}) {
   const url = (env.DATABASE_URL || '').trim();
@@ -37,16 +54,32 @@ function makePools({ env = process.env, Pool = require('pg').Pool, logger = cons
   if (problem && required) throw new Error(`REQUIRE_READONLY is on: ${problem}`);
   if (problem) logger.warn(`WARNING: ${problem} Analytics would run with the owner connection (synthetic data only).`);
   if (String(env.DB_SSL_INSECURE).toLowerCase() === 'true') logger.warn('WARNING: DB_SSL_INSECURE=true: the database certificate is not checked.');
-  const make = (u) => {
-    const p = new Pool({ connectionString: u, ssl: sslOption(u, env) });
+  const timeoutMs = intSetting(env, 'DB_STATEMENT_TIMEOUT_MS', 'statementTimeoutMs', logger);
+  const poolMax = intSetting(env, 'DB_READONLY_POOL_MAX', 'readonlyPoolMax', logger);
+  const make = (u, limited) => {
+    const p = new Pool({ connectionString: u, ssl: sslOption(u, env), ...(limited ? { max: poolMax } : {}) });
     if (p.on) p.on('error', (e) => logger.error('Database pool error:', e.message));   // an idle client dropping must not stop the server
     // JIT compiling the big date-parsing view costs seconds per query (5.5 s of 5.5 s on 32 000 rows; 0.3 s without it), so it is off per connection.
     // A connect hook, not a startup option: hosted poolers refuse those. DB_JIT=on keeps the server default. A failed SET is ignored.
-    if (p.on && String(env.DB_JIT).trim().toLowerCase() !== 'on') p.on('connect', (c) => { Promise.resolve(c.query('SET jit = off')).catch(() => {}); });
+    // The timeout is a whole number checked above, so it is the one value that may be written into the SET text. A failed SET is ignored: the role keeps its own limit.
+    const jitOff = String(env.DB_JIT).trim().toLowerCase() !== 'on';
+    if (p.on && (jitOff || limited)) p.on('connect', (c) => {
+      const run = (sql) => { Promise.resolve(c.query(sql)).catch(() => {}); };
+      if (jitOff) run('SET jit = off');
+      if (limited) run(`SET statement_timeout = ${timeoutMs}`);
+    });
     return p;
   };
   const pool = make(url);
-  return { pool, readonly: problem ? pool : make(roUrl), isolated: !problem, required };
+  return { pool, readonly: problem ? pool : make(roUrl, true), isolated: !problem, required, limits: { statementTimeoutMs: timeoutMs, readonlyPoolMax: poolMax } };
+}
+
+// A query stopped by the statement timeout (SQLSTATE 57014) -> { code, status, text } in plain words; anything else -> null. The database message is never used.
+function dbErrorInfo(e, timeoutMs = DEFAULTS.statementTimeoutMs) {
+  if (!e || e.code !== '57014') return null;
+  if (!/statement timeout/i.test(String(e.message || ''))) return { code: 'QUERY_CANCELLED', status: 503, text: 'The database cancelled this query.' };
+  const sec = Math.max(1, Math.round(timeoutMs / 1000));
+  return { code: 'QUERY_TIMEOUT', status: 504, text: `The database stopped this query because it ran longer than ${sec} seconds. Try a smaller batch, or ask the administrator to raise DB_STATEMENT_TIMEOUT_MS.` };
 }
 
 // Run with the OWNER pool after the tables exist: takes the sensitive tables away from the read-only role again.
@@ -98,9 +131,12 @@ async function selftest() {
   const p = makePools({ env, Pool: Stub, logger: quiet });
   assert.ok(p.isolated && p.required && p.readonly !== p.pool);
   assert.throws(() => makePools({ env: { DATABASE_URL: env.DATABASE_URL }, Pool: Stub, logger: quiet }), /REQUIRE_READONLY/);
+  assert.deepStrictEqual(p.limits, { statementTimeoutMs: 120000, readonlyPoolMax: 10 });
+  assert.strictEqual(dbErrorInfo({ code: '57014', message: 'canceling statement due to statement timeout' }, 30000).code, 'QUERY_TIMEOUT');
+  assert.strictEqual(dbErrorInfo(new Error('x')), null);
   console.log('db.js selftest: ok');
 }
 
-module.exports = { makePools, sslOption, lockReadonlyRole, checkReadonlyRole, verifyReadonly, SENSITIVE_TABLES };
+module.exports = { DEFAULTS, makePools, dbErrorInfo, sslOption, lockReadonlyRole, checkReadonlyRole, verifyReadonly, SENSITIVE_TABLES };
 
 if (require.main === module && process.argv.includes('--selftest')) selftest().catch((e) => { console.error(e); process.exit(1); });
