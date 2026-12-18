@@ -31,9 +31,9 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 
 ## SNAPSHOT
 
-- Last delivered: F4 (2026-12-19). Review timeline and PD-8 line.
-- **Next row: F5.** All phases unlocked on 2026-12-18 ("unlock all"); rows wait only for their Needs.
-- A, B, M, PF, PP, PJ, N done; rest OPEN.
+- Last delivered: F5 (2026-12-19). Status vocabulary safety test. Phase F done.
+- **Next row: E1.** All phases unlocked on 2026-12-18 ("unlock all"); rows wait only for their Needs.
+- A, B, M, PF, PP, PJ, N, F done; rest OPEN.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16.
 - PD-23, 25, 31 to 34 proposed; PD-35, 36 accepted. Phase IS (CS8) added.
 
@@ -49,7 +49,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 | PJ | Jobs, chunks, progress | `tracker/PHASE-PJ-jobs-progress.md` | DONE | 0 | 0 |
 | N | Test Your Cascade | `tracker/PHASE-N-test-your-cascade.md` | DONE | 0 | 0 |
 | D | Pattern Registry | `tracker/PHASE-D-pattern-registry.md` | OPEN | 6 | 2 |
-| F | Human review | `tracker/PHASE-F-human-review.md` | OPEN | 1 | 0 |
+| F | Human review | `tracker/PHASE-F-human-review.md` | DONE | 0 | 0 |
 | E | AI review | `tracker/PHASE-E-ai-review.md` | OPEN | 4 | 2 |
 | C | Pattern Miner | `tracker/PHASE-C-pattern-miner.md` | OPEN | 12 | 8 |
 | G | Revalidation | `tracker/PHASE-G-revalidation.md` | OPEN | 4 | 1 |
@@ -73,7 +73,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 | K | Links to other apps | `tracker/PHASE-K-links-to-other-apps.md` | OPEN | 3 | 2 |
 | I-cases | De-identified case sharing | `tracker/PHASE-I-cases-de-identified-case-sharing.md` | OPEN | 4 | 2 |
 
-Total 121 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
+Total 120 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
 
 ## Logs
 

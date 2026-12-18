@@ -79,7 +79,7 @@ const LABELS = Object.freeze(['Draft', 'AI Reviewed', 'Human Verified', 'Rejecte
 const KEEPS_VERIFICATION = new Set(['remains_supported', 'stronger_or_new_evidence']);   // a newer run that someone may rely on; every other newer run needs a new decision
 const at = (x) => (x && x.created_at ? new Date(x.created_at).getTime() : 0);
 const latest = (list) => list.map((x, i) => [x, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map((p) => p[0]).pop() || null;
-const whole = (d) => d && text(d.reviewer) && d.created_at && d.evidence_id !== undefined && d.evidence_id !== null && Number.isInteger(d.version);
+const whole = (d) => d && text(d.reviewer) && d.created_at && Number.isFinite(new Date(d.created_at).getTime()) && d.evidence_id !== undefined && d.evidence_id !== null && String(d.evidence_id).trim() !== '' && Number.isInteger(d.version);   // F5: a real time and a non-blank run id too
 
 // input: { version: current version, evidence: [{ id }] of that version in order, reviews: { ai: [{ version, evidence_id, created_at }], human: [{ version, evidence_id, decision, reviewer, created_at }],
 //   revalidations: [{ to_evidence, classification }], anomaly_pending, data_changed } }. Returns { label, basis } or { label: null } when the version has no evidence run.
