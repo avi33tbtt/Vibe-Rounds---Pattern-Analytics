@@ -4,5 +4,4 @@ Status: **OPEN**. Read paths over a batch that never changes after import: measu
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| PF8 | PF7, PF2 | S | `batch-summary.js`: lab-flag counts into the summary the same way | TODO |  | §4 | Same output as `labFlags`: compare in a test |
 | PF9 | PF8, PF3 | S | `elements-routes.js` serves from the summary when its hash is current, else live; reply says `cached` and `computed_at` | TODO |  | §4 | Never serve a stale hash |

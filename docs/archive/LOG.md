@@ -86,3 +86,4 @@
 | 2026-12-18 | N7 | pushed direct | POST /api/cascade/save: server reruns the test, saves a pre-specified Draft (new, new version or evidence only); permission, audit, PostgreSQL test. Next: D3. |
 | 2026-12-18 | D3 | pushed direct | registry.js: lifecycle() with table-driven test of all six states, listPatterns (filters, paging), getPattern; PostgreSQL tests pass. Next: N9. |
 | 2026-12-18 | N9 | pushed direct | cascade-report.js: HTML report of a tested question (definition, dataset version, denominators, state, strata, missingness, limits); 5 tests pass. Route split to N9b. |
+| 2026-12-18 | PF, PJ | pushed direct | Tracker only: phases PF (9 rows, speed) and PJ (11 rows, jobs and progress), rule 10 for all heavy work, two-letter phase codes in tracker.js. Next: PF1. |

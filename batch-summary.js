@@ -6,12 +6,13 @@
 // - get(db, ...) and fresh(db, ...) read with the READ-ONLY pool. Only parameterised SQL.
 // - Counts and labels only: a payload that holds a record key (patient id, resource id, resource JSON, birth date) is refused.
 // - Row PF7: refresh() calculates the dictionary and missingness once per dataset hash and stores them; a different hash recalculates.
-//   Lab flags follow in PF8. The live query stays the fallback (PF9 serves from here only when the hash is current).
+//   Row PF8: lab-flag counts the same way (the shape of /api/elements/labs). The live query stays the fallback (PF9 serves from here only when the hash is current).
 // Self-test: node batch-summary.js --selftest
 'use strict';
 
 const { validSuffix } = require('./fhir-tables');
 const { missingness, datasetVersion } = require('./cce-quality');
+const { labFlags } = require('./cce-flags');
 
 const KINDS = Object.freeze(['dictionary', 'missingness', 'lab_flags']);
 const MAX_BYTES = 2 * 1024 * 1024;
@@ -84,7 +85,7 @@ async function fresh(db, batch, kind, currentHash) {
 }
 
 // Row PF7. The answer parts, in the same shape the elements routes send them.
-const COMPUTED = Object.freeze(['dictionary', 'missingness']);
+const COMPUTED = Object.freeze(['dictionary', 'missingness', 'lab_flags']);
 
 async function calculate(db, batch, kind) {
   checkKey(batch, kind);
@@ -94,6 +95,10 @@ async function calculate(db, batch, kind) {
     return { elements: rows.slice(0, LIMIT), truncated: rows.length > LIMIT };
   }
   if (kind === 'missingness') return { missingness: await missingness(db, batch) };
+  if (kind === 'lab_flags') {   // one entry per lab element, as /api/elements/labs sends it (PF8)
+    const labs = await labFlags(db, batch);
+    return { labs: [...labs.entries()].map(([k, v]) => { const [system, code] = k.split('\n'); return { resource: 'Observation', system, code, flags: v.flags, range_sources: v.range_sources }; }) };
+  }
   throw new Error('This summary is not calculated here yet');
 }
 
@@ -136,7 +141,7 @@ async function selftest() {
   await assert.rejects(put(db, { batch: 'demo', kind: 'dictionary', hash: 'zz', payload: {} }), /Invalid dataset hash/);
   for (const bad of [null, 'text', 7, { a: [{ patient_id: 'p1' }] }, { json_content: {} }, [{ x: { Birth_Date: '1980-01-01' } }]]) await assert.rejects(put(db, { batch: 'demo', kind: 'missingness', hash: H('a'), payload: bad }), /object or an array|counts and labels only/);
   await assert.rejects(put(db, { batch: 'demo', kind: 'missingness', hash: H('a'), payload: { big: 'x'.repeat(MAX_BYTES) } }), /too large/);
-  await assert.rejects(calculate(db, 'demo', 'lab_flags'), /not calculated here yet/);
+  await assert.rejects(calculate(db, 'demo', 'nope'), /Unknown summary kind/);
   await assert.rejects(refresh(db, db, 'x;drop'), /Invalid batch/);
   const { createSchema } = require('./schema');
   register(createSchema());   // passes the schema safety check

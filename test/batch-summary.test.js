@@ -84,6 +84,7 @@ function fakeBatch(state) {   // state.h: what the stored resources hash to; sta
     if (/md5\(/.test(sql)) return { rows: [{ id: 'r1', h: state.h }] };
     if (/^INSERT INTO batch_summary/.test(sql)) { state.stored[`${p[0]}/${p[1]}`] = { batch: p[0], kind: p[1], dataset_hash: p[2], payload: JSON.parse(p[3]), computed_at: new Date(0) }; return { rows: [state.stored[`${p[0]}/${p[1]}`]] }; }
     if (/FROM batch_summary/.test(sql)) { const r = state.stored[`${p[0]}/${p[1]}`]; return { rows: r ? [r] : [] }; }
+    if (/jsonb_build_object\('category'/.test(sql)) { state.calc.push('lab_flags'); return { rows: [{ system: 'http://loinc.org', code: '2951-2', unit: 'mmol/L', value_num: '150', t: null, gender: null, birth_date: null, resource: {} }] }; }
     state.calc.push(/GROUP BY resource, system, code/.test(sql) ? 'dictionary' : 'missingness');
     return { rows: /GROUP BY resource, system, code/.test(sql) ? [{ resource: 'Condition', system: 's', code: 'x', display: 'X', count: 2, patients: 1, time_kinds: [], precisions: [] }] : [{ resource: 'Condition', total: 2, no_time: 0, no_code: 0, numeric_values: 0, no_unit: 0 }] };
   };
@@ -93,20 +94,21 @@ function fakeBatch(state) {   // state.h: what the stored resources hash to; sta
 test('PF7: refresh calculates once per hash, serves the stored summary after, recalculates when the hash differs', async () => {
   const state = { h: 'aa', stored: {}, calc: [] }, db = fakeBatch(state);
   const a = await B.refresh(db, db, 'demo');
-  assert.deepStrictEqual(Object.keys(a.summaries), ['dictionary', 'missingness']);
-  assert.deepStrictEqual([a.summaries.dictionary.cached, a.summaries.missingness.cached], [false, false]);
+  assert.deepStrictEqual(Object.keys(a.summaries), ['dictionary', 'missingness', 'lab_flags']);
+  assert.deepStrictEqual([a.summaries.dictionary.cached, a.summaries.missingness.cached, a.summaries.lab_flags.cached], [false, false, false]);
+  assert.deepStrictEqual(a.summaries.lab_flags.payload, { labs: [{ resource: 'Observation', system: 'http://loinc.org', code: '2951-2', flags: { high: 1 }, range_sources: { 'demo default': 1 } }] });
   assert.strictEqual(a.summaries.dictionary.payload.elements[0].code, 'x');
   assert.strictEqual(a.summaries.dictionary.payload.truncated, false);
   assert.strictEqual(a.summaries.missingness.payload.missingness[0].total, 2);
-  assert.deepStrictEqual(state.calc, ['dictionary', 'missingness']);
+  assert.deepStrictEqual(state.calc, ['dictionary', 'missingness', 'lab_flags']);
   const b = await B.refresh(db, db, 'demo');
-  assert.deepStrictEqual([b.summaries.dictionary.cached, b.summaries.missingness.cached, state.calc.length], [true, true, 2]);   // no new data query
+  assert.deepStrictEqual([b.summaries.dictionary.cached, b.summaries.missingness.cached, b.summaries.lab_flags.cached, state.calc.length], [true, true, true, 3]);   // no new data query
   assert.strictEqual(b.hash, a.hash);
   state.h = 'bb';                                                                                                             // the data changed
   const c = await B.refresh(db, db, 'demo');
-  assert.deepStrictEqual([c.summaries.dictionary.cached, state.calc.length, c.hash === a.hash], [false, 4, false]);
+  assert.deepStrictEqual([c.summaries.dictionary.cached, state.calc.length, c.hash === a.hash], [false, 6, false]);
   assert.strictEqual(state.stored['demo/dictionary'].dataset_hash, c.hash);
-  await assert.rejects(B.refresh(db, db, 'demo', ['lab_flags']), /not calculated here yet/);
+  await assert.rejects(B.refresh(db, db, 'demo', ['nope']), /not calculated here yet/);
 });
 
 test('PF7: PostgreSQL: stored parts equal the live queries; an imported change makes them recalculate', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
@@ -140,7 +142,54 @@ test('PF7: PostgreSQL: stored parts equal the live queries; an imported change m
     assert.notStrictEqual(c.hash, a.hash);
     assert.deepStrictEqual([c.summaries.dictionary.cached, c.summaries.missingness.cached], [false, false]);
     assert.deepStrictEqual(c.summaries.dictionary.payload.elements.map((e) => [e.code, e.count]), [['x1', 2], ['y2', 2]]);
-    assert.strictEqual((await pool.query('SELECT count(*)::int AS n FROM batch_summary WHERE batch = $1', [batch])).rows[0].n, 2);   // replaced, not added
+    assert.strictEqual((await pool.query('SELECT count(*)::int AS n FROM batch_summary WHERE batch = $1', [batch])).rows[0].n, 3);   // dictionary, missingness, lab_flags: replaced, not added
+  } finally {
+    await pool.query(`DROP VIEW IF EXISTS cce_${batch}`);
+    const t = await pool.query('SELECT tablename FROM pg_tables WHERE tablename LIKE $1', [`%${batch}`]);
+    for (const r of t.rows) await pool.query(`DROP TABLE ${r.tablename} CASCADE`);
+    await pool.query('DROP TABLE IF EXISTS batch_summary');
+    await pool.end();
+  }
+});
+
+// Row PF8: stored lab flags are the same as labFlags and as the /api/elements/labs answer.
+test('PF8: PostgreSQL: stored lab_flags equal labFlags and the labs route; a change recalculates', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+  const { Pool } = require('pg');
+  const { ddlFor } = require('../fhir-tables');
+  const { viewSql } = require('../cce');
+  const { labFlags } = require('../cce-flags');
+  const { createApp } = require('../server');
+  const batch = `bslab_${process.pid}`, LOINC = 'http://loinc.org';
+  const pool = new Pool({ connectionString: url });
+  try {
+    await pool.query('DROP TABLE IF EXISTS batch_summary');
+    await B.register(createSchema()).run(pool);
+    for (const sql of ddlFor(batch)) await pool.query(sql);
+    await pool.query(`INSERT INTO fhir_patient_${batch} (fhir_resource_id, patient_id, gender, birth_date) VALUES ('p1', 'p1', 'male', '1980-01-01')`);
+    const obs = (code, value, unit) => JSON.stringify({ code: { coding: [{ system: LOINC, code, display: code }] }, valueQuantity: { value, unit }, effectiveDateTime: '2020-01-01' });
+    for (const [id, o] of [['o1', obs('718-7', 12.5, 'g/dL')], ['o2', obs('718-7', 20, 'g/dL')], ['o3', obs('2951-2', 150, 'mmol/L')]]) {
+      await pool.query(`INSERT INTO fhir_observation_${batch} (fhir_resource_id, patient_id, json_content) VALUES ($1, 'p1', $2)`, [id, o]);
+    }
+    await pool.query(viewSql(batch));
+    const a = await B.refresh(pool, pool, batch, ['lab_flags']);
+    const live = [...(await labFlags(pool, batch)).entries()].map(([k, v]) => { const [system, code] = k.split('\n'); return { resource: 'Observation', system, code, flags: v.flags, range_sources: v.range_sources }; });
+    assert.ok(live.length === 2 && live.every((x) => Object.keys(x.flags).length), 'the fixture produces flags');
+    assert.deepStrictEqual(a.summaries.lab_flags.payload.labs, live);                       // same as labFlags
+    const app = createApp({ env: { AUTH_DISABLED: 'true' }, auditStore: { async init() {}, async append() {} }, logger: { log() {}, warn() {}, error() {} } });
+    app.locals.readonly = pool;
+    const srv = app.listen(0, '127.0.0.1'); await new Promise((r) => srv.once('listening', r));
+    try {
+      const route = await (await fetch(`http://127.0.0.1:${srv.address().port}/api/elements/labs?batch=${batch}`)).json();
+      assert.deepStrictEqual(a.summaries.lab_flags.payload.labs, route.labs);               // same as the route answer
+    } finally { srv.close(); }
+    assert.ok(!JSON.stringify(a.summaries).includes('"p1"'), 'no patient ids');
+    const b = await B.refresh(pool, pool, batch, ['lab_flags']);
+    assert.strictEqual(b.summaries.lab_flags.cached, true);
+    await pool.query(`INSERT INTO fhir_observation_${batch} (fhir_resource_id, patient_id, json_content) VALUES ('o4', 'p1', $1)`, [obs('718-7', 1, 'g/dL')]);
+    const c = await B.refresh(pool, pool, batch, ['lab_flags']);
+    assert.strictEqual(c.summaries.lab_flags.cached, false);
+    const total = (x) => Object.values(x.summaries.lab_flags.payload.labs.find((l) => l.code === '718-7').flags).reduce((s, n) => s + n, 0);
+    assert.deepStrictEqual([total(a), total(c)], [2, 3]);
   } finally {
     await pool.query(`DROP VIEW IF EXISTS cce_${batch}`);
     const t = await pool.query('SELECT tablename FROM pg_tables WHERE tablename LIKE $1', [`%${batch}`]);
