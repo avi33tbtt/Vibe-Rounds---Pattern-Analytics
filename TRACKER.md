@@ -1,7 +1,6 @@
 # VibeRounds Pattern Analytics: Tracker (index)
 
-Prototype. Synthetic or de-identified, approved data only. Not for clinical use.
-Plan index and reference repos: `PLAN.md`.
+Prototype. Synthetic or de-identified, approved data only. Not for clinical use. Plan index: `PLAN.md`.
 
 ## READ THIS FIRST (rules for Claude; this index stays under about 6 KB)
 
@@ -15,12 +14,12 @@ Plan index and reference repos: `PLAN.md`.
 4. **Chunk guard (an `S` row must fit all):** at most about 250 changed lines of source and 120 of test; at most 2 source files plus 1 test file; at most one UI section (about 250 lines of `index.html`) and one new endpoint family; reads at most about 400 lines of other files.
 5. **Pick** the first `TODO` row, in PHASES-table order then row order, whose Needs are all `DONE` and whose phase is OPEN. `LOCKED` phases wait for "start phase X". Rows marked (YOU) are the owner's; never mark them `DONE`.
 6. **Conventions:** single-file modules, `--selftest` per module, parameterised SQL only, scoped read-only views only, every route audited and permission-checked, no new dependency without the owner's OK, no `localStorage` for patient data, no invented clinical content (PD-8). Never weaken a safeguard (consent gate, read-only role, small-cell rule, audit, append-only history, sharing gates).
-7. **Verify lightly:** run only the new or edited tests plus safety tests the row names. Never the whole suite. The LLM is never called in tests (stub). Never claim a pass that was not seen.
+7. **Verify lightly:** run only the new or edited tests plus safety tests the row names. Never the whole suite. The LLM is never called in tests. Never claim an unseen pass.
 8. **Deliver** one zip `pa-<id>-<date>.zip` of repo-relative new and changed files only, always with the phase, archive and log files and this index (snapshot only). Finished row: `node tools/tracker.js done <id> "what was done"` (moves it to the archive). One new log line, 200 characters max. Summary 2 to 4 sentences, then "Extract at the repo root, commit, push." On "push direct": commit, push, log "pushed direct".
-9. Replies short: no recap of finished work, no long code echo. One row in flight at a time.
+9. Replies short: no recap, no long code echo. One row at a time.
 10. **Heavy work** (a row that scans a whole batch, imports, mines, revalidates, compares or calls the LLM; over about 2 s on demo data) never runs inside one request. It runs as a job (`jobs.js`, `chunked.js`): patient-bucket chunks, yield between chunks, progress n of N, cancel, owner-only result, masked partials, `watchJob` bar. Sync only for a cached summary or a few hundred rows. Before PJ1 to PJ4 are DONE, a picked heavy row first gets those Needs (tracker-only session).
 
-Other commands: `status`, `redo <id>`, `skip <id>`, `split <id>`, `start phase <X>`, `unlock all`, `do next x2` (both rows `S` and tiny).
+Other commands: `status`, `redo <id>`, `skip <id>`, `split <id>`, `start phase <X>`, `unlock all`, `do next x2` (two tiny `S`).
 
 Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 
@@ -35,8 +34,8 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 - Last delivered: PJ10 (2026-12-18).
 - **Next row: PJ11** (`tracker/PHASE-PJ-jobs-progress.md`), size S. PJ before N (owner).
 - A, B, M, PF, PP done; PJ, N, D open (D4 on stays LOCKED rows); rest LOCKED.
-- PD-1 to PD-18 and section 3 answers accepted 2026-12-16. Phase I-cases needs "start phase I-cases".
-- PD-23, 25, 31 to 34 proposed; PD-35 accepted.
+- PD-1 to PD-18 and section 3 answers accepted 2026-12-16.
+- PD-23, 25, 31 to 34, 36 proposed; PD-35 accepted. Phase IS (CS8) added, locked.
 
 ## PHASES (release order, §17; "do next" follows this table)
 
@@ -58,6 +57,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 | P | Recurrence | `tracker/PHASE-P-recurrence.md` | LOCKED | 3 | 0 |
 | Q | Unexpected and anomalies | `tracker/PHASE-Q-unexpected-anomalies.md` | LOCKED | 3 | 1 |
 | R | Cascade views and evidence | `tracker/PHASE-R-cascade-views.md` | LOCKED | 4 | 2 |
+| IS | Interestingness Score (triage rank) | `tracker/PHASE-IS-interestingness.md` | LOCKED | 7 | 0 |
 | S | Cascade in review, registry and sharing | `tracker/PHASE-S-cascade-knowledge.md` | LOCKED | 3 | 0 |
 | H | Relationships | `tracker/PHASE-H-relationships.md` | LOCKED | 4 | 2 |
 | T | Incremental discovery | `tracker/PHASE-T-incremental.md` | LOCKED | 2 | 1 |
@@ -73,7 +73,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 | K | Links to other apps | `tracker/PHASE-K-links-to-other-apps.md` | LOCKED | 3 | 2 |
 | I-cases | De-identified case sharing | `tracker/PHASE-I-cases-de-identified-case-sharing.md` | LOCKED | 4 | 2 |
 
-Total 118 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
+Total 125 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
 
 ## Logs
 

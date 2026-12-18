@@ -14,5 +14,7 @@
 | New data | pattern revalidated | G1, T1 |
 | Shared pattern | correct version and evidence | S3 |
 | No-effect pairs | not marked supported | C4, O3 |
+| Strong planted pattern among 5,000 candidates | in the top 20 by Interestingness Score (CS8) | IS4 |
+| Reproducibility and plausibility not yet assessed | score not lowered; shown as Not yet assessed | IS4 |
 
 A cascade counts as complete when all pass. Left out of v1: deep-learning prediction, automated causal inference, treatment recommendations, autonomous decisions, real-time alerts, distributed mining.
