@@ -1,10 +1,10 @@
-// Rows C7a, C7b, C7c tests: patientWindows (windows around an anchor) and changeSummary (pre to post change, sign test), both pure; temporalQuery (aggregate SQL, fake pool; PostgreSQL part needs SMOKE_DATABASE_URL). Run: node --test test/miner-temporal.test.js
+// Rows C7a, C7b, C7c, C7d tests: patientWindows (windows around an anchor) and changeSummary (pre to post change, sign test), both pure; temporalQuery (aggregate SQL, fake pool; PostgreSQL part needs SMOKE_DATABASE_URL); applyTemporalCellRule (small-cell rule, PD-10). Run: node --test test/miner-temporal.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, CLASSES } = require('../miner-temporal');
+const { patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, applyTemporalCellRule, CLASSES } = require('../miner-temporal');
 
 const ev = (t, kind = 'onset', precision = 'day') => ({ t, kind, precision });
 const lab = (t, value, kind = 'onset', precision = 'day', unit = '%') => ({ t, kind, precision, value, unit });
@@ -310,4 +310,63 @@ test('C7c on PostgreSQL: the aggregates equal patientWindows plus changeSummary 
     }
     assert.deepStrictEqual(seen[0], [6, 1, 2, 2, 3, 1]);   // not a vacuous match, hand count of the first run: pairs p01 p06 p08 p12 p13 p14; only pre p02; only post p03 p09; up p12 p14; down p01 p06 p08; unchanged p13
   } finally { await pool.query('DROP TABLE IF EXISTS cce_c7ctest').catch(() => {}); await pool.end(); }
+});
+
+// ---- Row C7d: applyTemporalCellRule ----
+const TR = { min_pairs: 20 };
+const big = (o = {}) => { const r = { n_patients: 0, n_pairs: 40, only_pre: 10, only_post: 8, neither: 12, up: 25, down: 10, unchanged: 5, median_change: -0.5, q1: -1, q3: 0.5, ...o }; r.n_patients = r.n_pairs + r.only_pre + r.only_post + r.neither; return r; };
+const mkSum = (o) => { const r = big(o); return { ...r, n_tested: r.up + r.down, ties_left_out: r.unchanged }; };
+
+test('C7d: enough pairs and no count under 5: ready, everything shown, cells handed on', () => {
+  const r = applyTemporalCellRule(mkSum(), TR);
+  assert.deepStrictEqual([r.ok, r.status, r.reasons, r.min_pairs], [true, null, [], 20]);
+  assert.deepStrictEqual(r.table, { n_pairs: 40, up: 25, down: 10, unchanged: 5, only_pre: 10, only_post: 8, neither: 12 });
+  assert.deepStrictEqual([r.n_patients, r.n_tested, r.ties_left_out, r.median_change, r.q1, r.q3, r.direction], [70, 35, 5, -0.5, -1, 0.5, 'up']);
+  assert.ok(r.p > 0 && r.p < 0.05);
+  assert.deepStrictEqual(r.cells, { n_pairs: 40, up: 25, down: 10, unchanged: 5 });
+});
+
+test('C7d: pairs under the minimum give insufficient_data and no cells or statistics, with the small counts masked', () => {
+  const r = applyTemporalCellRule(mkSum({ n_pairs: 3, up: 2, down: 1, unchanged: 0 }), TR);
+  assert.deepStrictEqual([r.ok, r.status, r.reasons, r.cells], [false, 'insufficient_data', ['too_few_pairs'], null]);
+  assert.deepStrictEqual([r.table.n_pairs, r.table.up, r.table.down, r.table.unchanged], ['<5', '<5', '<5', '<5']);
+  assert.deepStrictEqual([r.n_patients, r.n_tested, r.median_change, r.q1, r.q3, r.p, r.direction], [null, null, null, null, null, null, null]);
+  const own = applyTemporalCellRule(mkSum({ n_pairs: 3, up: 2, down: 1, unchanged: 0 }), TR, { mask: false });
+  assert.deepStrictEqual([own.table.n_pairs, own.table.up, own.n_patients, own.status, own.median_change, own.p, own.cells], [3, 2, 33, 'insufficient_data', null, null, null]);   // owner sees counts, still no statistics
+});
+
+test('C7d: the minimum is never under 5, whatever the parameter says; exactly 5 pairs is not under it', () => {
+  const five = { n_pairs: 5, up: 5, down: 0, unchanged: 0, only_pre: 6, only_post: 6, neither: 6 };
+  assert.strictEqual(applyTemporalCellRule(mkSum({ ...five, n_pairs: 4, up: 4 }), { min_pairs: 1 }).ok, false);
+  assert.strictEqual(applyTemporalCellRule(mkSum(five), { min_pairs: 1 }).ok, true);
+  assert.strictEqual(applyTemporalCellRule(mkSum(five), { min_pairs: 6 }).ok, false);
+  assert.strictEqual(applyTemporalCellRule(mkSum(five), { min_pairs: 5 }).min_pairs, 5);
+});
+
+test('C7d: a direction of 0 beside a large other one is not a small cell: statistics run, but a masked view hides them with the 0', () => {
+  const s = mkSum({ n_pairs: 30, up: 30, down: 0, unchanged: 0 });
+  const own = applyTemporalCellRule(s, TR, { mask: false });
+  assert.deepStrictEqual([own.ok, own.direction, own.cells, own.median_change], [true, 'up', { n_pairs: 30, up: 30, down: 0, unchanged: 0 }, -0.5]);
+  const m = applyTemporalCellRule(s, TR);
+  assert.deepStrictEqual([m.ok, m.status, m.cells], [true, null, { n_pairs: 30, up: 30, down: 0, unchanged: 0 }]);   // the statistics may run on the cells
+  assert.deepStrictEqual([m.table.up, m.table.down, m.table.unchanged], [30, '<5', '<5']);
+  assert.deepStrictEqual([m.n_patients, m.n_tested, m.ties_left_out, m.median_change, m.q1, m.q3, m.p, m.direction], [null, null, null, null, null, null, null, null]);   // nothing that gives the 0 away
+});
+
+test('C7d: a small left-out count also hides the totals and statistics in a masked view (n_patients would give it away)', () => {
+  const m = applyTemporalCellRule(mkSum({ neither: 2 }), TR);
+  assert.deepStrictEqual([m.ok, m.table.neither, m.table.only_pre, m.n_patients, m.median_change, m.p], [true, '<5', 10, null, null, null]);
+  const own = applyTemporalCellRule(mkSum({ neither: 2 }), TR, { mask: false });
+  assert.deepStrictEqual([own.table.neither, own.n_patients, own.median_change, own.direction], [2, 60, -0.5, 'up']);
+});
+
+test('C7d: works on a changeSummary result, refuses bad parameters and bad summaries', () => {
+  const pairs = Array.from({ length: 30 }, (_, i) => pr(8, i < 20 ? 7 : i < 27 ? 9 : 8)).concat(Array.from({ length: 6 }, () => pr(8, null)), Array.from({ length: 6 }, () => pr(null, 6)), Array.from({ length: 6 }, () => pr(null, null)));
+  const sum = changeSummary(pairs, U);
+  const own = applyTemporalCellRule(sum, TR, { mask: false });
+  assert.deepStrictEqual([own.ok, own.cells, own.n_patients, own.direction, own.median_change], [true, { n_pairs: 30, up: 7, down: 20, unchanged: 3 }, 48, 'down', -1]);
+  const r = applyTemporalCellRule(sum, TR);
+  assert.deepStrictEqual([r.ok, r.table.unchanged, r.n_patients, r.direction, r.median_change], [true, '<5', null, null, null]);   // 3 unchanged are hidden, so is everything that rests on them
+  for (const f of [() => applyTemporalCellRule(mkSum(), {}), () => applyTemporalCellRule(mkSum(), { min_pairs: 0 }), () => applyTemporalCellRule(mkSum(), { min_pairs: 2.5 }), () => applyTemporalCellRule(null, TR), () => applyTemporalCellRule(mkSum({ up: 1 }), TR), () => applyTemporalCellRule({ n_pairs: 1 }, TR)])
+    assert.throws(f, { code: 'invalid' });
 });

@@ -9,13 +9,17 @@
 // (anchor_status no_anchor, anchor_no_time or anchor_too_coarse) nothing can be placed: every value is counted in unplaced and pre and post are null. Malformed input (bad kind, precision, date, value) is refused, not guessed.
 // pre = the latest value before the anchor, post = the earliest after it, each { value, unit, days (distance from the anchor in days), tied } where tied is true when several values share that day and time text
 // (then the smaller value is taken, a fixed rule, and tied says so). Returns { anchor_status, counts, unplaced, pre, post }. counts add up with unplaced to the number of values: no value is dropped without a count.
-// Descriptive of order of recording in this dataset, crude and unadjusted: no cause is implied (PD-9). Row C7d adds the small-cell rule.
-// Row C7c: temporalQuery(batch, anchor, lab, params) gives { text, values }: ONE parameterised SELECT over cce_<batch> that does what patientWindows and changeSummary do, inside the database, and returns one row of aggregates only:
+// Descriptive of order of recording in this dataset, crude and unadjusted: no cause is implied (PD-9). // Row C7c: temporalQuery(batch, anchor, lab, params) gives { text, values }: ONE parameterised SELECT over cce_<batch> that does what patientWindows and changeSummary do, inside the database, and returns one row of aggregates only:
 // { n_patients, n_pairs, only_pre, only_post, neither, up, down, unchanged, median_change, q1, q3 }. No patient id, date or value leaves the database. anchor and lab are plain elements { system, code } (value rules, episode counts are refused).
 // Per patient the anchor is the FIRST dated row of the anchor element (as in miner-seq.js); it is usable only at day or instant precision. Lab rows count when they have a number, the run's unit, a time at day or instant precision, an equal kind
 // (or a pair the run lists), are not on the anchor day and are at most window_days away. pre = nearest before (ties: later time text, then smaller value), post = nearest after (ties: earlier time text, then smaller value), time text compared bytewise (COLLATE "C").
 // Patients without an anchor, or with no usable lab value either side, are counted in neither / only_pre / only_post, so n_pairs + only_pre + only_post + neither = n_patients. Run it with the read-only pool (getReadonly), SELECT only.
 // temporalSummaryOf(row) checks that row and gives the same shape as changeSummary (with the exact sign test done here, from up and down); temporal(db, ...) runs both.
+// Row C7d: applyTemporalCellRule(summary, params, opts) is the small-cell rule (PD-10) on a summary (the changeSummary / temporalSummaryOf shape). Two separate things:
+// STATUS: insufficient_data (reason too_few_pairs; cells and every statistic null) when n_pairs is under the minimum pairs: params.min_pairs (whole number, 1 or more, passed in), and never lower than MIN_CELL (5, cascade-strength.js) whatever the parameter says.
+// A direction that is 0 beside a large other one is NOT a small cell: the statistics may run. DISPLAY: with opts.mask (the default) every count under 5 shows as '<5' (a 0 too): n_pairs, up, down, unchanged and the left-out only_pre, only_post, neither.
+// Whenever one is hidden, n_patients (the sum of the others), n_tested and ties_left_out are null, and so are median_change, q1, q3, p and direction: they would give a hidden count away or rest on it. Only the owner's own signed-in view may pass mask: false.
+// With a status ok and no hidden count the summary statistics are handed on; cells (n_pairs, up, down, unchanged, whole numbers) are given when ok, for the statistics rows that follow. Counts only: no patient, date or value is ever involved.
 // changeSummary(pairs, params) (row C7b): pairs = one { pre, post } per patient, each side null or { value, unit } (the pre and post that patientWindows gives). params: unit (text, every value must be in it, units never converted);
 //   tolerance: optional, 0 or more, default 0: a change whose size is at most the tolerance counts as unchanged. Change = post minus pre, rounded to 10 decimals so float noise cannot make a change.
 // Only patients with BOTH a pre and a post value are pairs. Patients with only pre, only post or neither are counted (only_pre, only_post, neither), never dropped. n_patients = every entry.
@@ -28,6 +32,7 @@
 const { dayNumber } = require('./miner-seq');
 const { signTest, median } = require('./stats');
 const { validSuffix } = require('./fhir-tables');
+const { MIN_CELL, hide } = require('./cascade-strength');
 
 const CLASSES = ['pre', 'at_anchor', 'post', 'outside', 'no_value', 'unit_mismatch', 'no_time', 'kind_mismatch', 'too_coarse'];
 const PRECISIONS = ['year', 'month', 'day', 'instant'];
@@ -201,7 +206,24 @@ async function temporal(db, batch, anchor, lab, params) {
   return temporalSummaryOf(r.rows[0]);
 }
 
-module.exports = { patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, CLASSES };
+const SHOWN = ['n_pairs', 'up', 'down', 'unchanged', 'only_pre', 'only_post', 'neither'];
+function applyTemporalCellRule(summary, params, opts) {
+  const c = temporalSummaryOf(summary), p = isObj(params) ? params : {}, o = isObj(opts) ? opts : {};
+  if (!whole(p.min_pairs, 1)) bad('params.min_pairs must be a whole number, 1 or more');
+  const minPairs = Math.max(MIN_CELL, p.min_pairs), mask = o.mask !== false;
+  const reasons = c.n_pairs < minPairs ? ['too_few_pairs'] : [];
+  const ok = reasons.length === 0;
+  const hidden = mask && SHOWN.some((k) => c[k] < MIN_CELL);
+  const table = Object.fromEntries(SHOWN.map((k) => [k, mask ? hide(c[k]) : c[k]]));
+  const stats = ok && !hidden;
+  return { ok, status: ok ? null : 'insufficient_data', reasons, min_pairs: minPairs, table,
+    n_patients: hidden ? null : c.n_patients, n_tested: hidden ? null : c.n_tested, ties_left_out: hidden ? null : c.ties_left_out,
+    median_change: stats ? c.median_change : null, q1: stats ? c.q1 : null, q3: stats ? c.q3 : null,
+    p: stats ? c.p : null, p_method: c.p_method, direction: stats ? c.direction : null,
+    cells: ok ? { n_pairs: c.n_pairs, up: c.up, down: c.down, unchanged: c.unchanged } : null };
+}
+
+module.exports = { patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, applyTemporalCellRule, CLASSES };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
