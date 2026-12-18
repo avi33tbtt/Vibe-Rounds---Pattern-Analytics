@@ -29,3 +29,13 @@ BEGIN
     IF to_regclass('public.' || t) IS NOT NULL THEN EXECUTE format('REVOKE ALL ON public.%I FROM pa_readonly', t); END IF;
   END LOOP;
 END $$;
+
+-- Stored batch summaries (row PF6): the read-only role reads them and never writes them. The default grants above already give SELECT
+-- on the table when the app creates it; this repeats it for a table that exists now and removes any write right.
+DO $$
+BEGIN
+  IF to_regclass('public.batch_summary') IS NOT NULL THEN
+    GRANT SELECT ON public.batch_summary TO pa_readonly;
+    REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON public.batch_summary FROM pa_readonly;
+  END IF;
+END $$;

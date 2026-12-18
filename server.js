@@ -12,6 +12,7 @@ const security = require('./security');
 const db = require('./db');
 const { schema } = require('./schema');
 require('./registry-schema').register(schema);   // pattern registry tables (row D1)
+require('./batch-summary').register(schema);     // stored batch summaries (row PF6)
 
 const APP_NAME = 'VibeRounds Pattern Analytics';
 const APP_VERSION = require('./package.json').version;
