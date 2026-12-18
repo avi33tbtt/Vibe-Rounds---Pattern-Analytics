@@ -13,7 +13,7 @@ const ROOT = path.join(__dirname, '..');
 const HEAVY = ['loadBatch', 'testBatch', 'buildReport'];
 // file -> { call: removing row }
 const LEGACY = {
-  'cascade-routes.js': { loadBatch: 'PJ12' },
+  'cascade-routes.js': { loadBatch: 'PJ12d' },
 };
 
 const code = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/\/\/.*$/, '')).join('\n');

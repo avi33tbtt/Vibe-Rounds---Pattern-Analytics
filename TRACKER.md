@@ -32,7 +32,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 ## SNAPSHOT
 
 - Last delivered: PJ11 (2026-12-18).
-- **Next row: PJ12** (`tracker/PHASE-PJ-jobs-progress.md`), size S. PJ before N (owner).
+- **Next row: PJ12a** (`tracker/PHASE-PJ-jobs-progress.md`), size S. PJ before N (owner).
 - A, B, M, PF, PP done; PJ, N, D open (D4 on stays LOCKED rows); rest LOCKED.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16.
 - PD-23, 25, 31 to 34 proposed; PD-35, 36 accepted. Phase IS (CS8) added, locked.
@@ -46,7 +46,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 | M | Cascade event foundation | `tracker/PHASE-M-cascade-foundation.md` | DONE | 0 | 0 |
 | PF | Speed, elements and summaries | `tracker/PHASE-PF-speed-elements.md` | DONE | 0 | 0 |
 | PP | Populations: list, details, delete | `tracker/PHASE-PP-populations.md` | DONE | 0 | 0 |
-| PJ | Jobs, chunks, progress | `tracker/PHASE-PJ-jobs-progress.md` | OPEN | 7 | 0 |
+| PJ | Jobs, chunks, progress | `tracker/PHASE-PJ-jobs-progress.md` | OPEN | 5 | 0 |
 | N | Test Your Cascade | `tracker/PHASE-N-test-your-cascade.md` | OPEN | 3 | 0 |
 | D | Pattern Registry | `tracker/PHASE-D-pattern-registry.md` | OPEN | 6 | 2 |
 | F | Human review | `tracker/PHASE-F-human-review.md` | LOCKED | 5 | 1 |
@@ -73,7 +73,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 | K | Links to other apps | `tracker/PHASE-K-links-to-other-apps.md` | LOCKED | 3 | 2 |
 | I-cases | De-identified case sharing | `tracker/PHASE-I-cases-de-identified-case-sharing.md` | LOCKED | 4 | 2 |
 
-Total 125 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
+Total 129 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
 
 ## Logs
 
