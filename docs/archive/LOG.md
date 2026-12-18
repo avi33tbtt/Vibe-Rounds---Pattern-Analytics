@@ -93,3 +93,4 @@
 | 2026-12-18 | PF4 | pushed direct | Elements tab shows the dictionary first; lab flags and missingness fill in with own notes and errors; fake-DOM tests (also fail if dictionary waits for labs). Next: PF5. |
 | 2026-12-18 | PF5 | pushed direct | Tracker only: PF5 was bigger than one chunk (4 test files, shared cache, two tabs). Split into PF5a (cache and Elements tab), PF5b (cascade tab), PF5c (parts required). Next: PF5a. |
 | 2026-12-18 | PF5a | pushed direct | index.html: shared ElementData cache (5 min, fresh batch list, cleared after import, failures not cached, read-only JSON); Elements tab uses it; Reload button; 11 tests pass. Next: PF5b. |
+| 2026-12-18 | PF5b | pushed direct | Test Cascade tab: codes from ElementData.dictionary, quality rows from ElementData.missingness, no whole answer; cascade-ui test stub serves parts; 23 tests pass. Next: PF5c. |

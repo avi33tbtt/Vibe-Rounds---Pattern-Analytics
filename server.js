@@ -79,10 +79,27 @@ function createApp({ auditStore, authStore, getPool = () => null, env = process.
   return app;
 }
 
+// Row PERF1: a stored batch keeps the view it was imported with, so a faster view definition only reaches it when the view is made again.
+// At start every cce_<batch> view is re-created from the current definition (CREATE OR REPLACE keeps its owner and grants; no data is touched).
+// One batch failing is logged by name and skipped: it never stops the server.
+async function refreshViews(pool, { logger = console } = {}) {
+  const { viewSql } = require('./cce');
+  const { validSuffix } = require('./fhir-tables');
+  const { BATCHES_SQL } = require('./elements-routes');
+  let done = 0, failed = 0;
+  for (const { batch } of (await pool.query(BATCHES_SQL)).rows) {
+    if (!validSuffix(batch)) continue;
+    try { await pool.query(viewSql(batch)); done++; } catch (e) { failed++; logger.warn('View not refreshed for a batch:', e.code || e.name); }
+  }
+  if (done || failed) logger.log(`Element views refreshed: ${done}${failed ? `, failed: ${failed}` : ''}`);
+  return { done, failed };
+}
+
 // Order matters: the app's tables, then the sign-in and audit tables, then the read-only check (it needs them to exist).
 async function initDatabase(app, pools, { steps = schema, logger = console } = {}) {
   await steps.run(pools.pool);
   await app.locals.security.ready();
+  await refreshViews(pools.pool, { logger }).catch((e) => logger.warn('Element views not refreshed:', e.code || e.name));
   await db.verifyReadonly(pools, logger);
   app.locals.readonly = pools.readonly;          // the only pool analytics may use
 }
@@ -140,7 +157,7 @@ async function selftest() {
   console.log('server.js selftest: ok');
 }
 
-module.exports = { createApp, initDatabase, start, APP_NAME, APP_VERSION };
+module.exports = { createApp, initDatabase, refreshViews, start, APP_NAME, APP_VERSION };
 
 if (require.main === module) {
   if (process.argv.includes('--selftest')) selftest().catch((e) => { console.error(e); process.exit(1); });
