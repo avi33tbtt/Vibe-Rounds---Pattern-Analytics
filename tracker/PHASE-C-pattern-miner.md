@@ -4,7 +4,10 @@ Status: **OPEN** (waits for "start phase C"). Rules: `TRACKER.md`. Ref files: `P
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| C4 | C3 | L | `miner-assoc.js` part 2: statistics, FDR across run, status assignment; planted-fixture test | TODO |  | §5.2, PD-11 |  |
+| C4a | C3c | S | `miner-assoc.js` part 2a: `assocStats(cells)` for one ready pair: support, confidence, lift, odds ratio with 95% CI (Woolf, Haldane) and Fisher exact p when any cell is under 10 (otherwise the normal-approximation p of the log odds ratio, stated); pure; hand-checked test | TODO |  | §5.2 | reuse `stats.js`; refuse cells from a pair that is not ready |
+| C4b | C4a | S | `miner-assoc.js` part 2b: `adjustRun(results)`: number of tests, BH-FDR q across the pairs that were tested (insufficient_data pairs are counted as not tested and listed), input order kept; test | TODO |  | §5.2, PD-11 | the test count is stored with the run |
+| C4c | C4b | S | `miner-assoc.js` part 2c: `assignStatus(result, params)`: supported (q below q_max and lift at or above lift_min or at or below lift_max), weak, unsupported, insufficient_data, from run parameters only; test of every branch | TODO |  | §5.2, PD-9, PD-11 | association only, never causal wording |
+| C4d | C4c | S | `test/miner-assoc-planted.test.js`: candidates, counts from the planted fixture bundle, stats, q and status against `expected.json` (planted, order, no-effect and small-cell pairs) | TODO |  | §3 Q3 | counts built in memory from the fixture; no database |
 | C5 | C2, C0 | M | `miner-seq.js` part 1: first-A-then-first-B within window; counts for before, after, same day, neither | TODO |  | §5.2, PD-12 |  |
 | C6 | C5, C1 | S | `miner-seq.js` part 2: direction ratio, sign test, status; planted test incl. day-precision ties | TODO |  | §5.2 |  |
 | C7 | C2, C0 | M | `miner-temporal.js` part 1: pre/post windows around an anchor event for a lab series | TODO |  | §5.2 |  |
