@@ -135,3 +135,4 @@
 | 2026-12-18 | fix | pushed direct | cascade-strata.js: a stratum with an empty 2x2 table has no odds ratio; direction() returned a TypeError (found by the error log). Now not assessable. Test added. |
 | 2026-12-18 | N11, unlock all | pushed direct | flagship-e2e.test.js: A and B answer, strata, report, rerun compare; PostgreSQL passes. All phases unlocked. Next: F1. |
 | 2026-12-18 | N10 | pushed direct | POST /api/cascade/rerun/start: saved definition on a second batch as a job; both results kept; direction and size compared. Next: none eligible (N11 needs C15). |
+| 2026-12-18 | F1 | pushed direct | human-review.js: pa_review_human append-only, pinned to version and run; verify needs tick; second-reviewer rule; humanReviews loader. 8 tests, PG ok. Next: F2. |

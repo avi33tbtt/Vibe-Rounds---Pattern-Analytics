@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | E2b | pushed direct | ai-review-gate.js: switch (off by default), PDISC-1 acceptance per session, single-use preview hash bound to session, pattern, version, run. Selftest, 6 tests. Next: E2c. |
 | 2026-12-19 | E2a | pushed direct | ai-review.js: append-only pa_review_ai pinned to current version and latest run; ok or error rows; loader. Selftest, 5 tests (PG skipped). Next: E2b. |
 | 2026-12-19 | E2 split | zip (push blocked) | Tracker only: E2 (M) split into E2a table, E2b gate, E2c preview route, E2d result route (all S). Next: E2a. |
 | 2026-12-19 | E1 | zip (push blocked) | ai-review-schema.js: aggregate-only input builder, reply checker (shape, codes in input, causal and citation flags), schema, instructions. Selftest, 7 tests. Next: E2 (M, split first). |
@@ -12,4 +13,3 @@
 | 2026-12-19 | F3a | zip (push blocked) | Review tab: human review form (ids, decision, limitations tick, note) posts to the F2 route; result and error lines; textContent only. 8 tests. Next: F3b. |
 | 2026-12-18 | F3 split | pushed direct | Tracker only: F3 (M) split into F3a form shell, F3b evidence summary, F3c AI panel (all S); F4 now needs F3c. Next: F3a. |
 | 2026-12-18 | F2 | pushed direct | human-review-routes.js: POST /api/patterns/:id/human-review, reviewer from sign-in, errors 400/403/404/409, audit ids only. 5 tests. Next: F3 (M, split first). |
-| 2026-12-18 | F1 | pushed direct | human-review.js: pa_review_human append-only, pinned to version and run; verify needs tick; second-reviewer rule; humanReviews loader. 8 tests, PG ok. Next: F2. |
