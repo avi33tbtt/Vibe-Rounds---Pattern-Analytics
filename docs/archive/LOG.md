@@ -155,3 +155,5 @@
 | 2026-12-19 | E3c | pushed direct | Review tab: Preview button posts to ai-preview, shows exact request, hash and run read-only; AiPreview.last(). 5 tests, 46 UI tests pass. Next: E3d. |
 | 2026-12-19 | E3d | pushed direct | AiWire in page: build model request from previewed instructions and input only (key in header), extract reply text with plain failures. Pure. 6 tests, 52 UI pass. Next: E3e. |
 | 2026-12-19 | E3e | pushed direct | Review tab: Send calls the model from the browser with the previewed request, posts hash, model and reply to ai-result; cancel, failure states. 9 tests. Next: E3f. |
+| 2026-12-19 | E4 | pushed direct | Stale rule: loader marks AI reviews stale in SQL (version or latest run changed, not stored); lifecycle ignores stale and error rows. 5 tests. Phase E done. |
+| 2026-12-19 | E3f | pushed direct | Result card after send: ok or error row, plausibility, flags, errors, advisory; refreshes AI panel and timeline (this review only: no read route yet). 4 tests. Next: E4. |
