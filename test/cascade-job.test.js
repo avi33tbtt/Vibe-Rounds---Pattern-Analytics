@@ -222,3 +222,24 @@ test('save/start needs patterns:run, and the sync save route is gone', () => {
   assert.strictEqual(requiredPermission('POST', '/api/cascade/save/start'), 'patterns:run');
   assert.notStrictEqual(requiredPermission('POST', '/api/cascade/save'), 'patterns:run');
 });
+
+test('a failed job logs the error name and where it happened, never the message', async () => {
+  const lines = [];
+  const logger = { log() {}, warn() {}, error: (...a) => lines.push(a.join(' ')) };
+  const boom = { query: async (sql) => { if (/pg_class/.test(sql)) return { rows: [{ batch: 'demo' }] }; const e = new TypeError('secret-patient-value is not a function'); throw e; } };
+  const app = express();
+  app.use((req, res, next) => { req.user = { email: 'a@example.org', role: 'user' }; next(); });
+  C.register(app, { getReadonly: () => boom, logger });
+  J.register(app, { logger: quiet });
+  const srv = app.listen(0, '127.0.0.1');
+  await new Promise((r) => srv.once('listening', r));
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  try {
+    const r = await (await fetch(`${base}/api/cascade/test/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ batch: 'demo', hypothesis: HYP }) })).json();
+    let j; for (let i = 0; i < 200; i++) { j = (await (await fetch(`${base}/api/jobs/${r.job_id}`)).json()).job; if (j.state !== 'running') break; await new Promise((x) => setTimeout(x, 5)); }
+    assert.deepStrictEqual([j.state, j.error], ['failed', 'CASCADE_FAILED']);
+  } finally { srv.close(); }
+  const line = lines.find((l) => /Cascade test job failed/.test(l));
+  assert.ok(line && /TypeError/.test(line) && /cascade-test\.js:\d+:\d+/.test(line), line);
+  assert.ok(!/secret-patient-value/.test(line), 'the message is not logged');
+});

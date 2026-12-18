@@ -73,6 +73,8 @@ function candidateOf(body, out, hypothesis) {
 
 // The job: read the batch one patient bucket at a time (progress n of N, cancel between buckets), then run the same answer() as the sync route.
 // Only the read is chunked here: the alternative orders and strata still need every event, so they run in the last step on what was read.
+// The code locations of an error (file:line:column of each frame, never the message), so a failure can be found without logging record values.
+const whereOf = (e) => (e && typeof e.stack === 'string' ? e.stack.split('\n').filter((l) => /^\s+at /.test(l)).slice(0, 6).map((l) => l.trim().replace(/^at\s+/, '').replace(/\(?[^\s()]*[\\/]([^\\/\s()]+:\d+:\d+)\)?/, '($1)')).join(' < ') : '');
 const JOB_STEPS = ['load', 'analyze'];
 const SAVE_STEPS = ['load', 'analyze', 'save'];
 async function runTestJob({ registry, id, db, batch, hypothesis, busy, logger, buckets = DEFAULT_BUCKETS, compute = answer, save = null }) {   // compute: answer (the test) or examples (PJ12b); save(out): the last step of the save job (PJ12d)
@@ -96,7 +98,7 @@ async function runTestJob({ registry, id, db, batch, hypothesis, busy, logger, b
     registry.finish(id, { batch, label: out.label, answer_state: out.answer_state, saved });
   } catch (e) {
     if (e && e.saveCode) { registry.fail(id, e.saveCode); return; }   // a refused save: plain code, nothing was written
-    logger.error('Cascade test job failed:', e.code || e.name);   // the message can quote record values
+    logger.error('Cascade test job failed:', e.code || e.name, whereOf(e));   // the message can quote record values, so only the code and the places in the code are logged
     registry.fail(id, 'CASCADE_FAILED');
   } finally {
     const n = (busy.get(batch) || 1) - 1;
@@ -157,4 +159,4 @@ function register(app, { getReadonly = () => null, getPool = () => null, logger 
   startJob('/api/cascade/save/start', 'cascade-save', answer, true);
 }
 
-module.exports = { EXAMPLE_CAP, JOB_STEPS, SAVE_STEPS, answer, examples, runTestJob, register };
+module.exports = { EXAMPLE_CAP, JOB_STEPS, SAVE_STEPS, whereOf, answer, examples, runTestJob, register };
