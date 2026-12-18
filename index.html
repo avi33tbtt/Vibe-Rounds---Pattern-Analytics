@@ -280,6 +280,16 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <p><button type="button" id="ai-send-btn" disabled>Send previewed request</button> <button type="button" id="ai-send-cancel" hidden>Cancel</button></p>
 <p id="ai-send-status" role="status" aria-live="polite"></p>
 <p id="ai-send-error" role="alert"></p>
+<div id="ai-res" hidden aria-labelledby="ai-res-h">
+<h4 id="ai-res-h">AI review result (advisory only)</h4>
+<p id="ai-res-state"></p>
+<p id="ai-res-plaus"></p>
+<h5 id="ai-res-flags-h" hidden>Wording to check</h5>
+<ul id="ai-res-flags" hidden></ul>
+<h5 id="ai-res-errors-h" hidden>Why the reply was not accepted</h5>
+<ul id="ai-res-errors" hidden></ul>
+<p class="hint">This is a model's opinion on aggregate data. It cannot approve a pattern and does not change the decision form below.</p>
+</div>
 </div>
 <form id="rv-form" aria-labelledby="rv-h" novalidate>
 <label for="rv-pattern">Pattern id</label>
@@ -1076,6 +1086,7 @@ window.ElementData = (function () {
     if (!window.AiConsent || !window.AiConsent.accepted()) { say(false, 'Read and tick the disclaimer above first.'); return Promise.resolve(); }
     var set = window.AiSettings.get(), wire = window.AiWire.build(p, set);
     if (!wire.ok) { say(false, wire.problem); return Promise.resolve(); }
+    if (window.AiResult) window.AiResult.hide();
     busy = true; last = null; ctl = new AbortController(); $('ai-send-btn').disabled = true; $('ai-send-cancel').hidden = false;
     say(true, 'Waiting for the model at ' + window.AiWire.where(set) + '...');
     var signal = ctl.signal;
@@ -1095,6 +1106,7 @@ window.ElementData = (function () {
             if (!last.ok) { var w = WORDS[x.b && x.b.code]; say(false, w ? w : 'The result could not be saved (HTTP ' + x.status + (x.b && x.b.code ? ', ' + x.b.code : '') + ').'); }
             else { say(true, x.b.ok ? 'The AI review was saved. It is advisory only.' : 'The reply failed the checks and was saved as an error row, not as a pass.'); }
             window.AiPreview.clear();   // a preview is single use: the next review needs a new one
+            if (window.AiResult) window.AiResult.show(x.b);
           }, function () { say(false, 'The reply could not be saved: the server could not be reached. Preview the request again before retrying.'); });
       })
       .catch(function (e) {
@@ -1109,6 +1121,37 @@ window.ElementData = (function () {
   $('rv-pattern').addEventListener('input', function () { say(true, ''); ready(); });
   window.AiSend = { send: send, last: function () { return last; }, ready: ready };
   ready();
+})();
+(function () {
+  // Row E3f: the result card under the send step. window.AiResult.show(answer) draws the ai-result answer { review, ok, errors, flags }: an ok or error row, plausibility, wording flags and
+  // check errors, always labelled advisory. It then refreshes the F3c AI panel (ReviewAi.show) and the review timeline (ReviewTimeline.show). It never reads or changes the decision form,
+  // the limitations tick or the pinned ids. Every value is written with textContent. The timeline gets only this review for now: no read route for a pattern's reviews exists yet.
+  var $ = function (id) { return document.getElementById(id); };
+  var PLAUS = { plausible: 'Plausible', questionable: 'Questionable', implausible: 'Implausible', cannot_judge: 'Cannot judge' };
+  var FLAG = { causal: 'Causal wording', citation_like: 'Citation-like text' };
+  function list(id, headId, values) {
+    var ul = $(id); ul.textContent = '';
+    values.forEach(function (v) { var li = document.createElement('li'); li.textContent = v; ul.appendChild(li); });
+    ul.hidden = $(headId).hidden = !values.length;
+  }
+  function hide() { $('ai-res').hidden = true; $('ai-res-state').textContent = ''; $('ai-res-plaus').textContent = ''; list('ai-res-flags', 'ai-res-flags-h', []); list('ai-res-errors', 'ai-res-errors-h', []); }
+  function show(a) {
+    hide();
+    var r = a && typeof a === 'object' && a.review && typeof a.review === 'object' ? a.review : null;
+    if (!r) return;
+    var ok = a.ok === true && r.status === 'ok';
+    $('ai-res-state').textContent = ok ? 'The reply passed the checks and was saved as an AI review. It is advisory.' : 'The reply failed the checks. It was saved as an error row and gives no assessment. It is not a pass.';
+    var pl = typeof r.plausibility === 'string' ? r.plausibility : (r.output && typeof r.output.plausibility === 'string' ? r.output.plausibility : '');
+    $('ai-res-plaus').textContent = ok ? 'Plausibility: ' + (pl ? PLAUS[pl] || pl : 'not stated') : '';
+    list('ai-res-flags', 'ai-res-flags-h', (Array.isArray(a.flags) ? a.flags : []).filter(function (f) { return f && typeof f === 'object'; }).map(function (f) {
+      return (FLAG[f.type] || String(f.type || 'Flag')) + ' in ' + String(f.field || 'the reply') + ': ' + String(f.text || '');
+    }));
+    list('ai-res-errors', 'ai-res-errors-h', (Array.isArray(a.errors) ? a.errors : []).filter(function (e) { return typeof e === 'string' && e; }));
+    $('ai-res').hidden = false;
+    if (window.ReviewAi) window.ReviewAi.show(r);
+    if (window.ReviewTimeline) window.ReviewTimeline.show({ id: r.pattern_id, current_version: r.version, reviews: { human: [], ai: [r] } });
+  }
+  window.AiResult = { show: show, hide: hide };
 })();
 </script>
 <script>
