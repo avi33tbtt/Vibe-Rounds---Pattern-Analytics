@@ -82,3 +82,16 @@ test('reverse order count, other dimensions and unknown strata', () => {
   assert.ok(u.strata.age_band.some((s) => s.stratum === 'unknown'));
   assert.ok(Sa.stratify(events, patients, HYP).limitations.length >= 2);
 });
+
+test('a stratum with no patient in any 2x2 cell (no odds ratio) is not assessable and does not throw (real-data TypeError in direction)', () => {
+  const { events, patients } = planted('A');
+  for (let i = 0; i < 6; i++) {   // sex "other": first step seen, nothing after it and no later visit, so every one is not followed up
+    patients.push({ id: `solo${i}`, birth: '1970-01-01', gender: 'other' });
+    events.push({ patient: `solo${i}`, resource: 'Condition', system: S, code: 'CAT', t: '2024-01-01', t_precision: 'day', value_num: null, unit: null, status: 'active' });
+  }
+  for (const mask of [true, false]) {
+    const r = Sa.stratify(events, patients, HYP, { mask }), other = r.strata.sex.find((s) => s.stratum === 'other');
+    assert.ok(other, 'the stratum is listed');
+    assert.strictEqual(other.assessable, false); assert.strictEqual(other.disagrees, null);
+  }
+});

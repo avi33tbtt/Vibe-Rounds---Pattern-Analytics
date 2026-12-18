@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | fix | pushed direct | cascade-strata.js: a stratum with an empty 2x2 table has no odds ratio; direction() returned a TypeError (found by the error log). Now not assessable. Test added. |
 | 2026-12-18 | N9b | pushed direct | POST /api/cascade/report/start: report HTML as a job (patients:run, audit cascade.report.start), counts only. Next: N10. |
 | 2026-12-18 | PJ12e | pushed direct | Save as Draft button + optional title on Test Cascade; runs watchJob on /save/start, shows saved id, off after a save. 5 new UI tests pass. Phase PJ done. Next: N9b (as a job). |
 | 2026-12-18 | PJ12d | pushed direct | POST /api/cascade/save/start: job reruns the test, then saveDraft (owner pool, session user). Sync save and route() removed; allowlist empty. Audit has no pattern id now. Next: PJ12e. |

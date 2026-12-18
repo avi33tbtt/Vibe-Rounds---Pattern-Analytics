@@ -18,7 +18,8 @@ const LIMITS = Object.freeze(['Strata are crude and unadjusted; there is no adju
 
 const day = (t) => { const s = typeof t === 'string' ? t.slice(0, 10) : ''; const v = /^\d{4}-\d{2}(-\d{2})?$/.test(s) ? Date.parse(s) : NaN; return Number.isFinite(v) ? v : null; };
 const band = (bands, x) => { if (x === null || x === undefined) return 'unknown'; const b = bands.find(([lo, hi]) => x >= lo && x < hi); return b ? b[2] : 'unknown'; };
-const direction = (m) => (!m ? null : m.or_ci95[0] > 1 ? 'positive' : m.or_ci95[1] < 1 ? 'negative' : 'none');
+// An empty 2x2 table has measures but no odds ratio (or_ci95 is null): it has no direction.
+const direction = (m) => (!m || !Array.isArray(m.or_ci95) ? null : m.or_ci95[0] > 1 ? 'positive' : m.or_ci95[1] < 1 ? 'negative' : 'none');
 
 function facts(events, patients, asOf) {
   const by = new Map();
