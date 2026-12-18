@@ -13,6 +13,7 @@ const db = require('./db');
 const { schema } = require('./schema');
 require('./registry-schema').register(schema);   // pattern registry tables (row D1)
 require('./human-review').register(schema);      // append-only human review decisions (row F1); after the registry: it needs pa_append_only()
+require('./ai-review').register(schema);         // append-only AI reviews (row E2a); after the registry: it needs pa_append_only()
 require('./batch-summary').register(schema);     // stored batch summaries (row PF6)
 require('./population-delete').register(schema); // deleted-population tombstones (row PP4)
 
