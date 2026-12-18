@@ -31,11 +31,11 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 
 ## SNAPSHOT
 
-- Last delivered: N10 (2026-12-18).
-- **Next row: none eligible** (N11 needs C15; phase C is LOCKED). Say "start phase C".
-- A, B, M, PF, PP, PJ done; N, D open (D4 on stays LOCKED rows); rest LOCKED.
+- Last delivered: N11 (2026-12-18). Release R1 gate test passes on datasets A and B (PostgreSQL 16 run too).
+- **Next row: F1.** All phases unlocked on 2026-12-18 ("unlock all"); rows wait only for their Needs.
+- A, B, M, PF, PP, PJ, N done; rest OPEN.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16.
-- PD-23, 25, 31 to 34 proposed; PD-35, 36 accepted. Phase IS (CS8) added, locked.
+- PD-23, 25, 31 to 34 proposed; PD-35, 36 accepted. Phase IS (CS8) added.
 
 ## PHASES (release order, §17; "do next" follows this table)
 
@@ -47,33 +47,33 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 | PF | Speed, elements and summaries | `tracker/PHASE-PF-speed-elements.md` | DONE | 0 | 0 |
 | PP | Populations: list, details, delete | `tracker/PHASE-PP-populations.md` | DONE | 0 | 0 |
 | PJ | Jobs, chunks, progress | `tracker/PHASE-PJ-jobs-progress.md` | DONE | 0 | 0 |
-| N | Test Your Cascade | `tracker/PHASE-N-test-your-cascade.md` | OPEN | 1 | 0 |
+| N | Test Your Cascade | `tracker/PHASE-N-test-your-cascade.md` | DONE | 0 | 0 |
 | D | Pattern Registry | `tracker/PHASE-D-pattern-registry.md` | OPEN | 6 | 2 |
-| F | Human review | `tracker/PHASE-F-human-review.md` | LOCKED | 5 | 1 |
-| E | AI review | `tracker/PHASE-E-ai-review.md` | LOCKED | 4 | 2 |
-| C | Pattern Miner | `tracker/PHASE-C-pattern-miner.md` | LOCKED | 12 | 8 |
-| G | Revalidation | `tracker/PHASE-G-revalidation.md` | LOCKED | 4 | 1 |
-| O | Cascade discovery | `tracker/PHASE-O-cascade-discovery.md` | LOCKED | 6 | 2 |
-| P | Recurrence | `tracker/PHASE-P-recurrence.md` | LOCKED | 3 | 0 |
-| Q | Unexpected and anomalies | `tracker/PHASE-Q-unexpected-anomalies.md` | LOCKED | 3 | 1 |
-| R | Cascade views and evidence | `tracker/PHASE-R-cascade-views.md` | LOCKED | 4 | 2 |
-| IS | Interestingness Score (triage rank) | `tracker/PHASE-IS-interestingness.md` | LOCKED | 7 | 0 |
-| S | Cascade in review, registry and sharing | `tracker/PHASE-S-cascade-knowledge.md` | LOCKED | 3 | 0 |
-| H | Relationships | `tracker/PHASE-H-relationships.md` | LOCKED | 4 | 2 |
-| T | Incremental discovery | `tracker/PHASE-T-incremental.md` | LOCKED | 2 | 1 |
-| I | Research sharing | `tracker/PHASE-I-research-sharing.md` | LOCKED | 7 | 2 |
-| J | External validation | `tracker/PHASE-J-external-validation.md` | LOCKED | 4 | 2 |
-| L | Hardening and docs | `tracker/PHASE-L-hardening-and-docs.md` | LOCKED | 5 | 3 |
-| U | Evidence robustness | `tracker/PHASE-U-evidence-robustness.md` | LOCKED | 6 | 4 |
-| V | Cohort comparison | `tracker/PHASE-V-cohort-comparison.md` | LOCKED | 5 | 3 |
-| W | Research workbench | `tracker/PHASE-W-research-workbench.md` | LOCKED | 5 | 4 |
-| X | Cross-dataset knowledge | `tracker/PHASE-X-cross-dataset.md` | LOCKED | 5 | 4 |
-| Y | Trajectories and treatments | `tracker/PHASE-Y-trajectories-treatments.md` | LOCKED | 5 | 5 |
-| Z | Pattern assistant | `tracker/PHASE-Z-pattern-assistant.md` | LOCKED | 3 | 3 |
-| K | Links to other apps | `tracker/PHASE-K-links-to-other-apps.md` | LOCKED | 3 | 2 |
-| I-cases | De-identified case sharing | `tracker/PHASE-I-cases-de-identified-case-sharing.md` | LOCKED | 4 | 2 |
+| F | Human review | `tracker/PHASE-F-human-review.md` | OPEN | 5 | 1 |
+| E | AI review | `tracker/PHASE-E-ai-review.md` | OPEN | 4 | 2 |
+| C | Pattern Miner | `tracker/PHASE-C-pattern-miner.md` | OPEN | 12 | 8 |
+| G | Revalidation | `tracker/PHASE-G-revalidation.md` | OPEN | 4 | 1 |
+| O | Cascade discovery | `tracker/PHASE-O-cascade-discovery.md` | OPEN | 6 | 2 |
+| P | Recurrence | `tracker/PHASE-P-recurrence.md` | OPEN | 3 | 0 |
+| Q | Unexpected and anomalies | `tracker/PHASE-Q-unexpected-anomalies.md` | OPEN | 3 | 1 |
+| R | Cascade views and evidence | `tracker/PHASE-R-cascade-views.md` | OPEN | 4 | 2 |
+| IS | Interestingness Score (triage rank) | `tracker/PHASE-IS-interestingness.md` | OPEN | 7 | 0 |
+| S | Cascade in review, registry and sharing | `tracker/PHASE-S-cascade-knowledge.md` | OPEN | 3 | 0 |
+| H | Relationships | `tracker/PHASE-H-relationships.md` | OPEN | 4 | 2 |
+| T | Incremental discovery | `tracker/PHASE-T-incremental.md` | OPEN | 2 | 1 |
+| I | Research sharing | `tracker/PHASE-I-research-sharing.md` | OPEN | 7 | 2 |
+| J | External validation | `tracker/PHASE-J-external-validation.md` | OPEN | 4 | 2 |
+| L | Hardening and docs | `tracker/PHASE-L-hardening-and-docs.md` | OPEN | 5 | 3 |
+| U | Evidence robustness | `tracker/PHASE-U-evidence-robustness.md` | OPEN | 6 | 4 |
+| V | Cohort comparison | `tracker/PHASE-V-cohort-comparison.md` | OPEN | 5 | 3 |
+| W | Research workbench | `tracker/PHASE-W-research-workbench.md` | OPEN | 5 | 4 |
+| X | Cross-dataset knowledge | `tracker/PHASE-X-cross-dataset.md` | OPEN | 5 | 4 |
+| Y | Trajectories and treatments | `tracker/PHASE-Y-trajectories-treatments.md` | OPEN | 5 | 5 |
+| Z | Pattern assistant | `tracker/PHASE-Z-pattern-assistant.md` | OPEN | 3 | 3 |
+| K | Links to other apps | `tracker/PHASE-K-links-to-other-apps.md` | OPEN | 3 | 2 |
+| I-cases | De-identified case sharing | `tracker/PHASE-I-cases-de-identified-case-sharing.md` | OPEN | 4 | 2 |
 
-Total 126 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
+Total 125 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
 
 ## Logs
 

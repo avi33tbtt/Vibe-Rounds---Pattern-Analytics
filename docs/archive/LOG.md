@@ -123,3 +123,5 @@
 | 2026-12-18 | PJ10 | pushed direct | db.js: read-only pool statement timeout + size from env (safe defaults, bad values warned), dbErrorInfo plain text; owner pool untouched. Routes not wired to it yet. Next: PJ11. |
 | 2026-12-18 | PJ11 | pushed direct | test/heavy-work.test.js: no route file calls loadBatch/testBatch/buildReport outside a job; legacy list shrinks only (cascade-routes, PJ12 added). PD-36 accepted. Next: PJ12. |
 | 2026-12-18 | IS (plan) | pushed direct | Tracker-only: CS8 Interestingness Score, PD-36 (proposed), phase IS (IS1 to IS7, locked). Missing evidence = Not yet assessed, never 0. Next: PJ11. |
+| 2026-12-18 | PJ12 (split) | pushed direct | Tracker-only: PJ12 was M, split into PJ12a to PJ12e (drop sync test route, examples as job + UI, save as job + UI); allowlist now names PJ12d. Next: PJ12a. |
+| 2026-12-18 | N13, N14 (plan) | pushed direct | Tracker-only: unit suggestions on Test Cascade: N13 units per lab code in the lab_flags summary, N14 Unit box suggestions. After PJ12e. Next: PJ12a. |

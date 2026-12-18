@@ -4,9 +4,9 @@ Status: **OPEN** (flagship, §17, 2026-12-18). Rules: `TRACKER.md`. Ref files: `
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| D4 | D3, C12 | S | Routes `POST/GET /api/patterns`; permission, audit, test | LOCKED |  | §10 |  |
-| D5 | D4, C14 | S | "Save as Draft" and "save all that pass" in Discover | LOCKED |  | §8 |  |
-| D6 | D4 | M | Registry tab part 1: table, filters, status chips (three statuses side by side, not merged) | LOCKED |  | §8 |  |
-| D7 | D6 | M | Registry tab part 2: pattern page (definition, evidence runs, version list) | LOCKED |  | §8 |  |
-| D8 | D7 | S | Provenance block on the pattern page: dataset and version, algorithm and parameters, first and last discovery, supporting statistics | LOCKED |  | PD-7 |  |
-| D9 | D7 | S | Registry export to JSON and CSV (patterns, statuses, no patient data) | LOCKED |  | §6 |  |
+| D4 | D3, C12 | S | Routes `POST/GET /api/patterns`; permission, audit, test | TODO |  | §10 |  |
+| D5 | D4, C14 | S | "Save as Draft" and "save all that pass" in Discover | TODO |  | §8 |  |
+| D6 | D4 | M | Registry tab part 1: table, filters, status chips (three statuses side by side, not merged) | TODO |  | §8 |  |
+| D7 | D6 | M | Registry tab part 2: pattern page (definition, evidence runs, version list) | TODO |  | §8 |  |
+| D8 | D7 | S | Provenance block on the pattern page: dataset and version, algorithm and parameters, first and last discovery, supporting statistics | TODO |  | PD-7 |  |
+| D9 | D7 | S | Registry export to JSON and CSV (patterns, statuses, no patient data) | TODO |  | §6 |  |
