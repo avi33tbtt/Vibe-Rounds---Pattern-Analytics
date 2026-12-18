@@ -13,11 +13,15 @@
 // status is 'insufficient_data' when exposed < min_exposed or any cell is under the minimum cell; then no effect size may be worked out (cells is null) and the reasons say which rule hit.
 // The minimum cell is never lower than MIN_CELL (5, cascade-strength.js) whatever the parameter says. With opts.mask (the default) the table shows '<5' for small cells and the total
 // is left out whenever a cell is hidden (it would give a single hidden cell away). Only the owner's own signed-in view may pass mask: false. Otherwise status is null (C4 assigns the statistical status).
+// Row C4a: assocStats(ready) works out the crude measures for ONE pair that passed applyCellRule (ok: true): support, confidence, lift, odds ratio with 95% CI (Woolf, Haldane when a cell is 0),
+// and a p value: Fisher exact when any cell is under 10 (plan 5.2), otherwise the normal approximation to the log odds ratio (two-sided, same standard error as the CI). p_method says which.
+// These describe counts in this dataset: crude, not adjusted, an association and not a cause (PD-9). Pure; uses stats.js.
 // Self-test: node miner-assoc.js --selftest
 'use strict';
 
 const { validSuffix } = require('./fhir-tables');
 const { MIN_CELL, hide } = require('./cascade-strength');
+const { table2x2, fisherExact, Z95 } = require('./stats');
 
 const MAX_ELEMENTS = 400;          // at most 79,800 pairs are looked at; more elements are dropped, fewest patients first, and the answer says so
 const DEFAULT_MAX = 5000, HARD_MAX = 20000;
@@ -130,7 +134,28 @@ function applyCellRule(counts, params, opts) {
   return { ok, status: ok ? null : 'insufficient_data', reasons, min_exposed: p.min_exposed, min_cell: minCell, table, n: hidden ? null : c.n, exposed: hidden ? null : exposed, cells: ok ? cells : null };
 }
 
-module.exports = { candidates, pairCountsQuery, countsOf, pairCounts, applyCellRule, MAX_ELEMENTS, DEFAULT_MAX, HARD_MAX };
+// Two-sided tail of the standard normal, 2 * (1 - Phi(|z|)) = erfc(|z| / sqrt 2); Numerical Recipes erfc, relative error under 1.2e-7 everywhere (so a tiny p stays tiny).
+function erfc(x) {
+  const z = Math.abs(x), t = 1 / (1 + 0.5 * z);
+  const r = t * Math.exp(-z * z - 1.26551223 + t * (1.00002368 + t * (0.37409196 + t * (0.09678418 + t * (-0.18628806 + t * (0.27886807 + t * (-1.13520398 + t * (1.48851587 + t * (-0.82215223 + t * 0.17087277)))))))));
+  return x >= 0 ? r : 2 - r;
+}
+
+function assocStats(ready) {
+  if (!isObj(ready) || ready.ok !== true || !isObj(ready.cells)) bad('assocStats needs a pair that passed the small-cell rule (applyCellRule ok: true)');
+  const { a, b, c, d } = ready.cells;
+  const t = table2x2(a, b, c, d);
+  let p, method;
+  if ([a, b, c, d].some((x) => x < 10)) { p = fisherExact(a, b, c, d); method = 'fisher_exact'; }
+  else {
+    const se = (Math.log(t.or_ci95[1]) - Math.log(t.or_ci95[0])) / (2 * Z95);
+    p = erfc(Math.abs(Math.log(t.odds_ratio)) / se / Math.SQRT2); method = 'normal_log_odds_ratio';
+  }
+  return { cells: { a, b, c, d }, n: t.n, support: t.support, confidence: t.confidence, lift: t.lift, odds_ratio: t.odds_ratio, or_ci95: t.or_ci95, haldane_corrected: t.haldane_corrected,
+    p: Math.min(1, p), p_method: method, direction: t.lift >= 1 ? 'positive' : 'negative' };
+}
+
+module.exports = { candidates, pairCountsQuery, countsOf, pairCounts, applyCellRule, assocStats, erfc, MAX_ELEMENTS, DEFAULT_MAX, HARD_MAX };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -149,5 +174,8 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.deepStrictEqual([r0.ok, r0.status, r0.cells], [true, null, { a: 10, b: 20, c: 30, d: 40 }]);
   const r1 = applyCellRule({ n: 100, both: 3, a_only: 27, b_only: 30, neither: 40 }, { min_exposed: 20 });
   assert.deepStrictEqual([r1.status, r1.table.a, r1.n, r1.cells], ['insufficient_data', '<5', null, null]);
+  const st = assocStats(applyCellRule({ n: 80, both: 20, a_only: 10, b_only: 5, neither: 45 }, { min_exposed: 20 }));
+  assert.deepStrictEqual([st.odds_ratio, st.p_method, st.direction], [18, 'fisher_exact', 'positive']);
+  assert.throws(() => assocStats(applyCellRule({ n: 80, both: 2, a_only: 28, b_only: 5, neither: 45 }, { min_exposed: 20 })), /small-cell/);
   console.log('miner-assoc self-test ok');
 }

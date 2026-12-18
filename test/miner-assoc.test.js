@@ -157,3 +157,40 @@ test('C3c: bad counts or parameters are refused', () => {
   for (const f of [() => applyCellRule(null, RP), () => applyCellRule({ n: 5, both: 1, a_only: 1, b_only: 1, neither: 1 }, RP), () => applyCellRule(cnt(10, 10, 30, 40), {}),
     () => applyCellRule(cnt(10, 10, 30, 40), { min_exposed: 20, min_cell: 0 })]) assert.throws(f, (e) => e.code === 'invalid');
 });
+
+const { assocStats, erfc } = require('../miner-assoc');
+const { fisherExact } = require('../stats');
+const ready = (both, a_only, b_only, neither, p = { min_exposed: 20 }) => applyCellRule(cnt(both, a_only, b_only, neither), p);
+const near = (x, y, tol) => assert.ok(Math.abs(x - y) <= tol, `${x} vs ${y}`);
+
+test('C4a: hand-checked measures for a=20 b=10 c=5 d=45 (n 80): support .25, confidence 2/3, lift 2.1333, OR 18, CI 5.44 to 59.5, Fisher p', () => {
+  const s = assocStats(ready(20, 10, 5, 45));
+  near(s.support, 0.25, 1e-12); near(s.confidence, 2 / 3, 1e-12); near(s.lift, (2 / 3) / (25 / 80), 1e-12); near(s.lift, 2.13333, 1e-5); assert.strictEqual(s.odds_ratio, 18);
+  near(s.or_ci95[0], 5.4443, 1e-3); near(s.or_ci95[1], 59.51, 0.1);
+  assert.deepStrictEqual([s.p_method, s.haldane_corrected, s.direction, s.n], ['fisher_exact', false, 'positive', 80]);
+  assert.strictEqual(s.p, fisherExact(20, 10, 5, 45)); assert.ok(s.p > 0 && s.p < 1e-5);
+});
+
+test('C4a: with every cell 10 or more the p value is the normal approximation of the log odds ratio (a=60 b=40 c=40 d=60: OR 2.25, z 2.8091, p 0.0049673)', () => {
+  const s = assocStats(ready(60, 40, 40, 60));
+  assert.strictEqual(s.p_method, 'normal_log_odds_ratio'); near(s.odds_ratio, 2.25, 1e-12); near(s.p, 0.0049673319, 2e-9);
+  near(s.or_ci95[0], Math.exp(Math.log(2.25) - 1.959964 * 0.288675), 1e-3);
+});
+
+test('C4a: a negative association is labelled, and a null table gives OR 1 and p 1', () => {
+  const neg = assocStats(ready(10, 40, 40, 10)); assert.strictEqual(neg.direction, 'negative'); assert.ok(neg.lift < 1 && neg.odds_ratio < 1);
+  const nul = assocStats(ready(25, 25, 25, 25)); near(nul.odds_ratio, 1, 1e-12); near(nul.p, 1, 1e-9); near(nul.lift, 1, 1e-12);
+});
+
+test('C4a: a ready pair has no zero cell (the small-cell rule keeps cells at 5 or more), so the Haldane correction is not used', () => {
+  assert.strictEqual(assocStats(ready(5, 25, 25, 45, { min_exposed: 20 })).haldane_corrected, false);
+});
+
+test('C4a: erfc matches known values and keeps a tiny p tiny', () => {
+  near(erfc(0), 1, 1e-7); near(erfc(1), 0.157299207, 2e-8); near(erfc(-1), 1.842700793, 2e-7);
+  const tiny = erfc(7 / Math.SQRT2); assert.ok(Math.abs(tiny / 2.5596250878e-12 - 1) < 2e-6, String(tiny));
+});
+
+test('C4a: a pair that is not ready is refused, not worked out', () => {
+  for (const x of [ready(4, 26, 30, 40), ready(6, 10, 30, 40), null, { ok: true }, { ok: false, cells: { a: 10, b: 10, c: 10, d: 10 } }]) assert.throws(() => assocStats(x), (e) => e.code === 'invalid');
+});
