@@ -17,6 +17,10 @@
 // Steps, in order: candidates, counts per pair, applyCellRule (PD-10), assocStats for pairs that passed, adjustRun (BH over the tested pairs), assignStatus. Returns { kind, items, tests, untested, candidates (totals, truncated flags) }.
 // tests is the number of pairs that passed the small-cell rule: the m that finishRun stores. Each item: { pair, rule, stats, q, status, reasons }. Raw counts are added only when opts.mask is false (the owner's own view); with the default, small cells show '<5' and no total is given.
 // A cancelled run (isCancelled() true between pairs) throws an error with code 'cancelled' and returns nothing partial.
+// Row C11e: runSequence(source, params, opts) is the sequence kind, on the same pattern as runAssociation. source: { dictionary, seqCounts(pair, { window_days }) => counts of seqCountsOf shape } (the caller binds batch and read-only pool).
+// params: the sequence block of readRunParams (min_exposed, min_cell, q_max, direction_min, window_days, max_candidates). Pairs come from candidates() (a is the element with the smaller key): the pair is tested once, and direction says a_first, b_first or balanced.
+// Steps: candidates, order counts per pair, applyOrderCellRule (PD-10), seqStats for pairs that passed, adjustRun (BH over the tested pairs, the m stored by finishRun), seqStatus. Result and options as runAssociation: { kind: 'sequence', items, tests, untested, candidates }.
+// Each item: { pair, rule, stats, q, status, reasons }. With the default mask, counts under 5 show '<5' and no total, and direction_share, ratio and p are left out of an item that has a hidden class (they would give it away); with opts.mask false (owner) they show and raw counts are added.
 // Self-test: node run.js --selftest
 'use strict';
 
@@ -156,7 +160,31 @@ async function runAssociation(source, params, opts) {
   return { kind: 'association', items, tests: adj.tests, untested: adj.untested, candidates: totals };
 }
 
-module.exports = { KINDS, DEMO_PARAMS, DATA_SPECIFIC, readRunParams, startRun, finishRun, getRun, runOf, RUN_KINDS, runAssociation };
+async function runSequence(source, params, opts) {
+  const A = require('./miner-assoc'), S = require('./miner-seq'), o = isObj(opts) ? opts : {};
+  if (!isObj(source) || typeof source.dictionary !== 'function' || typeof source.seqCounts !== 'function') bad('source needs dictionary() and seqCounts(pair, params)');
+  if (!isObj(params)) bad('params must be the sequence block of readRunParams');
+  const mask = o.mask !== false;
+  const cand = A.candidates(await source.dictionary(), o.scope, params, { max_candidates: params.max_candidates });
+  const raw = [], total = cand.candidates.length;
+  for (const pair of cand.candidates) {
+    if (typeof o.isCancelled === 'function' && o.isCancelled()) { const e = new Error('run cancelled'); e.code = 'cancelled'; throw e; }
+    const counts = S.seqCountsOf(await source.seqCounts(pair, { window_days: params.window_days })), rule = S.applyOrderCellRule(counts, params, { mask });
+    raw.push({ pair, counts, rule, stats: rule.ok ? S.seqStats(rule) : null });
+    if (typeof o.onProgress === 'function') o.onProgress(raw.length, total);
+  }
+  const adj = A.adjustRun(raw);
+  const items = adj.items.map((it) => {
+    const st = S.seqStatus(it, params), hidden = mask && it.rule.both_present === null;
+    const out = { pair: it.pair, rule: it.rule, stats: it.stats && hidden ? { ...it.stats, direction_share: null, ratio: null, p: null } : it.stats, q: hidden ? null : it.q, status: st.status, reasons: st.reasons };
+    if (!mask) out.counts = it.counts;
+    return out;
+  });
+  const { candidates: _list, ...totals } = cand;
+  return { kind: 'sequence', items, tests: adj.tests, untested: adj.untested, candidates: totals };
+}
+
+module.exports = { KINDS, DEMO_PARAMS, DATA_SPECIFIC, readRunParams, startRun, finishRun, getRun, runOf, RUN_KINDS, runAssociation, runSequence };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -177,6 +205,8 @@ if (require.main === module && process.argv.includes('--selftest')) {
     const dict = [['a', 40], ['b', 40], ['c', 20]].map(([code, patients]) => ({ resource: 'Any', system: 'S', code, display: code, count: patients, patients }));
     const ra = await runAssociation({ dictionary: async () => dict, pairCounts: async (p) => (p.a.code === 'a' && p.b.code === 'b' ? cnt.x : cnt.y) }, DEMO_PARAMS.association);
     assert.deepStrictEqual([ra.kind, ra.items.length, ra.tests, ra.untested.length, ra.items[0].status, ra.items[0].counts], ['association', 3, 1, 2, 'supported', undefined]);
+    const sq = await runSequence({ dictionary: async () => dict, seqCounts: async () => ({ n: 100, both_present: 40, a_then_b: 30, b_then_a: 6, same_day: 2, neither: 2, no_time: 0, kind_mismatch: 0, too_coarse: 0 }) }, DEMO_PARAMS.sequence);
+    assert.deepStrictEqual([sq.kind, sq.items.length, sq.tests, sq.items[0].stats.direction, sq.items[0].stats.direction_share, sq.items[0].q, sq.items[0].status], ['sequence', 3, 3, 'a_first', null, null, 'supported']);
     console.log('run.js self-test ok');
   })().catch((e) => { console.error(e); process.exitCode = 1; });
 }
