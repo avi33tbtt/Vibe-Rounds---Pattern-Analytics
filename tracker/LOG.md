@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | PJ1 | pushed direct | jobs.js: in-memory registry: n of N with declared steps (no free text), masked partials, cancel, TTL, stall, owner only, caps, lost after restart; 7 tests pass. Next: PJ2. |
 | 2026-12-18 | PF9 | pushed direct | Elements routes serve from the stored summary only when its hash is current, else live; reply has cached and computed_at; unreadable summary falls back. PostgreSQL test pass. PF done. |
 | 2026-12-18 | PF8 | pushed direct | batch-summary.js: lab flags stored per dataset hash; PostgreSQL test: same as labFlags and the labs route, recalculated after a change; no patient ids. Next: PF9. |
 | 2026-12-18 | PF7 | pushed direct | batch-summary.js refresh(): dictionary and missingness stored per dataset hash, reused when current, recalculated when data changes; equal to live queries on PostgreSQL. Next: PF8. |
@@ -12,4 +13,3 @@
 | 2026-12-18 | PF5 | pushed direct | Tracker only: PF5 was bigger than one chunk (4 test files, shared cache, two tabs). Split into PF5a (cache and Elements tab), PF5b (cascade tab), PF5c (parts required). Next: PF5a. |
 | 2026-12-18 | PF4 | pushed direct | Elements tab shows the dictionary first; lab flags and missingness fill in with own notes and errors; fake-DOM tests (also fail if dictionary waits for labs). Next: PF5. |
 | 2026-12-18 | PF3 | pushed direct | Elements in parts: parts=dictionary, /labs, /missingness (audited, permissioned); default still whole until PF4; PostgreSQL test: parts add up to whole. Next: PF4. |
-| 2026-12-18 | PF2 | pushed direct | cce-flags.js: slim lab query (matching component picked in SQL); PostgreSQL test: same flags as old query, unused fields not sent, under a third of the bytes. Next: PF3. |
