@@ -191,6 +191,12 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <p id="tc-ex-status" role="status"></p>
 <div id="tc-ex-progress"></div>
 <div id="tc-examples" class="tc-row"></div>
+<h4>Save</h4>
+<p class="hint">Saves this hypothesis and the counts above as a Draft pattern. The server runs the test again before it saves; nothing from this page but the hypothesis is stored.</p>
+<p><label for="tc-title">Title (optional)</label> <input type="text" id="tc-title" maxlength="200"></p>
+<p><button type="button" id="tc-save">Save as Draft</button></p>
+<p id="tc-save-status" role="status"></p>
+<div id="tc-save-progress"></div>
 <p class="hint">Counts under 5 show as &lt;5. Missing records are not proof that something did not happen.</p>
 </div>
 </section>
@@ -825,13 +831,53 @@ window.ElementData = (function () {
       })
       .catch(function () { if (mine !== asked) return; $('tc-show').disabled = false; $('tc-ex-status').textContent = 'The server could not be reached.'; });
   }
+  // Row PJ12d/PJ12e: Save as Draft runs POST /api/cascade/save/start as a job. The server reruns the test and writes the Draft in its last step; the page
+  // sends the batch, the hypothesis and an optional title only. Once the write has begun, Cancel cannot undo it.
+  var saveWatcher = null, saveJobId = null;
+  function dropSave() {
+    if (saveWatcher) { saveWatcher.stop(); saveWatcher = null; }
+    if (saveJobId) { var u = '/api/jobs/' + encodeURIComponent(saveJobId) + '/cancel'; fetch(u, { method: 'POST', credentials: 'same-origin' }).catch(function () {}); saveJobId = null; }
+    $('tc-save-progress').textContent = '';
+  }
+  function clearSave() { dropSave(); $('tc-save-status').textContent = ''; $('tc-save').disabled = false; }
+  var SAVE_ERRORS = { NO_PATTERN: 'That pattern does not exist.', BAD_SAVE: 'The pattern could not be saved as given.' };
+  function saveFinished(job, mine) {
+    if (mine !== asked) return;
+    saveJobId = null; saveWatcher = null;
+    var status = $('tc-save-status'), done = job.state === 'done' && job.result && job.result.saved;
+    $('tc-save').disabled = !!done;   // a second save would make a second pattern; changing a field or running again clears this
+    if (done) { var d = job.result.saved; status.textContent = 'Saved as ' + d.id + ', version ' + d.version + (d.new_version ? '.' : ' (evidence added to the existing version).'); }
+    else if (job.state === 'cancelled') status.textContent = 'Cancelled. Nothing was saved.';
+    else if (job.state === 'failed') status.textContent = (SAVE_ERRORS[job.error] || 'The save failed' + (job.error ? ' (' + job.error + ')' : '') + '.') + ' Nothing was saved.';
+    else if (job.state === 'lost') status.textContent = 'The server was restarted, so the save was lost. Check the registry before saving again.';
+    else if (job.state === 'missing') status.textContent = 'The server does not know this job any more. Check the registry before saving again.';
+    else status.textContent = 'The job could not be read. It may still be running; check the registry before saving again.';
+  }
+  function save() {
+    if (!current || !pick.value) return;
+    clearSave();
+    var mine = asked, title = $('tc-title').value.trim(), body = { batch: pick.value, hypothesis: current };
+    if (title) body.title = title;
+    $('tc-save').disabled = true;
+    $('tc-save-status').textContent = 'Starting...';
+    fetch('/api/cascade/save/start', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
+      .then(function (a) {
+        if (mine !== asked) return;
+        if (!a.ok || !a.j.success || !a.j.job_id) { $('tc-save').disabled = false; $('tc-save-status').textContent = a.status === 403 ? 'Your account may not save patterns.' : plainError(a.status, a.j); return; }
+        saveJobId = a.j.job_id;
+        $('tc-save-status').textContent = 'Saving as a job. You can cancel it until the write starts.';
+        saveWatcher = window.watchJob(saveJobId, function (job) { saveFinished(job, mine); }, { host: $('tc-save-progress'), label: 'Save progress' });
+      })
+      .catch(function () { if (mine !== asked) return; $('tc-save').disabled = false; $('tc-save-status').textContent = 'The server could not be reached.'; });
+  }
   var watcher = null, jobId = null;   // Row PJ7: the test runs as a job; a changed field or a new run drops the one still running
   function dropJob() {
     if (watcher) { watcher.stop(); watcher = null; }
     if (jobId) { var u = '/api/jobs/' + encodeURIComponent(jobId) + '/cancel'; fetch(u, { method: 'POST', credentials: 'same-origin' }).catch(function () {}); jobId = null; }   // frees the job slot
     $('tc-progress').textContent = '';
   }
-  function clearResult() { asked++; dropJob(); clearExamples(); $('tc-result').hidden = true; $('tc-run-status').textContent = ''; }
+  function clearResult() { asked++; dropJob(); clearExamples(); clearSave(); $('tc-result').hidden = true; $('tc-run-status').textContent = ''; }
   function items(id, counts, label) {
     var list = $(id), keys = Object.keys(counts || {});
     list.textContent = '';
@@ -1007,6 +1053,7 @@ window.ElementData = (function () {
   pick.addEventListener('change', loadElements);
   $('tc-run').addEventListener('click', run);
   $('tc-show').addEventListener('click', examples);
+  $('tc-save').addEventListener('click', save);
   $('tab-cascade').addEventListener('click', load);
   $('tc-add-cohort').addEventListener('click', function () { addRow('cohort'); changed(); });
   $('tc-add-step').addEventListener('click', function () { addRow('steps'); changed(); });

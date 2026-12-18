@@ -28,9 +28,9 @@ class Node {
 const tick = () => new Promise((r) => setImmediate(r));
 // Row PJ7: Run posts to /api/cascade/test/start and follows the job. `reply()` is the run's answer: an error is returned as the start answer; a good
 // answer becomes a job that `job()` reports (default: done at once with that answer as the result).
-function page(reply, job, labs, exJob) {
+function page(reply, job, labs, exJob, saveJob) {
   const ids = {}, sent = [], urls = [], jobCalls = [];
-  let good = null, exGood = null;
+  let good = null, exGood = null, saveGood = null;
   const document = { getElementById: (id) => ids[id] || (ids[id] = new Node()), createElement: () => new Node() };
   const fetch = async (url, opts) => {
     if (url === '/api/elements/batches') return { ok: true, json: async () => ({ batches: ['demo'] }) };
@@ -40,12 +40,18 @@ function page(reply, job, labs, exJob) {
     if (url.startsWith('/api/jobs/')) {
       jobCalls.push({ url, method: (opts && opts.method) || 'GET' });
       if (opts && opts.method === 'POST') return { ok: true, status: 200, json: async () => ({ success: true }) };
+      if (url.endsWith('/j3')) return saveJob ? saveJob() : { ok: true, status: 200, json: async () => ({ success: true, job: { state: 'done', done: 18, total: 18, step: 'save', result: await saveGood.json() } }) };
       if (url.endsWith('/j2')) return exJob ? exJob() : { ok: true, status: 200, json: async () => ({ success: true, job: { state: 'done', done: 17, total: 17, step: 'analyze', result: await exGood.json() } }) };
       if (job) return job();
       return { ok: true, status: 200, json: async () => ({ success: true, job: { state: 'done', done: 17, total: 17, step: 'analyze', result: await good.json() } }) };
     }
     sent.push({ url, body: JSON.parse(opts.body) });
     const r = reply();
+    if (url === '/api/cascade/save/start') {   // row PJ12e: Save as Draft is a job too (j3)
+      if (!r.ok) return r;
+      saveGood = r;
+      return { ok: true, status: 202, json: async () => ({ success: true, job_id: 'j3' }) };
+    }
     if (url === '/api/cascade/examples/start') {   // row PJ12c: the examples are a job too (j2)
       if (!r.ok) return r;
       exGood = r;
@@ -324,4 +330,64 @@ test('PJ12c: a cancelled or failed examples job ends in plain words and shows no
     assert.strictEqual(p.$('tc-show').disabled, false);
     assert.strictEqual(p.$('tc-examples').children.length, 0);
   }
+});
+
+// Row PJ12e: Save as Draft runs as a job and shows the saved id.
+const savedOk = { success: true, batch: 'demo', label: 'pre-specified', answer_state: { state: 'found' }, saved: { id: 'PAT-000001', version: 1, new_version: true, evidence_id: '7' } };
+async function saving(saveJob, title, saveReply) {
+  let n = 0;
+  const p = page(() => { const first = n++ === 0; return first ? { ok: true, status: 200, json: async () => answer } : (saveReply || { ok: true, status: 200, json: async () => savedOk }); }, null, null, null, saveJob);
+  await p.open();
+  p.set('tc-steps', 0, 1, key('1')); p.set('tc-steps', 1, 1, key('2'));
+  p.$('tc-run').on.click();
+  for (let i = 0; i < 4; i++) await tick();
+  if (title !== undefined) p.$('tc-title').value = title;
+  p.$('tc-save').on.click();
+  for (let i = 0; i < 4; i++) await tick();
+  return p;
+}
+
+test('PJ12e: the result panel has a title box and a Save as Draft button', () => {
+  for (const id of ['tc-title', 'tc-save', 'tc-save-status', 'tc-save-progress']) assert.ok(panel.includes(`id="${id}"`), id);
+  assert.ok(!/fetch\('\/api\/cascade\/save'/.test(script), 'the sync save route is gone');
+});
+
+test('PJ12e: Save as Draft starts the job with the batch and hypothesis only, then shows the saved id', async () => {
+  const p = await saving(undefined, '');
+  assert.strictEqual(p.sent[1].url, '/api/cascade/save/start');
+  assert.deepStrictEqual(Object.keys(p.sent[1].body).sort(), ['batch', 'hypothesis'], 'no title when the box is empty, never any statistics');
+  assert.deepStrictEqual(p.sent[1].body.hypothesis, p.sent[0].body.hypothesis);
+  assert.match(p.$('tc-save-status').textContent, /Saved as PAT-000001, version 1\./);
+  assert.strictEqual(p.$('tc-save').disabled, true, 'a second save would make a second pattern');
+  p.set('tc-steps', 1, 1, key('3'));
+  assert.strictEqual(p.$('tc-save').disabled, false); assert.strictEqual(p.$('tc-save-status').textContent, '');
+});
+
+test('PJ12e: a typed title is sent trimmed', async () => {
+  const p = await saving(undefined, '  DM2 then CKD  ');
+  assert.strictEqual(p.sent[1].body.title, 'DM2 then CKD');
+});
+
+test('PJ12e: while the save runs the button is off and progress with Cancel shows; changing a field cancels the job', async () => {
+  const p = await saving(running(5));
+  assert.strictEqual(p.$('tc-save').disabled, true);
+  assert.match(p.$('tc-save-progress').textContent, /load: 5 of 17/);
+  assert.match(p.$('tc-save-progress').textContent, /Cancel/);
+  assert.strictEqual(p.$('tc-save-status').textContent.includes('Saved as'), false);
+  p.set('tc-steps', 1, 1, key('3'));
+  assert.ok(p.jobCalls.some((c) => c.method === 'POST' && /\/api\/jobs\/j3\/cancel$/.test(c.url)), 'the save job is cancelled');
+  assert.strictEqual(p.$('tc-save').disabled, false);
+});
+
+test('PJ12e: a refused start, a failed or cancelled job end in plain words, say nothing was saved, and allow another try', async () => {
+  let p = await saving(undefined, '', { ok: false, status: 403, json: async () => ({ success: false, code: 'NO_USER' }) });
+  assert.match(p.$('tc-save-status').textContent, /may not save patterns/); assert.strictEqual(p.$('tc-save').disabled, false);
+  p = await saving(ended('failed', { error: 'NO_PATTERN' }));
+  assert.match(p.$('tc-save-status').textContent, /That pattern does not exist\. Nothing was saved/); assert.strictEqual(p.$('tc-save').disabled, false);
+  p = await saving(ended('failed', { error: 'CASCADE_FAILED' }));
+  assert.match(p.$('tc-save-status').textContent, /The save failed \(CASCADE_FAILED\)\. Nothing was saved/);
+  p = await saving(ended('cancelled'));
+  assert.match(p.$('tc-save-status').textContent, /Cancelled\. Nothing was saved/);
+  p = await saving(ended('lost'));
+  assert.match(p.$('tc-save-status').textContent, /Check the registry before saving again/); assert.strictEqual(p.$('tc-save').disabled, false);
 });
