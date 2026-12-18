@@ -273,6 +273,14 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <pre id="ai-pv-text" tabindex="0" aria-label="The exact request that would be sent to the model"></pre>
 </div>
 </div>
+<div id="ai-send" aria-labelledby="ai-send-h">
+<h4 id="ai-send-h">Send to the model</h4>
+<p class="hint">Sends exactly the previewed request from this browser to the endpoint in your settings (aggregate data only), then gives the reply to this app to check and store. This server never calls the model.</p>
+<p id="ai-send-to"></p>
+<p><button type="button" id="ai-send-btn" disabled>Send previewed request</button> <button type="button" id="ai-send-cancel" hidden>Cancel</button></p>
+<p id="ai-send-status" role="status" aria-live="polite"></p>
+<p id="ai-send-error" role="alert"></p>
+</div>
 <form id="rv-form" aria-labelledby="rv-h" novalidate>
 <label for="rv-pattern">Pattern id</label>
 <input type="text" id="rv-pattern" autocomplete="off" placeholder="PAT-000001">
@@ -295,7 +303,6 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <p id="rv-tl-empty">No reviews yet.</p>
 <table id="rv-tl-table" hidden><thead><tr><th>When</th><th>Review</th><th>Version</th><th>Evidence run</th><th>Outcome</th><th>By</th><th>Note</th></tr></thead><tbody id="rv-tl-rows"></tbody></table>
 </div>
-<p class="soon">Asking for an AI review is not built yet (row E3).</p>
 </section>
 <!-- END:review -->
 <!-- BEGIN:revalidate -->
@@ -999,7 +1006,7 @@ window.ElementData = (function () {
       .catch(function () { clear(); say(false, 'The preview failed: the server could not be reached.'); })
       .then(function () { busy = false; $('ai-pv-btn').disabled = false; });
   }
-  $('ai-pv-btn').addEventListener('click', function () { preview(); });
+  $('ai-pv-btn').addEventListener('click', function () { preview().then(function () { if (window.AiSend) window.AiSend.ready(); }); });
   $('rv-pattern').addEventListener('input', function () { clear(); say(true, ''); });   // a preview belongs to the pattern it was made for
   window.AiPreview = { last: function () { return last; }, preview: preview, clear: clear };
 })();
@@ -1046,6 +1053,62 @@ window.ElementData = (function () {
   }
   function where(settings) { try { return new URL(settings.endpoint).host; } catch (e) { return ''; } }
   window.AiWire = { build: build, extract: extract, where: where, MAX_REPLY: MAX_REPLY };
+})();
+(function () {
+  // Row E3e: the send step on the Review tab (PD-13). It calls the model FROM THIS BROWSER with the previewed request only (AiWire.build: instructions and aggregate input, key in the header),
+  // then posts { preview_hash, model, reply } to POST /api/patterns/:id/ai-result so the server checks and stores the reply. No patient rows are in the page, so none can be sent.
+  // States: waiting, saving, done, cancelled, network failure, model error, unreadable answer, server refusal. window.AiSend.last() holds { ok, http, body } of the ai-result answer for the result card (row E3f), or null.
+  var $ = function (id) { return document.getElementById(id); };
+  var busy = false, ctl = null, last = null;
+  var WORDS = { DISABLED: 'AI review is switched off on this server.', CONSENT: 'The disclaimer must be accepted first.', NO_PREVIEW: 'The preview is no longer valid (it was used, or the pattern or its evidence changed). Preview the request again.',
+    NOT_FOUND: 'There is no such pattern.', FORBIDDEN: 'Your role is not allowed to use AI review.', AUTH_REQUIRED: 'Sign in again, then retry.', NO_DATABASE: 'The database is not available.', NO_EVIDENCE: 'This version has no evidence run to review.' };
+  function say(ok, text) { $('ai-send-status').textContent = ok ? text : ''; $('ai-send-error').textContent = ok ? '' : text; }
+  function ready() {
+    var p = window.AiPreview && window.AiPreview.last();
+    $('ai-send-btn').disabled = busy || !p;
+    $('ai-send-to').textContent = p && window.AiSettings && window.AiWire && window.AiSettings.get().ok ? 'Sending to: ' + window.AiWire.where(window.AiSettings.get()) : '';
+  }
+  function end() { busy = false; ctl = null; $('ai-send-cancel').hidden = true; ready(); }
+  function send() {
+    if (busy) return Promise.resolve();
+    var p = window.AiPreview && window.AiPreview.last();
+    if (!p) { say(false, 'Preview the request first.'); return Promise.resolve(); }
+    if (!window.AiConsent || !window.AiConsent.accepted()) { say(false, 'Read and tick the disclaimer above first.'); return Promise.resolve(); }
+    var set = window.AiSettings.get(), wire = window.AiWire.build(p, set);
+    if (!wire.ok) { say(false, wire.problem); return Promise.resolve(); }
+    busy = true; last = null; ctl = new AbortController(); $('ai-send-btn').disabled = true; $('ai-send-cancel').hidden = false;
+    say(true, 'Waiting for the model at ' + window.AiWire.where(set) + '...');
+    var signal = ctl.signal;
+    return fetch(wire.url, { method: 'POST', headers: wire.headers, body: wire.body, signal: signal, credentials: 'omit', referrerPolicy: 'no-referrer' })
+      .then(function (r) { return r.text().then(function (t) { return { ok: r.ok, status: r.status, t: t }; }); })
+      .then(function (m) {
+        var j = null;
+        try { j = JSON.parse(m.t); } catch (e) { j = null; }
+        var got = window.AiWire.extract(j);
+        if (!got.ok) { say(false, (m.ok ? '' : 'The model endpoint answered HTTP ' + m.status + '. ') + (j === null ? 'The answer was not readable JSON.' : got.problem)); return; }
+        if (!m.ok) { say(false, 'The model endpoint answered HTTP ' + m.status + '.'); return; }
+        $('ai-send-cancel').hidden = true; say(true, 'Saving the reply for checking...');   // past this point the reply goes to this app and cancel no longer applies
+        return fetch('/api/patterns/' + encodeURIComponent(p.binding.pattern_id) + '/ai-result', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ preview_hash: p.preview_hash, model: set.model, reply: got.text }) })
+          .then(function (r) { return r.json().catch(function () { return {}; }).then(function (b) { return { ok: r.ok, status: r.status, b: b }; }); })
+          .then(function (x) {
+            last = { ok: x.ok && x.b && x.b.success === true, http: x.status, body: x.b };
+            if (!last.ok) { var w = WORDS[x.b && x.b.code]; say(false, w ? w : 'The result could not be saved (HTTP ' + x.status + (x.b && x.b.code ? ', ' + x.b.code : '') + ').'); }
+            else { say(true, x.b.ok ? 'The AI review was saved. It is advisory only.' : 'The reply failed the checks and was saved as an error row, not as a pass.'); }
+            window.AiPreview.clear();   // a preview is single use: the next review needs a new one
+          }, function () { say(false, 'The reply could not be saved: the server could not be reached. Preview the request again before retrying.'); });
+      })
+      .catch(function (e) {
+        if (signal.aborted) say(false, 'Cancelled. Nothing was saved.');
+        else say(false, 'The model could not be reached (network, address or cross-origin block). Check the endpoint in the settings.');
+      })
+      .then(end);
+  }
+  $('ai-send-btn').addEventListener('click', function () { send(); });
+  $('ai-send-cancel').addEventListener('click', function () { if (ctl) ctl.abort(); });
+  ['ai-endpoint', 'ai-model', 'ai-key'].forEach(function (id) { $(id).addEventListener('input', ready); });
+  $('rv-pattern').addEventListener('input', function () { say(true, ''); ready(); });
+  window.AiSend = { send: send, last: function () { return last; }, ready: ready };
+  ready();
 })();
 </script>
 <script>

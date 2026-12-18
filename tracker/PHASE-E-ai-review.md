@@ -4,6 +4,5 @@ Status: **OPEN** (waits for "start phase E"). Rules: `TRACKER.md`. Ref files: `P
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| E3e | E3c, E3d | S | Review tab: Send button calls the model from the browser with the previewed request, then posts `preview_hash`, model and reply to ai-result; progress, cancel, network and parse failure states; stub fetch test | TODO |  | §8, §10 | the browser never sends patient data: the request is the aggregate preview |
 | E3f | E3e | S | Review tab: result card from the ai-result answer (plausibility, flags, errors, ok or error row), labelled advisory; refreshes the F3c AI panel and the timeline; never touches the decision form; test | TODO |  | §8 | reuse ReviewTimeline.show and the F3c panel |
 | E4 | E3 | S | Stale rule: an AI review is marked stale when the evidence run or version changes; lifecycle uses only non-stale reviews; test | TODO |  | §5.3 |  |
