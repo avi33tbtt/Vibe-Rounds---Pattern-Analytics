@@ -54,17 +54,14 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
   const labList = (labs) => [...labs.entries()].map(([k, v]) => { const [system, code] = k.split('\n'); return { resource: 'Observation', system, code, flags: v.flags, range_sources: v.range_sources }; });
 
   // Row PF3: the answer is built in parts so a screen can show the dictionary at once and ask for the slow parts after.
-  // `parts=dictionary` gives the dictionary alone. Without `parts` the answer is whole, as before, so a screen that was not changed keeps working.
+  // Row PF5c: `parts=dictionary` is required here. Lab flags and missingness have their own routes; there is no whole answer.
   route('/api/elements', async (req, res, db) => {
     const timed = res.locals.timed, parts = req.query.parts;
-    if (parts !== undefined && parts !== 'dictionary') return res.status(400).json({ success: false, code: 'BAD_PARTS', error: 'Choose the dictionary part or leave parts out.' });
+    if (parts !== 'dictionary') return res.status(400).json({ success: false, code: 'BAD_PARTS', error: 'Ask for parts=dictionary. Lab flags and missingness are separate routes.' });
     const batch = await checked(req, res, db);
     if (!batch) return;
     const { rows } = await timed('dictionary', () => db.query(dictionarySql(batch)));
-    if (parts === 'dictionary') return res.json({ success: true, batch, parts: ['dictionary'], elements: rows.slice(0, LIMIT), truncated: rows.length > LIMIT });
-    const labs = await timed('lab_flags', () => labFlags(db, batch));
-    const elements = rows.slice(0, LIMIT).map((e) => ({ ...e, ...(e.resource === 'Observation' && labs.get(`${e.system}\n${e.code}`)) }));
-    res.json({ success: true, batch, demo_range_note: SEED_NOTE, elements, truncated: rows.length > LIMIT, missingness: await timed('missingness', () => missingness(db, batch)) });
+    res.json({ success: true, batch, parts: ['dictionary'], elements: rows.slice(0, LIMIT), truncated: rows.length > LIMIT });
   });
 
   // One entry per lab element: its flag counts and where each range came from. A screen joins it to the dictionary by system and code.

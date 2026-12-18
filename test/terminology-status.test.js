@@ -43,6 +43,6 @@ test('the route needs only sign-in and exposes no patient data', async () => {
 
 test('the strip is filled with textContent, and the page still reaches only known routes', () => {
   assert.match(html, /el\.textContent = j\.label/);
-  assert.deepStrictEqual([...html.matchAll(/fetch\('([^']*)'/g)].map((m) => m[1]).sort(), ['/api/elements/batches', '/api/elements?batch=', '/api/import/fhir', '/api/terminology/status']);
+  assert.deepStrictEqual([...html.matchAll(/fetch\('([^']*)'/g)].map((m) => m[1]).sort(), ['/api/cascade/examples', '/api/cascade/test', '/api/elements/batches', '/api/import/fhir', '/api/terminology/status']);   // element parts go through ElementData (PF5a)
   assert.ok(!/innerHTML/.test(html));
 });

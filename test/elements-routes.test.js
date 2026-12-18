@@ -26,10 +26,10 @@ test('signed out is refused; no database is 503; a bad or unknown batch never re
   await withApp(db, async (get) => assert.strictEqual((await get('/api/elements?batch=demo')).status, 401), {});
   await withApp(null, async (get) => assert.strictEqual((await get('/api/elements/batches')).status, 503));
   await withApp(db, async (get) => {
-    assert.strictEqual((await get('/api/elements?batch=x%3Bdrop')).status, 400);
-    assert.strictEqual((await get('/api/elements?batch=a&batch=b')).status, 400);
+    assert.strictEqual((await get('/api/elements?batch=x%3Bdrop&parts=dictionary')).status, 400);
+    assert.strictEqual((await get('/api/elements?batch=a&batch=b&parts=dictionary')).status, 400);
     assert.strictEqual(seen.length, 0);
-    assert.strictEqual((await get('/api/elements?batch=other')).status, 404);
+    assert.strictEqual((await get('/api/elements?batch=other&parts=dictionary')).status, 404);
     assert.ok(!seen.join().includes('cce_other'));
   });
 });
@@ -49,13 +49,14 @@ test('dictionary counts, time kinds, precision and missingness on PostgreSQL', {
     await db.query(viewSql(batch));
     await withApp(db, async (get) => {
       assert.ok((await get('/api/elements/batches')).json.batches.includes(batch));
-      const r = (await get(`/api/elements?batch=${batch}`)).json;
+      const r = (await get(`/api/elements?batch=${batch}&parts=dictionary`)).json;
+      const mr = (await get(`/api/elements/missingness?batch=${batch}`)).json;
       const [e] = r.elements;
       assert.deepStrictEqual([r.elements.length, e.resource, e.system, e.code, e.display, e.count, e.patients, r.truncated],
         [1, 'Condition', 'urn:test', 'x1', 'Test item', 3, 2, false]);
       assert.strictEqual(e.time_kinds.length, 1);
       assert.deepStrictEqual(e.precisions.sort(), ['day', 'year']);
-      assert.deepStrictEqual([r.missingness[0].total, r.missingness[0].no_time], [3, 1]);
+      assert.deepStrictEqual([mr.missingness[0].total, mr.missingness[0].no_time], [3, 1]);
       assert.ok(!JSON.stringify(r).includes('"p1"'), 'no patient ids');
     });
   } finally {
@@ -88,12 +89,17 @@ test('parts: dictionary alone sends one data query; labs and missingness are the
     seen.length = 0;
     const l = (await get('/api/elements/labs?batch=demo')).json, m = (await get('/api/elements/missingness?batch=demo')).json;
     assert.deepStrictEqual([l.success, l.labs, typeof l.demo_range_note, m.success, m.missingness], [true, [], 'string', true, []]);
-    const whole = (await get('/api/elements?batch=demo')).json;
-    assert.deepStrictEqual([whole.elements, whole.missingness, typeof whole.demo_range_note], [[], [], 'string']);   // no parts: whole, as before
+    // PF5c: parts is required; there is no whole answer any more, and a bad request never reaches SQL
+    seen.length = 0;
+    for (const q of ['', '&parts=', '&parts=labs']) {
+      const r = await get(`/api/elements?batch=demo${q}`);
+      assert.deepStrictEqual([r.status, r.json.code], [400, 'BAD_PARTS'], q);
+    }
+    assert.strictEqual(seen.length, 0);
   });
 });
 
-test('parts add up to the whole answer on PostgreSQL', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+test('the parts carry the right values on PostgreSQL', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
   const { Client } = require('pg');
   const batch = `elemparts_${process.pid}`;
   const db = new Client({ connectionString: url });
@@ -108,13 +114,19 @@ test('parts add up to the whole answer on PostgreSQL', { skip: !url && 'no SMOKE
     await db.query(`INSERT INTO fhir_diagnosis_${batch} (fhir_resource_id, patient_id, json_content) VALUES ('c1', 'p1', $1)`, [JSON.stringify({ code: { coding: [{ system: 'urn:test', code: 'x1' }] }, onsetDateTime: '2020-01-02' })]);
     await db.query(viewSql(batch));
     await withApp(db, async (get) => {
-      const whole = (await get(`/api/elements?batch=${batch}`)).json;
       const d = (await get(`/api/elements?batch=${batch}&parts=dictionary`)).json;
       const l = (await get(`/api/elements/labs?batch=${batch}`)).json, m = (await get(`/api/elements/missingness?batch=${batch}`)).json;
-      const joined = d.elements.map((e) => ({ ...e, ...(l.labs.find((x) => x.resource === e.resource && x.system === e.system && x.code === e.code) && (({ flags, range_sources }) => ({ flags, range_sources }))(l.labs.find((x) => x.system === e.system && x.code === e.code))) }));
-      assert.deepStrictEqual(joined, whole.elements);
-      assert.deepStrictEqual(m.missingness, whole.missingness);
-      assert.ok(l.labs.length === 2 && l.labs.every((x) => x.flags && x.range_sources));
+      // PF5c: check the values of each part, not a whole answer
+      const byCode = Object.fromEntries(d.elements.map((e) => [e.code, e]));
+      assert.deepStrictEqual(Object.keys(byCode).sort(), ['2951-2', '718-7', 'x1']);
+      assert.deepStrictEqual([byCode['718-7'].resource, byCode['718-7'].count, byCode['718-7'].patients], ['Observation', 2, 1]);
+      assert.deepStrictEqual([byCode.x1.resource, byCode.x1.count], ['Condition', 1]);
+      assert.ok(!('flags' in byCode['718-7']), 'the dictionary part carries no lab flags');
+      assert.deepStrictEqual(l.labs.map((x) => x.code).sort(), ['2951-2', '718-7']);
+      assert.strictEqual(l.labs.find((x) => x.code === '718-7').flags && Object.values(l.labs.find((x) => x.code === '718-7').flags).reduce((a, b) => a + b, 0), 2);
+      assert.ok(l.labs.every((x) => x.flags && x.range_sources));
+      const tot = Object.fromEntries(m.missingness.map((x) => [x.resource, x.total]));
+      assert.deepStrictEqual([tot.Observation, tot.Condition], [3, 1]);
       assert.ok(!JSON.stringify([d, l, m]).includes('"p1"'), 'no patient ids');
     });
   } finally {

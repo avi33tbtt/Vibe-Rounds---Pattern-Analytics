@@ -16,20 +16,24 @@ async function withApp(db, logger, fn) {
 }
 const fakeDb = (seen) => ({ query: async (sql) => { seen.push(sql); return { rows: /pg_class/.test(sql) ? [{ batch: 'demo' }] : [] }; } });
 
-test('/api/elements names each step in Server-Timing and logs one line without record values', async () => {
+test('the elements routes name each step in Server-Timing and log one line each without record values', async () => {
   const lines = [], logger = { log: (l) => lines.push(l), warn() {}, error() {} }, seen = [];
   await withApp(fakeDb(seen), logger, async (get) => {
-    const r = await get('/api/elements?batch=demo');
-    assert.strictEqual(r.status, 200);
-    const h = r.headers.get('server-timing');
-    for (const n of ['batches', 'dictionary', 'lab_flags', 'missingness', 'total']) assert.ok(new RegExp(`${n};dur=\\d`).test(h), `${n} in ${h}`);
-    await r.json();
+    for (const [path, steps] of [['/api/elements?batch=demo&parts=dictionary', ['batches', 'dictionary', 'total']], ['/api/elements/labs?batch=demo', ['batches', 'lab_flags', 'total']], ['/api/elements/missingness?batch=demo', ['batches', 'missingness', 'total']]]) {
+      const r = await get(path);
+      assert.strictEqual(r.status, 200, path);
+      const h = r.headers.get('server-timing');
+      for (const n of steps) assert.ok(new RegExp(`${n};dur=\\d`).test(h), `${n} in ${h}`);
+      await r.json();
+    }
   });
   await new Promise((r) => setTimeout(r, 20));
   const l = lines.filter((x) => x.startsWith('perf '));
-  assert.strictEqual(l.length, 1);
-  assert.match(l[0], /^perf _api_elements status=200 batches=[\d.]+ms dictionary=[\d.]+ms lab_flags=[\d.]+ms missingness=[\d.]+ms total=[\d.]+ms$/);
-  assert.ok(!/demo|SELECT|cce_/.test(l[0]), 'no batch name or SQL in the log');
+  assert.strictEqual(l.length, 3);
+  assert.match(l[0], /^perf _api_elements status=200 batches=[\d.]+ms dictionary=[\d.]+ms total=[\d.]+ms$/);
+  assert.match(l[1], /^perf _api_elements_labs status=200 batches=[\d.]+ms lab_flags=[\d.]+ms total=[\d.]+ms$/);
+  assert.match(l[2], /^perf _api_elements_missingness status=200 batches=[\d.]+ms missingness=[\d.]+ms total=[\d.]+ms$/);
+  assert.ok(!l.some((x) => /demo|SELECT|cce_/.test(x)), 'no batch name or SQL in the log');
 });
 
 test('the batch list is timed too, and a failed query is timed and answered as before', async () => {
