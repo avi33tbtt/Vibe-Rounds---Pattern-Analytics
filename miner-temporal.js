@@ -9,7 +9,13 @@
 // (anchor_status no_anchor, anchor_no_time or anchor_too_coarse) nothing can be placed: every value is counted in unplaced and pre and post are null. Malformed input (bad kind, precision, date, value) is refused, not guessed.
 // pre = the latest value before the anchor, post = the earliest after it, each { value, unit, days (distance from the anchor in days), tied } where tied is true when several values share that day and time text
 // (then the smaller value is taken, a fixed rule, and tied says so). Returns { anchor_status, counts, unplaced, pre, post }. counts add up with unplaced to the number of values: no value is dropped without a count.
-// Descriptive of order of recording in this dataset, crude and unadjusted: no cause is implied (PD-9). Rows C7c and C7d add the aggregate SQL and the small-cell rule.
+// Descriptive of order of recording in this dataset, crude and unadjusted: no cause is implied (PD-9). Row C7d adds the small-cell rule.
+// Row C7c: temporalQuery(batch, anchor, lab, params) gives { text, values }: ONE parameterised SELECT over cce_<batch> that does what patientWindows and changeSummary do, inside the database, and returns one row of aggregates only:
+// { n_patients, n_pairs, only_pre, only_post, neither, up, down, unchanged, median_change, q1, q3 }. No patient id, date or value leaves the database. anchor and lab are plain elements { system, code } (value rules, episode counts are refused).
+// Per patient the anchor is the FIRST dated row of the anchor element (as in miner-seq.js); it is usable only at day or instant precision. Lab rows count when they have a number, the run's unit, a time at day or instant precision, an equal kind
+// (or a pair the run lists), are not on the anchor day and are at most window_days away. pre = nearest before (ties: later time text, then smaller value), post = nearest after (ties: earlier time text, then smaller value), time text compared bytewise (COLLATE "C").
+// Patients without an anchor, or with no usable lab value either side, are counted in neither / only_pre / only_post, so n_pairs + only_pre + only_post + neither = n_patients. Run it with the read-only pool (getReadonly), SELECT only.
+// temporalSummaryOf(row) checks that row and gives the same shape as changeSummary (with the exact sign test done here, from up and down); temporal(db, ...) runs both.
 // changeSummary(pairs, params) (row C7b): pairs = one { pre, post } per patient, each side null or { value, unit } (the pre and post that patientWindows gives). params: unit (text, every value must be in it, units never converted);
 //   tolerance: optional, 0 or more, default 0: a change whose size is at most the tolerance counts as unchanged. Change = post minus pre, rounded to 10 decimals so float noise cannot make a change.
 // Only patients with BOTH a pre and a post value are pairs. Patients with only pre, only post or neither are counted (only_pre, only_post, neither), never dropped. n_patients = every entry.
@@ -21,6 +27,7 @@
 
 const { dayNumber } = require('./miner-seq');
 const { signTest, median } = require('./stats');
+const { validSuffix } = require('./fhir-tables');
 
 const CLASSES = ['pre', 'at_anchor', 'post', 'outside', 'no_value', 'unit_mismatch', 'no_time', 'kind_mismatch', 'too_coarse'];
 const PRECISIONS = ['year', 'month', 'day', 'instant'];
@@ -131,7 +138,70 @@ function changeSummary(pairs, params) {
   return out;
 }
 
-module.exports = { patientWindows, changeSummary, CLASSES };
+function temporalQuery(batch, anchor, lab, params) {
+  if (!validSuffix(batch)) bad('Invalid batch id');
+  for (const [who, e] of [['anchor', anchor], ['lab', lab]]) {
+    if (!isObj(e) || !isStr(e.system) || !isStr(e.code)) bad(`${who} needs a system and a code`);
+    if (e.value_rule !== undefined || e.min_episodes !== undefined || e.window !== undefined) bad(`${who}: value rules, episode counts and windows are not supported for counts yet`);
+  }
+  const p = readParams(params), src = isObj(params) ? params : {};
+  if (src.tolerance !== undefined && !(typeof src.tolerance === 'number' && Number.isFinite(src.tolerance) && src.tolerance >= 0)) bad('params.tolerance must be a number, 0 or more');
+  const pairs = [...p.allowed].map((x) => x.split('|'));
+  const real = "NULLIF(btrim(patient), '') IS NOT NULL AND patient <> 'unknown'";
+  const text = `WITH pt AS (SELECT patient FROM cce_${batch} WHERE ${real} GROUP BY patient),
+an AS (SELECT DISTINCT ON (patient) patient, t, t_kind, t_precision FROM cce_${batch}
+  WHERE ${real} AND system = $1 AND code = $2
+  ORDER BY patient, (t IS NULL), left(t, 10), t, t_kind, t_precision),
+ok AS (SELECT patient, left(t, 10)::date AS d, t_kind AS k FROM an WHERE t IS NOT NULL AND t_precision IN ('day', 'instant')),
+lv AS (SELECT l.patient, l.t, l.value_num AS v, left(l.t, 10)::date - ok.d AS diff FROM cce_${batch} l JOIN ok ON ok.patient = l.patient
+  WHERE ${real.replace(/patient/g, 'l.patient')} AND l.system = $3 AND l.code = $4 AND l.value_num IS NOT NULL AND l.unit = $6
+    AND l.t IS NOT NULL AND l.t_precision IN ('day', 'instant')
+    AND (l.t_kind = ok.k OR EXISTS (SELECT 1 FROM unnest($7::text[], $8::text[]) AS k2(ak, vk) WHERE k2.ak = ok.k AND k2.vk = l.t_kind))
+    AND left(l.t, 10)::date <> ok.d AND abs(left(l.t, 10)::date - ok.d) <= $5::int),
+pre AS (SELECT DISTINCT ON (patient) patient, v FROM lv WHERE diff < 0 ORDER BY patient, abs(diff), t COLLATE "C" DESC, v),
+post AS (SELECT DISTINCT ON (patient) patient, v FROM lv WHERE diff > 0 ORDER BY patient, abs(diff), t COLLATE "C", v),
+ch AS (SELECT round(post.v - pre.v, 10)::float8 AS d FROM pre JOIN post USING (patient)),
+rk AS (SELECT d, row_number() OVER (ORDER BY d) AS rn, count(*) OVER () AS cnt FROM ch)
+SELECT (SELECT count(*) FROM pt)::int AS n_patients,
+  (SELECT count(*) FROM ch)::int AS n_pairs,
+  (SELECT count(*) FROM pre WHERE NOT EXISTS (SELECT 1 FROM post WHERE post.patient = pre.patient))::int AS only_pre,
+  (SELECT count(*) FROM post WHERE NOT EXISTS (SELECT 1 FROM pre WHERE pre.patient = post.patient))::int AS only_post,
+  (SELECT count(*) FROM pt WHERE NOT EXISTS (SELECT 1 FROM pre WHERE pre.patient = pt.patient) AND NOT EXISTS (SELECT 1 FROM post WHERE post.patient = pt.patient))::int AS neither,
+  (SELECT count(*) FROM ch WHERE d > $9::float8)::int AS up,
+  (SELECT count(*) FROM ch WHERE d < -$9::float8)::int AS down,
+  (SELECT count(*) FROM ch WHERE abs(d) <= $9::float8)::int AS unchanged,
+  (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY d) FROM rk) AS median_change,
+  (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY d) FILTER (WHERE rn <= cnt / 2) FROM rk) AS q1,
+  (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY d) FILTER (WHERE rn > cnt - cnt / 2) FROM rk) AS q3`;
+  return { text, values: [anchor.system, anchor.code, lab.system, lab.code, p.window, p.unit, pairs.map((x) => x[0]), pairs.map((x) => x[1]), src.tolerance === undefined ? 0 : src.tolerance] };
+}
+
+const COUNT_KEYS = ['n_patients', 'n_pairs', 'only_pre', 'only_post', 'neither', 'up', 'down', 'unchanged'];
+function temporalSummaryOf(row) {
+  if (!isObj(row)) bad('the temporal query gave no row');
+  const out = {};
+  for (const k of COUNT_KEYS) { const v = Number(row[k]); if (!whole(v, 0)) bad(`count ${k} is not a whole number`); out[k] = v; }
+  if (out.up + out.down + out.unchanged !== out.n_pairs) bad('up, down and unchanged do not add up to the pairs');
+  if (out.n_pairs + out.only_pre + out.only_post + out.neither !== out.n_patients) bad('pairs and the left-out counts do not add up to the patients');
+  const num = (k) => { const x = row[k]; if (x === null || x === undefined) return null; const v = Number(x); if (!Number.isFinite(v)) bad(`${k} is not a number`); return v; };
+  const med = num('median_change'), q1 = num('q1'), q3 = num('q3');
+  if ((med === null) !== (out.n_pairs === 0)) bad('median_change must be present exactly when there are pairs');
+  out.median_change = med; out.q1 = q1; out.q3 = q3;
+  out.n_tested = out.up + out.down;
+  out.ties_left_out = out.unchanged;
+  out.p = out.n_tested === 0 ? null : Math.min(1, signTest(out.up, out.down));
+  out.p_method = 'sign_test_exact';
+  out.direction = out.n_tested === 0 ? null : out.up > out.down ? 'up' : out.up < out.down ? 'down' : 'balanced';
+  return out;
+}
+
+async function temporal(db, batch, anchor, lab, params) {
+  const q = temporalQuery(batch, anchor, lab, params);
+  const r = await db.query(q.text, q.values);
+  return temporalSummaryOf(r.rows[0]);
+}
+
+module.exports = { patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, CLASSES };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');

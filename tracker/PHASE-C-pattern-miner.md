@@ -4,7 +4,6 @@ Status: **OPEN** (waits for "start phase C"). Rules: `TRACKER.md`. Ref files: `P
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| C7c | C7b | S | `miner-temporal.js` part 1c: `temporalQuery(batch, anchor, lab, params)`: parameterised SELECT over `cce_<batch>` that works out per patient pre and post inside the database and returns only aggregates (n pairs, median change, quartiles, up, down, unchanged, the left-out counts); fake-pool tests; PG test skipped without `SMOKE_DATABASE_URL` | TODO |  | §5.2, PD-12 | no patient id, date or value leaves the database; read-only pool; SQL result must agree with `patientWindows` plus `changeSummary` on one small fixture |
 | C7d | C7c | S | `miner-temporal.js` part 1d: `applyTemporalCellRule(summary, params, opts)`: small-cell rule (PD-10) on n pairs, up, down and unchanged; `insufficient_data` when pairs are under the minimum; masked counts, no median or quartiles shown in a masked view when a count is hidden; test | TODO |  | §5.2, PD-10 | min cell never under 5; same masking idea as `applyOrderCellRule` |
 | C8 | C7 | S | `miner-temporal.js` part 2: event-rate before vs after, usable-time check (70% rule), status | TODO |  | §5.2 |  |
 | C9 | C3, C0 | M | `miner-anomaly.js` part 1: observed vs expected pairs, rare combinations | TODO |  | §5.2 |  |

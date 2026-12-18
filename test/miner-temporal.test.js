@@ -1,10 +1,10 @@
-// Rows C7a, C7b tests: patientWindows (windows around an anchor) and changeSummary (pre to post change, sign test), both pure. Run: node --test test/miner-temporal.test.js
+// Rows C7a, C7b, C7c tests: patientWindows (windows around an anchor) and changeSummary (pre to post change, sign test), both pure; temporalQuery (aggregate SQL, fake pool; PostgreSQL part needs SMOKE_DATABASE_URL). Run: node --test test/miner-temporal.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { patientWindows, changeSummary, CLASSES } = require('../miner-temporal');
+const { patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, CLASSES } = require('../miner-temporal');
 
 const ev = (t, kind = 'onset', precision = 'day') => ({ t, kind, precision });
 const lab = (t, value, kind = 'onset', precision = 'day', unit = '%') => ({ t, kind, precision, value, unit });
@@ -209,4 +209,105 @@ test('changeSummary: planted fixture, every patient is accounted for', () => {
   assert.strictEqual(r.n_patients, 20);
   assert.strictEqual(r.n_pairs + r.only_pre + r.only_post + r.neither, 20);
   assert.strictEqual(r.up + r.down + r.unchanged, r.n_pairs);
+});
+
+// ---- Row C7c: temporalQuery ----
+const AN = { system: 'S', code: 'a' }, LB = { system: 'T', code: 'l' };
+const TP = { window_days: 30, unit: '%' };
+const trow = (o = {}) => ({ n_patients: 10, n_pairs: 4, only_pre: 2, only_post: 1, neither: 3, up: 1, down: 2, unchanged: 1, median_change: '-0.5', q1: '-1.25', q3: '0.5', ...o });
+
+test('C7c: one parameterised SELECT on the batch table; codes, window, unit, kinds and tolerance are values, never text in the SQL', () => {
+  const q = temporalQuery('demo_1', { system: 'http://x.org/s', code: "a'; DROP TABLE y;--" }, LB, { ...TP, allow_kind_pairs: [['onset', 'effective']], tolerance: 0.2 });
+  assert.deepStrictEqual(q.values, ['http://x.org/s', "a'; DROP TABLE y;--", 'T', 'l', 30, '%', ['onset'], ['effective'], 0.2]);
+  assert.ok(q.text.includes('FROM cce_demo_1') && /\$1/.test(q.text) && /\$9::float8/.test(q.text));
+  assert.ok(!/INSERT|UPDATE|DELETE|DROP|TRUNCATE|ALTER|CREATE/i.test(q.text) && !q.text.includes('http://x.org'));
+  assert.ok(q.text.trimStart().startsWith('WITH') && !q.text.includes(';'));
+  assert.deepStrictEqual(temporalQuery('demo', AN, LB, TP).values.slice(6), [[], [], 0]);   // no cross-kind pair unless the run lists one
+});
+
+test('C7c: only aggregates leave the database: the answer columns are the eleven numbers, no patient, date, value or code', () => {
+  const t = temporalQuery('demo', AN, LB, TP).text;
+  const last = t.slice(t.lastIndexOf('SELECT (SELECT count(*) FROM pt)'));
+  const cols = [...last.matchAll(/ AS (\w+)/g)].map((m) => m[1]);
+  assert.deepStrictEqual(cols, ['n_patients', 'n_pairs', 'only_pre', 'only_post', 'neither', 'up', 'down', 'unchanged', 'median_change', 'q1', 'q3']);
+});
+
+test('C7c: bad batch, elements or parameters are refused before any SQL', () => {
+  const bads = [() => temporalQuery('x; DROP TABLE y', AN, LB, TP), () => temporalQuery('', AN, LB, TP), () => temporalQuery('demo', null, LB, TP), () => temporalQuery('demo', AN, { system: 'T' }, TP),
+    () => temporalQuery('demo', { ...AN, value_rule: { op: '>=', value: 1 } }, LB, TP), () => temporalQuery('demo', AN, { ...LB, min_episodes: 2 }, TP), () => temporalQuery('demo', AN, LB),
+    () => temporalQuery('demo', AN, LB, { unit: '%' }), () => temporalQuery('demo', AN, LB, { window_days: 0, unit: '%' }), () => temporalQuery('demo', AN, LB, { window_days: 30 }),
+    () => temporalQuery('demo', AN, LB, { ...TP, tolerance: -1 }), () => temporalQuery('demo', AN, LB, { ...TP, allow_kind_pairs: [['onset', 'nope']] })];
+  bads.forEach((f, i) => assert.throws(f, { code: 'invalid' }, `bad case ${i}`));
+});
+
+test('C7c: temporalSummaryOf gives the changeSummary shape, text numbers from pg are read, bad rows are refused', () => {
+  const r = temporalSummaryOf(trow());
+  assert.deepStrictEqual([r.n_patients, r.n_pairs, r.only_pre, r.only_post, r.neither, r.up, r.down, r.unchanged, r.median_change, r.q1, r.q3], [10, 4, 2, 1, 3, 1, 2, 1, -0.5, -1.25, 0.5]);
+  assert.deepStrictEqual([r.n_tested, r.ties_left_out, r.p, r.p_method, r.direction], [3, 1, 1, 'sign_test_exact', 'down']);
+  const none = temporalSummaryOf(trow({ n_pairs: 0, only_pre: 0, only_post: 0, neither: 10, up: 0, down: 0, unchanged: 0, median_change: null, q1: null, q3: null }));
+  assert.deepStrictEqual([none.median_change, none.p, none.direction], [null, null, null]);
+  for (const o of [{ up: 2 }, { neither: 4 }, { median_change: null }, { n_pairs: '1.5' }, { q1: 'abc' }]) assert.throws(() => temporalSummaryOf(trow(o)), { code: 'invalid' });
+  assert.throws(() => temporalSummaryOf(undefined), { code: 'invalid' });
+});
+
+test('C7c: temporal() sends the query with its values to the pool and checks the one row; the module has no database or file access of its own', async () => {
+  let seen = null;
+  const db = { query: async (text, values) => { seen = { text, values }; return { rows: [trow()] }; } };
+  const r = await temporal(db, 'demo', AN, LB, TP);
+  assert.strictEqual(r.n_pairs, 4); assert.strictEqual(seen.values[0], 'S');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'miner-temporal.js'), 'utf8');
+  assert.ok(!/require\('(pg|fs|http|https|child_process)'\)|fetch\(/.test(src));
+});
+
+// PostgreSQL: needs SMOKE_DATABASE_URL (a throwaway database). The same rows go to the SQL and to patientWindows + changeSummary; the two must agree.
+const url = process.env.SMOKE_DATABASE_URL;
+if (!url) console.log('SKIP miner-temporal PG: SMOKE_DATABASE_URL is not set, the temporal SQL was not checked on PostgreSQL.');
+test('C7c on PostgreSQL: the aggregates equal patientWindows plus changeSummary over every patient', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+  const { Pool } = require('pg');
+  const pool = new Pool({ connectionString: url });
+  // [patient, element, t, kind, precision, value, unit]
+  const A = (p, t, kind = 'onset', prec = 'day') => [p, 'a', t, kind, t === null ? null : prec, null, null];
+  const L = (p, t, v, kind = 'onset', prec = 'day', unit = '%') => [p, 'l', t, kind, t === null ? null : prec, v, unit];
+  const rows = [
+    A('p01', '2018-06-01'), L('p01', '2018-05-30', 8.0), L('p01', '2018-06-05', 7.0),                                     // pair -1
+    A('p02', '2018-06-01'), L('p02', '2018-05-30', 8.0),                                                                  // only pre
+    A('p03', '2018-06-01'), L('p03', '2018-06-04', 6.0),                                                                  // only post
+    L('p04', '2018-05-30', 8.0), L('p04', '2018-06-05', 7.0),                                                             // no anchor
+    A('p05', '2018-06-01'), L('p05', '2018-04-01', 8.0), L('p05', '2018-09-01', 7.0),                                     // outside the window
+    A('p06', '2018-06-01'), L('p06', '2018-05-30', 9), L('p06', '2018-05-30', 7), L('p06', '2018-06-03', 5), L('p06', '2018-06-03', 6), // tied days: 7 then 5, -2
+    A('p07', '2018-06-01', 'onset'), L('p07', '2018-05-30', 8.0, 'effective'), L('p07', '2018-06-02', 6.5, 'effective'),   // cross kind: only when the run lists it
+    A('p08', '2018-06-10'), A('p08', '2018-06-01'), A('p08', null), L('p08', '2018-05-31', 9.0), L('p08', '2018-06-02', 8.5), // first dated anchor is 06-01, -0.5
+    A('p09', '2018-06-01'), L('p09', '2018-05-30', 8.0, 'onset', 'day', 'mmol/mol'), L('p09', '2018-05-31', null), L('p09', null, 7.0), L('p09', '2018-06-02', 7.5), // only post
+    A('p10', '2018-06-01', 'onset', 'month'), L('p10', '2018-05-30', 8.0), L('p10', '2018-06-02', 7.0),                    // anchor too coarse
+    A('p11', '2018-06-01'), L('p11', '2018-06-01', 8.0),                                                                   // on the anchor day only
+    A('p12', '2018-06-01'), L('p12', '2018-05-30T08:00:00.000Z', 9, 'onset', 'instant'), L('p12', '2018-05-30T20:00:00.000Z', 7, 'onset', 'instant'), L('p12', '2018-06-02', 7.5), // later time wins: 7 to 7.5, +0.5
+    A('p13', '2018-06-01'), L('p13', '2018-05-30', 7.0), L('p13', '2018-06-02', 7.0),                                      // unchanged
+    A('p14', '2018-06-01'), L('p14', '2018-05-30', 7.0), L('p14', '2018-06-02', 7.2),                                      // +0.2: unchanged when tolerance is 0.2
+    A('p15', null), L('p15', '2018-05-30', 7.0),                                                                           // anchor without a time
+    A('unknown', '2018-06-01'), L('unknown', '2018-05-30', 8.0), L('unknown', '2018-06-02', 1.0), ['', 'l', '2018-05-30', 'onset', 'day', 8, '%'], [null, 'a', '2018-06-01', 'onset', 'day', null, null], // not patients
+    ['p16', 'z', '2018-06-01', 'onset', 'day', null, null]                                                                 // a patient with neither element
+  ];
+  const real = (p) => p && p !== 'unknown';
+  const patients = [...new Set(rows.map((r) => r[0]).filter(real))];
+  const dated = (list) => list.filter((r) => r[2] !== null).sort((x, y) => { const a = x[2].slice(0, 10), b = y[2].slice(0, 10); return a < b ? -1 : a > b ? 1 : x[2] < y[2] ? -1 : x[2] > y[2] ? 1 : 0; });
+  const anchorOf = (p) => { const l = rows.filter((r) => r[0] === p && r[1] === 'a'); if (!l.length) return null; const r = dated(l)[0] || l[0]; return { t: r[2], kind: r[3], precision: r[4] }; };
+  const valuesOf = (p) => rows.filter((r) => r[0] === p && r[1] === 'l').map((r) => ({ t: r[2], kind: r[3], precision: r[4], value: r[5], unit: r[6] }));
+  try {
+    await pool.query('DROP TABLE IF EXISTS cce_c7ctest');
+    await pool.query('CREATE TABLE cce_c7ctest (patient text, system text, code text, t text, t_kind text, t_precision text, value_num numeric, unit text)');
+    for (const [p, e, t, k, pr, v, u] of rows) await pool.query('INSERT INTO cce_c7ctest VALUES ($1, $2, $3, $4, $5, $6, $7, $8)', [p, e === 'a' ? 'S' : 'T', e, t, k, pr, v, u]);
+    const runs = [['same kinds only', TP], ['onset to effective allowed', { ...TP, allow_kind_pairs: [['onset', 'effective']] }], ['tolerance 0.2', { ...TP, allow_kind_pairs: [['onset', 'effective']], tolerance: 0.2 }], ['narrow window', { ...TP, window_days: 2 }]];
+    const seen = [];
+    for (const [name, params] of runs) {
+      const got = await temporal(pool, 'c7ctest', AN, LB, params);
+      const want = changeSummary(patients.map((p) => patientWindows(anchorOf(p), valuesOf(p), params)), params);
+      for (const k of Object.keys(want)) {
+        if (typeof want[k] === 'number' && !Number.isInteger(want[k])) assert.ok(Math.abs(got[k] - want[k]) < 1e-9, `${name} ${k}: ${got[k]} vs ${want[k]}`);
+        else assert.deepStrictEqual(got[k], want[k], `${name} ${k}`);
+      }
+      assert.strictEqual(got.n_patients, patients.length, name);
+      seen.push([got.n_pairs, got.only_pre, got.only_post, got.up, got.down, got.unchanged]);
+    }
+    assert.deepStrictEqual(seen[0], [6, 1, 2, 2, 3, 1]);   // not a vacuous match, hand count of the first run: pairs p01 p06 p08 p12 p13 p14; only pre p02; only post p03 p09; up p12 p14; down p01 p06 p08; unchanged p13
+  } finally { await pool.query('DROP TABLE IF EXISTS cce_c7ctest').catch(() => {}); await pool.end(); }
 });
