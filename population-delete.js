@@ -4,6 +4,9 @@
 // - Table population_deleted: the tombstone (key, batches, masked counts, who, when). Append-only: UPDATE, DELETE and TRUNCATE are
 //   refused by triggers (the same limit as the audit log: a database superuser can still drop the triggers). No patient data.
 // - tombstone(db, plan, who): writes one tombstone row. Row PP5 calls it inside the delete transaction.
+// - remove(pool, key, who, { busy }): row PP5. One transaction: plan again, drop the element views and the batch tables, delete the stored
+//   summaries, write the tombstone. Any failure rolls everything back. A group removes all its batches or none.
+//   `busy(batches)` says whether a job works on one of them (jobs.js does not record batches, so the caller supplies the check).
 // Owner pool only. Names that reach SQL text are checked suffixes from the catalog; the key is checked by population.js.
 // Self-test: node population-delete.js --selftest
 'use strict';
@@ -92,7 +95,32 @@ async function tombstone(db, planned, who) {
   return rows[0];
 }
 
-module.exports = { STATEMENTS, TABLES, BATCHES_SQL, register, plan, tombstone };
+// Row PP5. `pool` is the owner pool (needs connect()). Never throws for a refusal: answers { ok: false, refused: { code, reason } }.
+async function remove(pool, key, who, opts = {}) {
+  if (typeof opts.busy !== 'function') throw new Error('remove needs a busy(batches) check for running jobs');
+  const by = typeof who === 'string' ? who.trim().slice(0, WHO_MAX) : '';
+  if (!by) throw new Error('A delete needs the name of who deleted');
+  const client = await pool.connect();
+  let open = false;
+  try {
+    await client.query('BEGIN'); open = true;
+    await client.query("SELECT pg_advisory_xact_lock(hashtext('population-delete'))");   // one delete at a time
+    const planned = await plan(client, key);                                               // looked at again inside the transaction
+    if (!planned.ok) { await client.query('ROLLBACK'); open = false; return planned; }
+    if (await opts.busy([...planned.batches])) { await client.query('ROLLBACK'); open = false; return refuse(key, 'JOB_RUNNING', 'A job is still running on this population. Cancel it or wait.'); }
+    for (const v of planned.views) await client.query(`DROP VIEW IF EXISTS ${/^cce_[a-z0-9_]+$/.test(v) ? v : checked('!')}`);   // v = cce_ + checked suffix
+    for (const t of planned.tables) await client.query(`DROP TABLE IF EXISTS ${/^fhir_[a-z_]+_[a-z0-9_]+$/.test(t.name) ? t.name : checked('!')}`);
+    await client.query('DELETE FROM batch_summary WHERE batch = ANY($1::text[])', [planned.batches]);
+    const t = await tombstone(client, planned, by);
+    await client.query('COMMIT'); open = false;
+    return { ok: true, refused: null, key, batches: planned.batches, removed: planned.tombstone.counts, tombstone_id: t.id, deleted_at: t.deleted_at };
+  } catch (e) {
+    if (open) await client.query('ROLLBACK').catch(() => {});
+    throw e;
+  } finally { client.release(); }
+}
+
+module.exports = { STATEMENTS, TABLES, BATCHES_SQL, register, plan, tombstone, remove };
 
 module.exports.selftest = async () => {
   const assert = require('assert');
@@ -108,6 +136,9 @@ module.exports.selftest = async () => {
   await tombstone(db, ok, 'a@b.c');
   assert.deepStrictEqual(db.calls[0][1], ['batch:a', ['a'], '{"rows":"<5"}', 'a@b.c']);
   for (const bad of ['', 'demo', 'group:a b', null]) assert.strictEqual((await plan(db, bad)).refused.code, 'BAD_KEY');
+  const noPool = { connect: async () => { throw new Error('must not connect'); } };
+  await assert.rejects(remove(noPool, 'batch:a', 'a@b.c', {}), /busy/);
+  await assert.rejects(remove(noPool, 'batch:a', ' ', { busy: () => false }), /who deleted/);
   console.log('population-delete.js self-test: all checks passed');
 };
 if (require.main === module && process.argv.includes('--selftest')) module.exports.selftest().catch((e) => { console.error(e); process.exit(1); });

@@ -92,3 +92,71 @@ test('PostgreSQL: the tombstone is append-only; a plan counts real rows and chan
     await pool.end();
   }
 });
+
+// Row PP5: remove() in one transaction. A fake pool hands out a client that records every statement.
+function txPool(tables, views, summaries, failOn) {
+  const base = fakePool(tables, views, summaries), log = [];
+  const client = {
+    async query(sql, params) {
+      log.push(sql.trim().split('\n')[0]);
+      if (failOn && failOn.test(sql)) throw new Error('boom');
+      if (/^(BEGIN|COMMIT|ROLLBACK|DROP|DELETE|SELECT pg_advisory)/.test(sql.trim())) return { rows: [] };
+      if (/^INSERT INTO population_deleted/.test(sql.trim())) return { rows: [{ id: 7, deleted_at: 't' }] };
+      return base.query(sql, params);
+    },
+    release() { log.push('release'); }
+  };
+  return { log, connect: async () => client };
+}
+
+test('remove: drops views and tables, deletes summaries, writes the tombstone, then commits', async () => {
+  const p = txPool({ fhir_patient_demo_1: 3, fhir_observation_demo_1: 80, fhir_patient_demo_2: 6 }, ['cce_demo_1'], 4);
+  const r = await D.remove(p, 'group:demo', 'admin@example.org', { busy: () => false });
+  assert.deepStrictEqual([r.ok, r.batches, r.tombstone_id, r.removed.tables], [true, ['demo_1', 'demo_2'], 7, 3]);
+  const sql = p.log.join('\n');
+  assert.deepStrictEqual(p.log.filter((l) => /^(BEGIN|COMMIT|ROLLBACK)/.test(l)), ['BEGIN', 'COMMIT']);
+  assert.deepStrictEqual(p.log.filter((l) => /^DROP/.test(l)), ['DROP VIEW IF EXISTS cce_demo_1', 'DROP TABLE IF EXISTS fhir_patient_demo_1', 'DROP TABLE IF EXISTS fhir_observation_demo_1', 'DROP TABLE IF EXISTS fhir_patient_demo_2']);
+  assert.ok(sql.indexOf('DELETE FROM batch_summary') < sql.indexOf('INSERT INTO population_deleted'));
+  assert.strictEqual(p.log[p.log.length - 1], 'release');
+});
+
+test('remove: refuses emr, unknown and bad keys and a running job, changing nothing', async () => {
+  const mk = () => txPool({ fhir_patient_ok: 1, fhir_patient_emr: 5 }, [], 0);
+  for (const [k, code, busy] of [['batch:emr', 'RESERVED', false], ['batch:nope', 'NO_POPULATION', false], ["batch:ok'; DROP", 'BAD_KEY', false], ['batch:ok', 'JOB_RUNNING', true]]) {
+    const p = mk(), r = await D.remove(p, k, 'a@b.c', { busy: () => busy });
+    assert.deepStrictEqual([r.ok, r.refused.code], [false, code], k);
+    assert.ok(!p.log.some((l) => /^(DROP|DELETE|INSERT)/.test(l)), `${k}: nothing changed`);
+    assert.ok(p.log.includes('ROLLBACK') && !p.log.includes('COMMIT'));
+  }
+});
+
+test('remove: any failure rolls back and is rethrown; no commit', async () => {
+  const p = txPool({ fhir_patient_ok: 1, fhir_observation_ok: 2 }, [], 0, /^\s*DROP TABLE IF EXISTS fhir_observation_ok/);
+  await assert.rejects(D.remove(p, 'batch:ok', 'a@b.c', { busy: () => false }), /boom/);
+  assert.ok(p.log.includes('ROLLBACK') && !p.log.includes('COMMIT') && p.log.at(-1) === 'release');
+});
+
+test('PostgreSQL: remove deletes one batch of a group and keeps the other; the tombstone stays', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+  const { Pool } = require('pg');
+  const pool = new Pool({ connectionString: url });
+  const base = `prem${process.pid}`, a = `${base}_1`, b = `${base}_2`;
+  try {
+    await pool.query('CREATE TABLE IF NOT EXISTS batch_summary (batch text NOT NULL, kind text NOT NULL, dataset_hash text NOT NULL, payload jsonb NOT NULL, computed_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY (batch, kind))');
+    await D.register(createSchema()).run(pool);
+    for (const x of [a, b]) { for (const sql of ddlFor(x)) await pool.query(sql); await pool.query(viewSql(x)); await pool.query(`INSERT INTO fhir_patient_${x} (fhir_resource_id, patient_id) VALUES ('p', 'pat')`); await pool.query("INSERT INTO batch_summary (batch, kind, dataset_hash, payload) VALUES ($1, $2, repeat('a', 64), '{}'::jsonb)", [x, KINDS[0]]); }
+    const r = await D.remove(pool, `batch:${a}`, 'admin@example.org', { busy: () => false });
+    assert.strictEqual(r.ok, true);
+    const left = (await pool.query("SELECT tablename FROM pg_tables WHERE tablename LIKE $1", [`%\\_${a}`])).rows.length;
+    assert.strictEqual(left, 0);
+    assert.strictEqual((await pool.query('SELECT count(*)::int AS n FROM fhir_patient_' + b)).rows[0].n, 1, 'the other batch is untouched');
+    assert.strictEqual((await pool.query('SELECT count(*)::int AS n FROM batch_summary WHERE batch = $1', [b])).rows[0].n, 1);
+    assert.strictEqual((await pool.query('SELECT count(*)::int AS n FROM population_deleted WHERE id = $1', [r.tombstone_id])).rows[0].n, 1);
+    const g = await D.remove(pool, `group:${base}`, 'admin@example.org', { busy: () => true });
+    assert.strictEqual(g.refused.code, 'JOB_RUNNING');
+    assert.strictEqual((await pool.query('SELECT count(*)::int AS n FROM fhir_patient_' + b)).rows[0].n, 1, 'a refused group deletes none');
+  } finally {
+    await pool.query('DELETE FROM batch_summary WHERE batch = ANY($1)', [[a, b]]).catch(() => {});
+    for (const r of (await pool.query('SELECT tablename FROM pg_tables WHERE tablename LIKE $1 OR tablename LIKE $2', [`%\\_${a}`, `%\\_${b}`])).rows) await pool.query(`DROP TABLE ${r.tablename} CASCADE`);
+    await pool.end();
+  }
+});
