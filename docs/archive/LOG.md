@@ -114,3 +114,4 @@
 | 2026-12-18 | PP5 | pushed direct | population-delete.js: remove() in one transaction (drop views, tables, summaries, tombstone); refuses emr, unknown, running job. PG test not run here. Next: PP6. |
 | 2026-12-18 | PP7 | pushed direct | index.html: Delete on the Populations detail: plan, typed name, DELETE, element cache cleared, list reloaded; 11 UI tests pass. Next: PP8. |
 | 2026-12-18 | PP8 | pushed direct | test/population-safety.test.js: roles, read-only, bad names, patterns and evidence untouched, tombstone append-only; remove() checks key first. PP done. Next: PJ4. |
+| 2026-12-18 | PJ4 | pushed direct | index.html: watchJob(id, onDone, opts) widget: bar, step n of N, cancel, failed/cancelled/lost/missing/unreachable; 8 UI tests pass. Next: PJ5. |
