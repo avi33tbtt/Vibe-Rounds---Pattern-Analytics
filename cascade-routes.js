@@ -3,12 +3,16 @@
 // Sign-in, the permission patterns:run and the audit rule cascade.test come from security.js. The answer never holds a patient id,
 // a code value or a source reference: small cells are hidden (PD-10), and times between steps are withheld when fewer than 5 patients measured them.
 // The audit entry keeps the batch, the hypothesis hash and counts only, never the hypothesis body.
+// POST /api/cascade/test/start (row PJ6): the same test as a job. It answers 202 with a job id at once; the batch is read bucket by bucket with progress and
+// cancel (chunked.js), then analysed; the masked answer is fetched with GET /api/jobs/:id. The sync route stays for tiny batches. Both audit counts only.
 'use strict';
 const express = require('express');
 const { validSuffix } = require('./fhir-tables');
 const { BATCHES_SQL } = require('./elements-routes');
 const { validateHypothesis, hypothesisHash, describe, LABELS } = require('./cascade-def');
-const { loadBatch, runCascade } = require('./cascade-test');
+const { loadBatch, loadBucket, runCascade } = require('./cascade-test');
+const { runChunked, DEFAULT_BUCKETS } = require('./chunked');
+const { createJobs, JobError } = require('./jobs');
 const { answerState } = require('./cascade-state');
 const { stratify } = require('./cascade-strata');
 const { saveDraft } = require('./registry');
@@ -66,6 +70,32 @@ function candidateOf(body, out, hypothesis) {
   return c;
 }
 
+// The job: read the batch one patient bucket at a time (progress n of N, cancel between buckets), then run the same answer() as the sync route.
+// Only the read is chunked here: the alternative orders and strata still need every event, so they run in the last step on what was read.
+const JOB_STEPS = ['load', 'analyze'];
+async function runTestJob({ registry, id, db, batch, hypothesis, busy, logger, buckets = DEFAULT_BUCKETS }) {
+  busy.set(batch, (busy.get(batch) || 0) + 1);       // populations-routes busy(): a delete must not drop the tables under a running job
+  try {
+    const events = [], patients = [];
+    const r = await runChunked({
+      buckets, shouldStop: () => registry.shouldStop(id),
+      onProgress: (p) => registry.progress(id, { done: p.done, total: p.total + 1, step: 'load' }),
+      work: async (bucket) => { const x = await loadBucket(db, batch, buckets, bucket); for (const e of x.events) events.push(e); for (const p of x.patients) patients.push(p); return {}; }
+    });
+    if (r.stopped) return;                           // cancelled or stalled: the registry already holds the state
+    registry.progress(id, { done: buckets, step: 'analyze' });
+    await new Promise((resolve) => setImmediate(resolve));
+    if (registry.shouldStop(id)) return;
+    registry.finish(id, { batch, ...answer(events, patients, hypothesis) });
+  } catch (e) {
+    logger.error('Cascade test job failed:', e.code || e.name);   // the message can quote record values
+    registry.fail(id, 'CASCADE_FAILED');
+  } finally {
+    const n = (busy.get(batch) || 1) - 1;
+    if (n > 0) busy.set(batch, n); else busy.delete(batch);
+  }
+}
+
 function register(app, { getReadonly = () => null, getPool = () => null, logger = console } = {}) {
   const parse = express.json({ limit: '64kb' });
   const body = (req, res, next) => parse(req, res, (err) => {
@@ -109,9 +139,35 @@ function register(app, { getReadonly = () => null, getPool = () => null, logger 
       no(500, 'CASCADE_FAILED', 'Could not test the cascade.');
     }
   });
+  app.post('/api/cascade/test/start', body, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const no = (status, code, error, extra) => res.status(status).json({ success: false, code, error, ...extra });
+    const owner = req.user && typeof req.user.email === 'string' ? req.user.email : null;
+    if (!owner) return no(403, 'NO_USER', 'Jobs need a signed-in user.');
+    const { batch, hypothesis } = req.body || {};
+    if (!validSuffix(batch)) return no(400, 'BAD_BATCH', 'Choose a valid batch.');
+    const v = validateHypothesis(hypothesis);
+    if (!v.ok) return no(400, 'BAD_HYPOTHESIS', 'The hypothesis is not valid.', { errors: v.errors });
+    const db = getReadonly();
+    if (!db) return no(503, 'NO_DATABASE', 'The database is not available.');
+    try {
+      const batches = (await db.query(BATCHES_SQL)).rows.map((r) => r.batch).filter(validSuffix);
+      if (!batches.includes(batch)) return no(404, 'NO_BATCH', 'This batch has no elements.');
+      const registry = app.locals.jobs || (app.locals.jobs = createJobs());
+      const busy = app.locals.busyBatches || (app.locals.busyBatches = new Map());
+      const id = registry.create({ owner, kind: 'cascade-test', steps: JOB_STEPS, total: DEFAULT_BUCKETS + 1 });
+      req.auditDetails = { batch, hypothesis_hash: hypothesisHash(hypothesis), steps: v.definition.steps.length, buckets: DEFAULT_BUCKETS };
+      runTestJob({ registry, id, db, batch, hypothesis, busy, logger });   // not awaited: the reply does not wait for the work
+      res.status(202).json({ success: true, job_id: id });
+    } catch (e) {
+      if (e instanceof JobError && /^JOB_LIMIT/.test(e.code)) return no(429, 'TOO_MANY_JOBS', 'Too many jobs are running. Wait for one to finish or cancel it.');
+      logger.error('Cascade test start failed:', e.code || e.name);
+      no(500, 'CASCADE_FAILED', 'Could not start the cascade test.');
+    }
+  });
   route('/api/cascade/test', answer, () => ({}));
   route('/api/cascade/save', answer, () => ({}), true);
   route('/api/cascade/examples', examples, (out) => Object.fromEntries(Object.entries(out.groups).map(([g, list]) => [`shown_${g}`, list.length])));
 }
 
-module.exports = { EXAMPLE_CAP, answer, examples, register };
+module.exports = { EXAMPLE_CAP, JOB_STEPS, answer, examples, runTestJob, register };

@@ -4,7 +4,6 @@ Status: **OPEN**. Any task that scans a whole batch runs as a job with progress,
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| PJ6 | PJ3, PJ5 | S | `cascade-routes.js` + `security.js`: `/api/cascade/test/start` runs the test as a job, result fetched by job id; sync route kept for tiny batches | TODO |  | §4 | Audit rule `cascade.test` unchanged in content Also give populations-routes a batch-aware `busy(batches)` (PP6). |
 | PJ7 | PJ4, PJ6 | S | `index.html` Test Cascade tab runs through the job with progress and cancel | TODO |  | §4 | One UI section |
 | PJ8 | PJ3, PF7 | S | `import-routes.js`: after an import, build the view and refresh the batch summary as a job, so the import reply does not wait | TODO |  | §4 | Import state shows the step |
 | PJ9 | PJ4, PJ8 | S | Import screen shows every step with progress: upload chunks, store, view, summary | TODO |  | §4 | Reuse `watchJob`; `import-client.js` chunks stay |

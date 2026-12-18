@@ -9,8 +9,8 @@
 // this list does not read every row, so it only compares times.
 // Row PP6: GET /api/populations/:key/delete-plan (a dry run) and DELETE /api/populations/:key with { confirm: <key> } (permission data:delete,
 // admin only, set in security.js). Both use the owner pool. A wrong or missing confirm text is a 400 before any SQL. The audit entry
-// (population.delete) holds the key and counts only. `busy(batches)` tells whether a job runs on those batches; no job records its batch yet, so the
-// default says no and the rows that start batch jobs (PJ6, PJ8) must pass a real check.
+// (population.delete) holds the key and counts only. `busy(batches)` tells whether a job runs on those batches; the default reads
+// app.locals.busyBatches, which the cascade test job (PJ6) fills while it runs. Import jobs (PJ8) must add theirs the same way.
 // Self-test: node populations-routes.js --selftest
 'use strict';
 
@@ -176,7 +176,8 @@ function registerDelete(app, { getPool, busy, logger }) {
   });
 }
 
-function register(app, { getReadonly = () => null, getPool = () => null, busy = () => false, logger = console } = {}) {
+// busy(batches): true while a cascade test job reads one of them (cascade-routes.js keeps the counts in app.locals.busyBatches, row PJ6).
+function register(app, { getReadonly = () => null, getPool = () => null, busy = (batches) => { const m = app.locals.busyBatches; return !!m && batches.some((b) => m.get(b) > 0); }, logger = console } = {}) {
   registerDelete(app, { getPool, busy, logger });
   const guard = (path, what, handler) => app.get(path, async (req, res) => {
     res.set('Cache-Control', 'no-store');

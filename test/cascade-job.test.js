@@ -1,0 +1,131 @@
+// Row PJ6 tests: POST /api/cascade/test/start runs the cascade test as a job. Run: node --test test/cascade-job.test.js
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const express = require('express');
+const { generate } = require('../tools/make-flagship');
+const { bucketOf } = require('../chunked');
+const { createJobs } = require('../jobs');
+const C = require('../cascade-routes');
+const J = require('../jobs-routes');
+const P = require('../populations-routes');
+const { requiredPermission } = require('../security').auth.pure;
+const S = 'http://snomed.info/sct', el = (code, more) => ({ system: S, code, ...more });
+const HYP = { scope: { require: [el('44054006')] }, steps: [el('38341003', { min_episodes: 2 }), el('709044004')], window: 600 };
+const quiet = { log() {}, warn() {}, error() {} };
+
+function fromBundle(name) {
+  const events = [], patients = [];
+  for (const { resource: r } of generate()[name].bundle.entry) {
+    if (r.resourceType === 'Patient') patients.push({ id: r.id, birth: r.birthDate, gender: r.gender || null });
+    if (r.resourceType === 'Condition') { const t = r.onsetDateTime || null; events.push({ patient: r.subject.reference.slice(8), resource: 'Condition', system: S, code: r.code.coding[0].code, t, t_precision: t ? (t.length === 10 ? 'day' : 'month') : null, value_num: null, unit: null, status: 'active' }); }
+    if (r.resourceType === 'Encounter') events.push({ patient: r.subject.reference.slice(8), resource: 'Encounter', system: null, code: null, t: r.period.start, t_precision: 'day', value_num: null, unit: null, status: 'finished' });
+  }
+  return { events, patients };
+}
+// read-only stand-in: the batch list, and each bucket query answered with that bucket's share. `gate` can hold a bucket query open.
+function fakeDb(name, { gate } = {}) {
+  const d = fromBundle(name), seen = [];
+  return { seen, async query(sql, params) {
+    seen.push({ sql, params });
+    if (/pg_class/.test(sql)) return { rows: [{ batch: 'demo' }] };
+    if (gate) await gate(sql, params);
+    const keep = (id) => !params || params.length !== 2 || bucketOf(id, params[0]) === params[1];
+    return { rows: /cce_/.test(sql) ? d.events.filter((e) => keep(e.patient)) : d.patients.filter((p) => keep(p.id)) };
+  } };
+}
+async function withApp(db, fn, { email = 'a@example.org' } = {}) {
+  const app = express();
+  app.use((req, res, next) => { if (email) req.user = { email, role: 'user' }; next(); });
+  C.register(app, { getReadonly: () => db, logger: quiet });
+  J.register(app, { logger: quiet });
+  P.register(app, { logger: quiet });
+  const srv = app.listen(0, '127.0.0.1');
+  await new Promise((r) => srv.once('listening', r));
+  const call = async (method, p, body) => { const r = await fetch(`http://127.0.0.1:${srv.address().port}${p}`, { method, headers: { 'content-type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body) }); return { status: r.status, json: await r.json() }; };
+  const until = async (id, ok) => { for (let i = 0; i < 400; i++) { const r = await call('GET', `/api/jobs/${id}`); if (ok(r.json.job)) return r.json.job; await new Promise((x) => setTimeout(x, 5)); } throw new Error('job did not reach the state'); };
+  try { await fn(call, until, app); } finally { srv.close(); }
+}
+
+test('start answers 202 with a job id; the job reads bucket by bucket and ends with the same masked answer as the sync route', async () => {
+  const db = fakeDb('A');
+  await withApp(db, async (call, until) => {
+    const sync = await call('POST', '/api/cascade/test', { batch: 'demo', hypothesis: HYP });
+    const r = await call('POST', '/api/cascade/test/start', { batch: 'demo', hypothesis: HYP });
+    assert.strictEqual(r.status, 202);
+    assert.deepStrictEqual(Object.keys(r.json).sort(), ['job_id', 'success']);
+    const job = await until(r.json.job_id, (j) => j.state !== 'running');
+    assert.strictEqual(job.state, 'done');
+    const { batch, ...result } = job.result, { success, batch: b2, ...want } = sync.json;
+    assert.strictEqual(batch, 'demo');
+    assert.deepStrictEqual(result, want);                                 // same counts, same states, same strata, same masking
+    assert.strictEqual(job.done, job.total);
+    assert.ok(!JSON.stringify(job).includes('"p1"') && !/patient_id/.test(JSON.stringify(job.result)));
+    const buckets = db.seen.filter((c) => /cce_demo/.test(c.sql) && c.params);
+    assert.strictEqual(buckets.length, 16);                               // one events read per bucket
+    assert.ok(db.seen.every((c) => /^\s*SELECT/i.test(c.sql)));
+  });
+});
+
+test('progress shows the load step with n of N while buckets are read, and cancel stops the reading', async () => {
+  let open, reads = 0;
+  const held = new Promise((r) => { open = r; });
+  const db = fakeDb('A', { gate: async (sql) => { if (/cce_demo/.test(sql) && ++reads === 3) await held; } });
+  await withApp(db, async (call, until) => {
+    const { json } = await call('POST', '/api/cascade/test/start', { batch: 'demo', hypothesis: HYP });
+    const mid = await until(json.job_id, (j) => j.done === 2);
+    assert.deepStrictEqual([mid.state, mid.step, mid.done, mid.total, mid.result], ['running', 'load', 2, 17, null]);
+    const c = await call('POST', `/api/jobs/${json.job_id}/cancel`);
+    assert.strictEqual(c.json.job.state, 'cancelled');
+    open();
+    await new Promise((x) => setTimeout(x, 60));
+    assert.strictEqual((await call('GET', `/api/jobs/${json.job_id}`)).json.job.state, 'cancelled');
+    assert.ok(reads <= 4, `reading stopped after the cancel (${reads} bucket reads)`);
+  });
+});
+
+test('refusals: no user 403, bad batch or hypothesis 400 before SQL, unknown batch 404, no database 503, too many jobs 429', async () => {
+  const db = fakeDb('A');
+  await withApp(db, async (call) => assert.strictEqual((await call('POST', '/api/cascade/test/start', { batch: 'demo', hypothesis: HYP })).json.code, 'NO_USER'), { email: null });
+  await withApp(null, async (call) => assert.strictEqual((await call('POST', '/api/cascade/test/start', { batch: 'demo', hypothesis: HYP })).status, 503));
+  await withApp(db, async (call, until, app) => {
+    assert.strictEqual((await call('POST', '/api/cascade/test/start', { batch: 'x;drop', hypothesis: HYP })).json.code, 'BAD_BATCH');
+    assert.strictEqual((await call('POST', '/api/cascade/test/start', { batch: 'demo', hypothesis: { steps: [] } })).json.code, 'BAD_HYPOTHESIS');
+    assert.strictEqual((await call('POST', '/api/cascade/test/start', { batch: 'other', hypothesis: HYP })).status, 404);
+    assert.strictEqual(db.seen.filter((c) => !/pg_class/.test(c.sql)).length, 0, 'nothing but the batch list was read');
+    app.locals.jobs = createJobs({ maxRunningPerOwner: 0 });
+    assert.deepStrictEqual((await call('POST', '/api/cascade/test/start', { batch: 'demo', hypothesis: HYP })).json.code, 'TOO_MANY_JOBS');
+  });
+});
+
+test('a failing read fails the job with a safe code, never the message', async () => {
+  const db = fakeDb('A', { gate: async (sql) => { if (/cce_demo/.test(sql)) throw new Error('patient p7 HbA1c 9.1'); } });
+  await withApp(db, async (call, until) => {
+    const { json } = await call('POST', '/api/cascade/test/start', { batch: 'demo', hypothesis: HYP });
+    const job = await until(json.job_id, (j) => j.state !== 'running');
+    assert.deepStrictEqual([job.state, job.error, job.result], ['failed', 'CASCADE_FAILED', null]);
+    assert.ok(!JSON.stringify(job).includes('p7'));
+  });
+});
+
+test('populations busy(): true for the batch while the job runs, false before and after', async () => {
+  let open;
+  const held = new Promise((r) => { open = r; });
+  const db = fakeDb('A', { gate: async (sql) => { if (/cce_demo/.test(sql)) await held; } });
+  await withApp(db, async (call, until, app) => {
+    const busy = (b) => { const m = app.locals.busyBatches; return !!m && b.some((x) => m.get(x) > 0); };
+    assert.strictEqual(busy(['demo']), false);
+    const { json } = await call('POST', '/api/cascade/test/start', { batch: 'demo', hypothesis: HYP });
+    assert.strictEqual(busy(['demo']), true);
+    assert.strictEqual(busy(['other']), false);
+    open();
+    await until(json.job_id, (j) => j.state === 'done');
+    await new Promise((x) => setTimeout(x, 10));
+    assert.strictEqual(busy(['demo']), false);
+  });
+});
+
+test('the start route needs patterns:run, like the sync route', () => {
+  assert.strictEqual(requiredPermission('POST', '/api/cascade/test/start'), 'patterns:run');
+  assert.strictEqual(requiredPermission('POST', '/api/cascade/test'), 'patterns:run');
+});
