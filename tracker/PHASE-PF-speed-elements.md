@@ -4,7 +4,6 @@ Status: **OPEN**. Read paths over a batch that never changes after import: measu
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| PF2 |  | S | `cce-flags.js`: the lab query selects only the JSON fields flagOf uses (range, interpretation, category, component), not the whole resource | TODO |  | §4 | Same flags as before: test against current output |
 | PF3 | PF1 | S | `elements-routes.js` + `security.js`: `/api/elements` returns the dictionary only; new `/api/elements/labs` and `/api/elements/missingness` | TODO |  | §4 | Permission and audit as for elements. Old fields keep their names |
 | PF4 | PF3 | S | `index.html` Elements tab: table shows at once, flag and missingness parts fill in with a "calculating" note and an error note each | TODO |  | §4 | One UI section |
 | PF5 | PF4 | S | `index.html`: one dictionary fetch per batch shared by the Elements and Test Cascade tabs; no reload on every tab click; reload button | TODO |  | §4 | Drop the cache when the batch list changes |

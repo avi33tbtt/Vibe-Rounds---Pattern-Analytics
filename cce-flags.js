@@ -10,12 +10,23 @@ const { resolveRange, judge, SEED_NOTE } = require('./lab-ranges');
 
 const LOINC = 'http://loinc.org';
 
+// Row PF2: only the parts of the resource that flagOf reads leave the database (category, referenceRange, interpretation and the one component
+// whose code is the row's code), not the whole resource. The component is picked here with the same rule as flagOf: the first entry whose
+// first coding code is the row's code (a lone component object counts as a list of one). Same flags as before, far fewer bytes.
 function rowsSql(batch) {
   if (!validSuffix(batch)) throw new Error('Invalid batch id');
-  return `SELECT c.system, c.code, c.unit, c.value_num, c.t, p.gender, p.birth_date::text AS birth_date, o.json_content AS resource
+  return `SELECT c.system, c.code, c.unit, c.value_num, c.t, p.gender, p.birth_date::text AS birth_date,
+  jsonb_strip_nulls(jsonb_build_object('category', o.json_content -> 'category', 'referenceRange', o.json_content -> 'referenceRange',
+    'interpretation', o.json_content -> 'interpretation', 'component', pick.item)) AS resource
 FROM cce_${batch} c
 JOIN fhir_observation_${batch} o ON o.fhir_resource_id = c.source_ref
 LEFT JOIN fhir_patient_${batch} p ON p.patient_id = c.patient
+LEFT JOIN LATERAL (
+  SELECT x.item FROM jsonb_array_elements(CASE jsonb_typeof(o.json_content -> 'component') WHEN 'array' THEN o.json_content -> 'component'
+    WHEN 'object' THEN jsonb_build_array(o.json_content -> 'component') ELSE '[]'::jsonb END) WITH ORDINALITY AS x(item, n)
+  WHERE jsonb_typeof(x.item #> '{code,coding,0,code}') = 'string' AND x.item #>> '{code,coding,0,code}' = c.code
+  ORDER BY x.n LIMIT 1
+) AS pick ON true
 WHERE c.resource = 'Observation' AND c.value_num IS NOT NULL`;
 }
 
@@ -71,5 +82,6 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.strictEqual(ageAt('2000-06-15', '2020-06-14'), 19);
   assert.deepStrictEqual(flagOf({ system: LOINC, code: '2951-2', unit: 'mmol/L', value_num: '150' }), { flag: 'high', source: 'demo default' });
   assert.throws(() => rowsSql('x;'), /Invalid batch/);
+  assert.ok(!/json_content AS resource/.test(rowsSql('demo')), 'the whole resource is not selected');
   console.log('cce-flags.js selftest: ok');
 }

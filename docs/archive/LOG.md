@@ -77,3 +77,4 @@
 | 2026-12-18 | N6a | pushed direct | POST /api/cascade/examples: admin only, 5 per group, step dates, no patient ids; audit counts only. Next: N6b. |
 | 2026-12-18 | N8 | pushed direct | cascade-state.js: six answer states with a reason, returned by /api/cascade/test; not on the tab yet. Next: N12. |
 | 2026-12-18 | N6b | pushed direct | Example patients on the tab: three groups, cleared on change, plain 403 message. Next: N8. |
+| 2026-12-18 | N12 | pushed direct | cascade-strata.js: crude beside age, sex, encounter and follow-up strata; disagreement flag; reverse order; in /api/cascade/test. Next: D1 (N7 needs D2). |
