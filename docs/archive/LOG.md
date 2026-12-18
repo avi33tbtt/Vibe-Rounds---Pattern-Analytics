@@ -110,3 +110,5 @@
 | 2026-12-18 | PP3 | pushed direct | index.html: Populations tab with list and detail panel (masked counts, text only); import clears the element cache and details; 6 UI tests pass. Next: PJ4 (PP4 to PP8 wait for PP0). |
 | 2026-12-18 | PP0 | pushed direct | Owner accepted PD-35 (delete keeps patterns, evidence, tombstone). DECISIONS.md updated; PP4 to PP8 unblocked. Next: PP4. |
 | 2026-12-18 | PP4 | pushed direct | population-delete.js: plan() dry run (masked counts, runs not recorded) + append-only population_deleted tombstone; 4 tests incl. PostgreSQL pass. Next: PP5. |
+| 2026-12-18 | PP6 | pushed direct | Delete-plan and DELETE routes, data:delete (admin only), audit population.delete counts only; bad confirm is 400 before SQL. Real busy check still due. Next: PP7. |
+| 2026-12-18 | PP5 | pushed direct | population-delete.js: remove() in one transaction (drop views, tables, summaries, tombstone); refuses emr, unknown, running job. PG test not run here. Next: PP6. |

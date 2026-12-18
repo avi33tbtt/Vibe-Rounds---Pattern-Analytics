@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | PJ11 | pushed direct | test/heavy-work.test.js: no route file calls loadBatch/testBatch/buildReport outside a job; legacy list shrinks only (cascade-routes, PJ12 added). PD-36 accepted. Next: PJ12. |
 | 2026-12-18 | IS (plan) | pushed direct | Tracker-only: CS8 Interestingness Score, PD-36 (proposed), phase IS (IS1 to IS7, locked). Missing evidence = Not yet assessed, never 0. Next: PJ11. |
 | 2026-12-18 | PJ10 | pushed direct | db.js: read-only pool statement timeout + size from env (safe defaults, bad values warned), dbErrorInfo plain text; owner pool untouched. Routes not wired to it yet. Next: PJ11. |
 | 2026-12-18 | PJ9 | pushed direct | Import screen: step lines (read, upload, store+view, summaries), last summary job followed with watchJob, older part jobs cancelled. 5 new UI tests pass. PJ phase next: PJ10. |
@@ -12,5 +13,3 @@
 | 2026-12-18 | PJ4 | pushed direct | index.html: watchJob(id, onDone, opts) widget: bar, step n of N, cancel, failed/cancelled/lost/missing/unreachable; 8 UI tests pass. Next: PJ5. |
 | 2026-12-18 | PP8 | pushed direct | test/population-safety.test.js: roles, read-only, bad names, patterns and evidence untouched, tombstone append-only; remove() checks key first. PP done. Next: PJ4. |
 | 2026-12-18 | PP7 | pushed direct | index.html: Delete on the Populations detail: plan, typed name, DELETE, element cache cleared, list reloaded; 11 UI tests pass. Next: PP8. |
-| 2026-12-18 | PP6 | pushed direct | Delete-plan and DELETE routes, data:delete (admin only), audit population.delete counts only; bad confirm is 400 before SQL. Real busy check still due. Next: PP7. |
-| 2026-12-18 | PP5 | pushed direct | population-delete.js: remove() in one transaction (drop views, tables, summaries, tombstone); refuses emr, unknown, running job. PG test not run here. Next: PP6. |
