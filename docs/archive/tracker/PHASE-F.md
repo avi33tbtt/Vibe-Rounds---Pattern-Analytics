@@ -1,2 +1,3 @@
 | F1 | D3 | S | `pa_review_human` table, `human-review.js`: append decision, pin to version and evidence id, second-reviewer rule (PD-18), test | DONE | 2026-12-18 | §6, PD-7 | pa_review_human (append-only, pinned to version and run, tick for verified), human-review.js appendDecision with second-reviewer rule, humanReviews loader; 8 tests, PostgreSQL passes |
 | F2 | F1 | S | Route `POST /api/patterns/:id/human-review`, permission `patterns:review`, audit, test | DONE | 2026-12-18 | §10 | POST /api/patterns/:id/human-review (human-review-routes.js): reviewer from sign-in, path id wins, 400/403/404/409 mapped, audit ids only. 5 tests. |
+| F3 | F2 | M | Review form: evidence summary, AI assessment shown separately, limitations tick, decision, note | TODO |  | §8 |  |
