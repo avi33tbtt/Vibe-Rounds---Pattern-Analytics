@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | C3c | pushed direct | applyCellRule: small-cell rule (PD-10) on pair counts; insufficient_data, masked table, no total when a cell is hidden, min cell never under 5. 6 tests. Next: C4 (L, split). |
 | 2026-12-19 | C3b | pushed direct | Pair count SQL: parameterised SELECT, patients not events, five counts only. Fake-pool tests pass; PG test written but skipped (no SMOKE_DATABASE_URL). Next: C3c. |
 | 2026-12-19 | C3a | pushed direct | miner-assoc.js candidates(): pairs by scope, min_exposed pre-filter, ordered and capped, pure. Selftest, 8 tests. Next: C3b. |
 | 2026-12-19 | C3 split | pushed direct | Tracker only: C3 (M) split into C3a candidates, C3b 2x2 count SQL, C3c small-cell rule (all S). Next: C3a. Also removed the stale live F5 row (already archived DONE). |
@@ -12,4 +13,3 @@
 | 2026-12-19 | E3c | pushed direct | Review tab: Preview button posts to ai-preview, shows exact request, hash and run read-only; AiPreview.last(). 5 tests, 46 UI tests pass. Next: E3d. |
 | 2026-12-19 | E3b | pushed direct | Review tab: PDISC-1 disclaimer and acceptance tick; AiConsent.value; page text tested equal to server text; no storage. 4 tests, 40 UI tests pass. Next: E3c. |
 | 2026-12-19 | E3a | pushed direct | Review tab: AI settings (endpoint, model, key) in page memory only; AiSettings.get; https or localhost; no storage. 4 tests, 36 UI tests pass. Next: E3b. |
-| 2026-12-19 | E3 split | pushed direct | Tracker only: E3 (M) split into E3a settings, E3b disclaimer, E3c preview, E3d wire helper, E3e send, E3f result card (all S). Next: E3a. |

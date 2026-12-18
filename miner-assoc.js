@@ -9,10 +9,15 @@
 // by validSuffix, codes travel as $1 to $4), SELECT only, and returns five whole numbers: no patient id, date or record leaves the database. Run it with the read-only pool (getReadonly).
 // A patient counts once, in the batch's patient set: rows without a patient (blank or 'unknown', the no_patient flag of cce.js) are not patients. A and B are plain elements (system and code):
 // a value rule or a window on the pair is refused until the row that supports it, so a count never silently ignores part of the definition. Small cells are handled by C3c, not here.
+// Row C3c: applyCellRule(counts, params, opts) is the small-cell rule (PD-10) on the counts of one pair. Cells a=both, b=A only, c=B only, d=neither; exposed = a + b (patients with A).
+// status is 'insufficient_data' when exposed < min_exposed or any cell is under the minimum cell; then no effect size may be worked out (cells is null) and the reasons say which rule hit.
+// The minimum cell is never lower than MIN_CELL (5, cascade-strength.js) whatever the parameter says. With opts.mask (the default) the table shows '<5' for small cells and the total
+// is left out whenever a cell is hidden (it would give a single hidden cell away). Only the owner's own signed-in view may pass mask: false. Otherwise status is null (C4 assigns the statistical status).
 // Self-test: node miner-assoc.js --selftest
 'use strict';
 
 const { validSuffix } = require('./fhir-tables');
+const { MIN_CELL, hide } = require('./cascade-strength');
 
 const MAX_ELEMENTS = 400;          // at most 79,800 pairs are looked at; more elements are dropped, fewest patients first, and the answer says so
 const DEFAULT_MAX = 5000, HARD_MAX = 20000;
@@ -109,7 +114,23 @@ async function pairCounts(db, batch, pair) {
   return countsOf(r.rows[0]);
 }
 
-module.exports = { candidates, pairCountsQuery, countsOf, pairCounts, MAX_ELEMENTS, DEFAULT_MAX, HARD_MAX };
+function applyCellRule(counts, params, opts) {
+  const c = countsOf(counts), p = isObj(params) ? params : {}, o = isObj(opts) ? opts : {};
+  if (!whole(p.min_exposed, 1)) bad('params.min_exposed must be a whole number, 1 or more');
+  if (p.min_cell !== undefined && !whole(p.min_cell, 1)) bad('params.min_cell must be a whole number, 1 or more');
+  const minCell = Math.max(MIN_CELL, p.min_cell === undefined ? MIN_CELL : p.min_cell), mask = o.mask !== false;
+  const cells = { a: c.both, b: c.a_only, c: c.b_only, d: c.neither };
+  const exposed = c.both + c.a_only, reasons = [];
+  if (exposed < p.min_exposed) reasons.push('too_few_exposed');
+  const small = Object.keys(cells).filter((k) => cells[k] < minCell);
+  if (small.length) reasons.push('small_cell');
+  const hidden = mask && Object.keys(cells).some((k) => cells[k] < MIN_CELL);   // only a cell under 5 is hidden in the display (PD-10); a higher minimum cell still blocks the statistics
+  const table = Object.fromEntries(Object.keys(cells).map((k) => [k, mask && cells[k] < MIN_CELL ? hide(cells[k]) : cells[k]]));
+  const ok = reasons.length === 0;
+  return { ok, status: ok ? null : 'insufficient_data', reasons, min_exposed: p.min_exposed, min_cell: minCell, table, n: hidden ? null : c.n, exposed: hidden ? null : exposed, cells: ok ? cells : null };
+}
+
+module.exports = { candidates, pairCountsQuery, countsOf, pairCounts, applyCellRule, MAX_ELEMENTS, DEFAULT_MAX, HARD_MAX };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -124,5 +145,9 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.ok(q.text.includes('FROM cce_demo') && q.values.length === 4 && !/INSERT|UPDATE|DELETE/i.test(q.text));
   assert.deepStrictEqual(countsOf({ n: 10, both: 2, a_only: 3, b_only: 1, neither: 4 }), { n: 10, both: 2, a_only: 3, b_only: 1, neither: 4 });
   assert.throws(() => countsOf({ n: 10, both: 2, a_only: 3, b_only: 1, neither: 3 }), /add up/);
+  const r0 = applyCellRule({ n: 100, both: 10, a_only: 20, b_only: 30, neither: 40 }, { min_exposed: 20, min_cell: 5 });
+  assert.deepStrictEqual([r0.ok, r0.status, r0.cells], [true, null, { a: 10, b: 20, c: 30, d: 40 }]);
+  const r1 = applyCellRule({ n: 100, both: 3, a_only: 27, b_only: 30, neither: 40 }, { min_exposed: 20 });
+  assert.deepStrictEqual([r1.status, r1.table.a, r1.n, r1.cells], ['insufficient_data', '<5', null, null]);
   console.log('miner-assoc self-test ok');
 }

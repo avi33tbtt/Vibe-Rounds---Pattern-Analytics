@@ -110,3 +110,50 @@ test('C3b on PostgreSQL: patients counted once, cells add up, no-patient rows ig
     assert.deepStrictEqual(r, { n: 4, both: 1, a_only: 1, b_only: 1, neither: 1 });
   } finally { await pool.query('DROP TABLE IF EXISTS cce_c3btest').catch(() => {}); await pool.end(); }
 });
+
+const { applyCellRule } = require('../miner-assoc');
+const { MIN_CELL } = require('../cascade-strength');
+const cnt = (both, a_only, b_only, neither) => ({ n: both + a_only + b_only + neither, both, a_only, b_only, neither });
+const RP = { min_exposed: 20, min_cell: 5 };
+
+test('C3c: enough exposed patients and no small cell: ready for statistics, cells handed on, table shown in full', () => {
+  const r = applyCellRule(cnt(10, 20, 30, 40), RP);
+  assert.deepStrictEqual([r.ok, r.status, r.reasons], [true, null, []]);
+  assert.deepStrictEqual(r.cells, { a: 10, b: 20, c: 30, d: 40 }); assert.deepStrictEqual(r.table, { a: 10, b: 20, c: 30, d: 40 }); assert.deepStrictEqual([r.n, r.exposed], [100, 30]);
+});
+
+test('C3c: a cell under 5 gives insufficient_data, no cells for statistics, a hidden table cell and no total that would give it away', () => {
+  for (const [c, cell] of [[cnt(4, 26, 30, 40), 'a'], [cnt(20, 4, 30, 40), 'b'], [cnt(20, 20, 0, 40), 'c'], [cnt(20, 20, 30, 1), 'd']]) {
+    const r = applyCellRule(c, RP);
+    assert.deepStrictEqual([r.ok, r.status, r.cells, r.n, r.exposed], [false, 'insufficient_data', null, null, null]);
+    assert.ok(r.reasons.includes('small_cell')); assert.strictEqual(r.table[cell], '<5');
+    for (const k of Object.keys(r.table)) if (k !== cell) assert.ok(r.table[k] === '<5' || Number.isInteger(r.table[k]));
+  }
+  const r = applyCellRule(cnt(4, 26, 30, 40), RP);
+  assert.deepStrictEqual(r.table, { a: '<5', b: 26, c: 30, d: 40 });
+  assert.ok(!JSON.stringify(r).includes('100'), 'the total must not be in the answer when a cell is hidden');
+});
+
+test('C3c: too few exposed patients is insufficient_data too, with its own reason, even when every cell is 5 or more', () => {
+  const r = applyCellRule(cnt(6, 10, 30, 40), RP);   // exposed 16 < 20
+  assert.deepStrictEqual([r.status, r.reasons, r.cells], ['insufficient_data', ['too_few_exposed'], null]);
+  assert.strictEqual(applyCellRule(cnt(10, 10, 30, 40), RP).ok, true);   // exposed exactly 20
+});
+
+test('C3c: the minimum cell parameter can raise the bar but never lower it below 5; the parameter is not hard-coded', () => {
+  assert.strictEqual(applyCellRule(cnt(7, 30, 30, 40), { min_exposed: 20, min_cell: 10 }).status, 'insufficient_data');
+  assert.strictEqual(applyCellRule(cnt(7, 30, 30, 40), { min_exposed: 20, min_cell: 10 }).table.a, 7);   // 7 is not shown as hidden (PD-10 hides only under 5)
+  assert.strictEqual(applyCellRule(cnt(3, 30, 30, 40), { min_exposed: 20, min_cell: 1 }).status, 'insufficient_data');
+  assert.strictEqual(applyCellRule(cnt(3, 30, 30, 40), { min_exposed: 20 }).min_cell, MIN_CELL);
+  assert.strictEqual(applyCellRule(cnt(10, 10, 30, 40), { min_exposed: 21 }).status, 'insufficient_data');
+});
+
+test('C3c: unmasked (owner view) shows real numbers but the status and the withheld cells stay the same', () => {
+  const r = applyCellRule(cnt(4, 26, 30, 40), RP, { mask: false });
+  assert.deepStrictEqual([r.status, r.cells, r.table.a, r.n], ['insufficient_data', null, 4, 100]);
+});
+
+test('C3c: bad counts or parameters are refused', () => {
+  for (const f of [() => applyCellRule(null, RP), () => applyCellRule({ n: 5, both: 1, a_only: 1, b_only: 1, neither: 1 }, RP), () => applyCellRule(cnt(10, 10, 30, 40), {}),
+    () => applyCellRule(cnt(10, 10, 30, 40), { min_exposed: 20, min_cell: 0 })]) assert.throws(f, (e) => e.code === 'invalid');
+});
