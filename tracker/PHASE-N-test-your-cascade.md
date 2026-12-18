@@ -4,6 +4,6 @@ Status: **OPEN** (flagship, §17, 2026-12-18). Rules: `TRACKER.md`. Ref files: `
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| N9 | N7, N8, N12, D3 | S | HTML report of one tested question: definition, dataset version, denominators, intervals, state, strata, missingness, limitations | TODO |  | §17 | W5 extends it later |
+| N9b | N7 | S | POST /api/cascade/report: route returning `buildReport` HTML (permission patterns:run, audit rule cascade.report, counts only) | TODO |  | §17 | split off N9: route and security.js lines |
 | N10 | N9 | S | Rerun the saved definition on a second batch; compare direction and size; keep both results | TODO |  | §17 | G and J extend it |
 | N11 | N10, C15 | S | Flagship end-to-end test on datasets A and B against `expected.json`; skip without database | TODO |  | §17 | release R1 gate |
