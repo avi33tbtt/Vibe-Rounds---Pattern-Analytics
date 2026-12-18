@@ -90,3 +90,5 @@
 | 2026-12-18 | PF1 | pushed direct | perf.js: step timings in Server-Timing and one log line (names and ms only); elements routes timed; 3 tests pass, PostgreSQL test skipped (no database). Next: PF2. |
 | 2026-12-18 | PF2 | pushed direct | cce-flags.js: slim lab query (matching component picked in SQL); PostgreSQL test: same flags as old query, unused fields not sent, under a third of the bytes. Next: PF3. |
 | 2026-12-18 | PF3 | pushed direct | Elements in parts: parts=dictionary, /labs, /missingness (audited, permissioned); default still whole until PF4; PostgreSQL test: parts add up to whole. Next: PF4. |
+| 2026-12-18 | PF4 | pushed direct | Elements tab shows the dictionary first; lab flags and missingness fill in with own notes and errors; fake-DOM tests (also fail if dictionary waits for labs). Next: PF5. |
+| 2026-12-18 | PF5 | pushed direct | Tracker only: PF5 was bigger than one chunk (4 test files, shared cache, two tabs). Split into PF5a (cache and Elements tab), PF5b (cascade tab), PF5c (parts required). Next: PF5a. |

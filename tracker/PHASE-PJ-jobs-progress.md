@@ -4,7 +4,6 @@ Status: **OPEN**. Any task that scans a whole batch runs as a job with progress,
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| PJ3 | PJ1 | S | `jobs-routes.js` + `security.js`: GET `/api/jobs/:id`, POST cancel; owner only; audit with counts only | TODO |  | §4 | Mounted in `server.js` (1 line) |
 | PJ4 | PJ3 | S | `index.html`: `watchJob(id, onDone)` shared widget: progress bar, "n of N", cancel, error and lost states | TODO |  | §4 | One UI section. Used by all later job screens |
 | PJ5 | PJ2 | S | `cascade-test.js` + `cce-events.js`: load and classify one patient bucket at a time, merge; same answer as `loadBatch` | TODO |  | §4 | Peak memory drops. Same masked answer |
 | PJ6 | PJ3, PJ5 | S | `cascade-routes.js` + `security.js`: `/api/cascade/test/start` runs the test as a job, result fetched by job id; sync route kept for tiny batches | TODO |  | §4 | Audit rule `cascade.test` unchanged in content |

@@ -673,6 +673,9 @@ const RULES = [
   ['POST',   /^\/api\/cascade\/test\/?$/, 'cascade.test', 'pattern'],                           // batch, hypothesis hash and counts only (req.auditDetails)
   ['POST',   /^\/api\/cascade\/save\/?$/, 'cascade.save', 'pattern'],                         // batch, hypothesis hash, pattern id and version only
   ['POST',   /^\/api\/cascade\/examples\/?$/, 'cascade.examples', 'pattern'],                   // batch, hypothesis hash and counts only
+  // heavy-work jobs (row PJ3): job id, kind, state and counts only (req.auditDetails); polling is throttled per job
+  ['GET',    /^\/api\/jobs\/([^/]+)$/, 'job.view', 'pattern', { throttle: 30000 }],
+  ['POST',   /^\/api\/jobs\/([^/]+)\/cancel$/, 'job.cancel', 'pattern'],
   ['POST',   /^\/api\/discover(?:\/.*)?$/, 'pattern.run', 'pattern'],
   ['POST',   /^\/api\/revalidate(?:\/.*)?$/, 'pattern.revalidate', 'pattern'],
   ['POST',   /^\/api\/patterns\/?$/, 'pattern.save', 'pattern'],
