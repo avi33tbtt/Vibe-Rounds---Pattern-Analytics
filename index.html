@@ -20,6 +20,7 @@ main { padding:16px; max-width:960px; }
 .soon { color:var(--muted); font-style:italic; }
 code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 .imp label { display:block; margin:12px 0 4px; font-weight:600; }
+.imp textarea, .imp select { width:100%; max-width:24rem; padding:8px; font:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:6px; }
 .imp input[type=text] { width:100%; max-width:24rem; padding:8px; font:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:6px; }
 .imp .attest { display:flex; gap:8px; align-items:flex-start; font-weight:400; padding:8px; border:1px solid var(--line); border-radius:6px; }
 .imp .attest input { margin-top:5px; width:1.1rem; height:1.1rem; }
@@ -216,10 +217,28 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 </section>
 <!-- END:registry -->
 <!-- BEGIN:review -->
-<section role="tabpanel" id="panel-review" aria-labelledby="tab-review" hidden>
+<section role="tabpanel" id="panel-review" aria-labelledby="tab-review" class="imp" hidden>
 <h2>Review</h2>
 <p>AI review (advisory) and human review (named reviewer).</p>
-<p class="soon">Not built yet (row E3 and F3).</p>
+<h3 id="rv-h">Human review</h3>
+<p class="hint">Your decision is added to the record and is never edited. The reviewer is your sign-in. Verifying needs the limitations tick.</p>
+<form id="rv-form" aria-labelledby="rv-h" novalidate>
+<label for="rv-pattern">Pattern id</label>
+<input type="text" id="rv-pattern" autocomplete="off" placeholder="PAT-000001">
+<label for="rv-version">Version</label>
+<input type="text" id="rv-version" inputmode="numeric" autocomplete="off">
+<label for="rv-evidence">Evidence run id</label>
+<input type="text" id="rv-evidence" inputmode="numeric" autocomplete="off">
+<label for="rv-decision">Decision</label>
+<select id="rv-decision"><option value="">Choose a decision</option><option value="verified">Verified</option><option value="rejected">Rejected</option><option value="needs_investigation">Needs investigation</option></select>
+<label class="attest" for="rv-ack"><input type="checkbox" id="rv-ack"><span>I have read the limitations of this evidence run.</span></label>
+<label for="rv-note">Note (optional)</label>
+<textarea id="rv-note" rows="4" maxlength="2000"></textarea>
+<p><button type="submit" id="rv-submit">Save decision</button></p>
+</form>
+<p id="rv-result" role="status" aria-live="polite"></p>
+<p id="rv-error" role="alert"></p>
+<p class="soon">AI review panel: not built yet (rows E3 and F3c).</p>
 </section>
 <!-- END:review -->
 <!-- BEGIN:revalidate -->
@@ -674,6 +693,42 @@ window.ElementData = (function () {
   $('pp-reload').addEventListener('click', function () { if (window.ElementData) window.ElementData.clear(); load(); });
   // an import changes what the list and the open details show: drop the details and the shared element cache
   window.Populations = { invalidate: function () { if (window.ElementData) window.ElementData.clear(); close(); fill('pp-list', []); } };
+})();
+(function () {
+  // Row F3a: the human review form on the Review tab. It posts one decision to POST /api/patterns/:id/human-review; every value is written with textContent.
+  // The reviewer is the signed-in user (the server decides), the checks here only save a round trip: the server checks everything again.
+  var $ = function (id) { return document.getElementById(id); };
+  var busy = false;
+  function say(ok, text) { $('rv-result').textContent = ok ? text : ''; $('rv-error').textContent = ok ? '' : text; }
+  function problem() {   // the first thing wrong with the form, or ''
+    if (!$('rv-pattern').value.trim()) return 'Enter the pattern id.';
+    if (!/^[1-9][0-9]{0,8}$/.test($('rv-version').value.trim())) return 'The version must be a whole number from 1.';
+    if (!/^[1-9][0-9]{0,17}$/.test($('rv-evidence').value.trim())) return 'The evidence run id must be a whole number from 1.';
+    var d = $('rv-decision').value;
+    if (d !== 'verified' && d !== 'rejected' && d !== 'needs_investigation') return 'Choose a decision.';
+    if (d === 'verified' && !$('rv-ack').checked) return 'Verifying needs the limitations tick.';
+    return '';
+  }
+  function submit() {
+    if (busy) return Promise.resolve();
+    var bad = problem();
+    if (bad) { say(false, bad); return Promise.resolve(); }
+    var id = $('rv-pattern').value.trim(), note = $('rv-note').value.trim();
+    var body = { version: Number($('rv-version').value.trim()), evidence_id: $('rv-evidence').value.trim(), decision: $('rv-decision').value, limitations_ack: $('rv-ack').checked };
+    if (note) body.note = note;
+    busy = true; $('rv-submit').disabled = true; say(true, 'Saving...');
+    return fetch('/api/patterns/' + encodeURIComponent(id) + '/human-review', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
+      .then(function (x) {
+        if (x.ok && x.j.success && x.j.review) {
+          var v = x.j.review;
+          say(true, 'Saved review ' + v.id + ': ' + v.decision + ' for ' + v.pattern_id + ' version ' + v.version + ', evidence run ' + v.evidence_id + ', by ' + v.reviewer + '.');
+        } else say(false, 'The review was not saved (HTTP ' + x.status + (x.j.code ? ', ' + x.j.code : '') + ')' + (typeof x.j.error === 'string' && x.j.error ? ': ' + x.j.error : '.'));
+      })
+      .catch(function () { say(false, 'The review was not saved: the server could not be reached.'); })
+      .then(function () { busy = false; $('rv-submit').disabled = false; });
+  }
+  $('rv-form').addEventListener('submit', function (e) { if (e && e.preventDefault) e.preventDefault(); submit(); });
 })();
 (function () {
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[role=tab]'));
