@@ -1,0 +1,1 @@
+| D1 | C2 | S | `pa_pattern`, `pa_pattern_version`, `pa_evidence` tables, `PAT-` sequence; append-only triggers; test (UPDATE and DELETE rejected) | DONE | 2026-12-18 | §6, PD-4, PD-7 | registry-schema.js: pa_pattern, pa_pattern_version, pa_evidence, PAT- sequence, append-only triggers; tested on PostgreSQL 16 |

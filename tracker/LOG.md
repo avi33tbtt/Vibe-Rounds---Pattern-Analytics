@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | D1 | pushed direct | registry-schema.js: pa_pattern, pa_pattern_version, pa_evidence, PAT- ids, append-only triggers; real PostgreSQL test passes. Next: D2 (size M, split first). |
 | 2026-12-18 | N12 | pushed direct | cascade-strata.js: crude beside age, sex, encounter and follow-up strata; disagreement flag; reverse order; in /api/cascade/test. Next: D1 (N7 needs D2). |
 | 2026-12-18 | N8 | pushed direct | cascade-state.js: six answer states with a reason, returned by /api/cascade/test; not on the tab yet. Next: N12. |
 | 2026-12-18 | N6b | pushed direct | Example patients on the tab: three groups, cleared on change, plain 403 message. Next: N8. |
@@ -12,4 +13,3 @@
 | 2026-12-18 | N5b | pushed direct | Window, gap, age and sex inputs; client check as cascade-def.js; plain wording. Next: N5c. |
 | 2026-12-18 | N5a | pushed direct | Test Your Cascade tab: batch, cohort and 2 to 4 step builder; no run yet. Next: N5b. |
 | 2026-12-18 | N5 | pushed direct | Split N5 into N5a to N5d (tab shell and step builder, window and wording, run and counts, intervals and strength and quality); tracker only, no code. Next: N5a. |
-| 2026-12-18 | N4 | pushed direct | POST /api/cascade/test: patterns:run, audit cascade.test (hash and counts), read-only, counts under 5 masked, no patient ids. Next: N5 (M, split first). |
