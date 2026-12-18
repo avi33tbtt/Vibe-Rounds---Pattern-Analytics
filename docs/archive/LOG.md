@@ -162,3 +162,4 @@
 | 2026-12-19 | C3b | pushed direct | Pair count SQL: parameterised SELECT, patients not events, five counts only. Fake-pool tests pass; PG test written but skipped (no SMOKE_DATABASE_URL). Next: C3c. |
 | 2026-12-19 | C4 split | pushed direct | Tracker only: C4 (L) split into C4a per-pair stats, C4b FDR over the run, C4c status, C4d planted test (all S). Next: C4a. |
 | 2026-12-19 | C3c | pushed direct | applyCellRule: small-cell rule (PD-10) on pair counts; insufficient_data, masked table, no total when a cell is hidden, min cell never under 5. 6 tests. Next: C4 (L, split). |
+| 2026-12-19 | C4a | pushed direct | assocStats: crude measures, OR and CI, Fisher p (cell under 10) else normal log-OR p; refuses pairs not ready. Hand-checked tests. Next: C4b. |

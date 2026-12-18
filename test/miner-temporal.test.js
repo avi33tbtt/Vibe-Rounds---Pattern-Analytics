@@ -1,10 +1,10 @@
-// Row C7a tests: patientWindows, the windows around an anchor event for one patient's lab series (pure). Run: node --test test/miner-temporal.test.js
+// Rows C7a, C7b tests: patientWindows (windows around an anchor) and changeSummary (pre to post change, sign test), both pure. Run: node --test test/miner-temporal.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { patientWindows, CLASSES } = require('../miner-temporal');
+const { patientWindows, changeSummary, CLASSES } = require('../miner-temporal');
 
 const ev = (t, kind = 'onset', precision = 'day') => ({ t, kind, precision });
 const lab = (t, value, kind = 'onset', precision = 'day', unit = '%') => ({ t, kind, precision, value, unit });
@@ -129,4 +129,84 @@ test('planted fixture: HbA1c around DM2 onset, kinds listed by the run; one valu
     }
   }
   assert.strictEqual(seen, [...dm2.keys()].reduce((s, k) => s + (labs.get(k) || []).length, 0));
+});
+
+// ---- Row C7b: changeSummary ----
+const side = (v, unit = '%') => (v === null ? null : { value: v, unit });
+const pr = (a, b) => ({ pre: side(a), post: side(b) });
+const U = { unit: '%' };
+
+test('changeSummary: hand-checked change, quartiles, directions and exact sign test (9 up, 1 down)', () => {
+  // changes: -1, +1, +2, +3, +4, +5, +6, +7, +8, +9  (pre 10 each, post 10 + change)
+  const pairs = [-1, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => pr(10, 10 + d));
+  const r = changeSummary(pairs, U);
+  assert.deepStrictEqual([r.n_pairs, r.up, r.down, r.unchanged, r.n_tested, r.ties_left_out], [10, 9, 1, 0, 10, 0]);
+  assert.deepStrictEqual([r.median_change, r.q1, r.q3], [4.5, 2, 7]);   // sorted halves [-1,1,2,3,4] and [5,6,7,8,9]
+  assert.ok(Math.abs(r.p - 22 / 1024) < 1e-12);
+  assert.deepStrictEqual([r.direction, r.p_method], ['up', 'sign_test_exact']);
+});
+
+test('changeSummary: odd count leaves the middle change out of both halves; unchanged pairs stay out of the sign test', () => {
+  const r = changeSummary([pr(5, 5), pr(5, 4), pr(5, 3), pr(5, 6), pr(5, 5)], U);   // changes 0, -1, -2, +1, 0
+  assert.deepStrictEqual([r.n_pairs, r.up, r.down, r.unchanged, r.n_tested, r.ties_left_out], [5, 1, 2, 2, 3, 2]);
+  assert.deepStrictEqual([r.median_change, r.q1, r.q3], [0, -1.5, 0.5]);   // sorted -2,-1,0,0,1: halves [-2,-1] and [0,1]
+  assert.strictEqual(r.p, 1); assert.strictEqual(r.direction, 'down');   // 1 up, 2 down, 3 tested: p = 1
+  assert.strictEqual(changeSummary([pr(5, 6), pr(5, 4)], U).direction, 'balanced');
+});
+
+test('changeSummary: patients with only pre, only post or neither are counted, never dropped', () => {
+  const r = changeSummary([pr(8, 7), pr(8, null), pr(8, null), pr(null, 6), pr(null, null), pr(null, null), pr(null, null)], U);
+  assert.deepStrictEqual([r.n_patients, r.n_pairs, r.only_pre, r.only_post, r.neither], [7, 1, 2, 1, 3]);
+  assert.strictEqual(r.n_pairs + r.only_pre + r.only_post + r.neither, r.n_patients);
+  assert.deepStrictEqual([r.median_change, r.q1, r.q3], [-1, null, null]);   // one pair: no quartiles
+});
+
+test('changeSummary: no pairs, or only unchanged pairs, gives no test and no direction', () => {
+  const none = changeSummary([], U);
+  assert.deepStrictEqual([none.n_pairs, none.median_change, none.q1, none.q3, none.p, none.direction], [0, null, null, null, null, null]);
+  const same = changeSummary([pr(7, 7), pr(6, 6)], U);
+  assert.deepStrictEqual([same.n_pairs, same.unchanged, same.n_tested, same.p, same.direction, same.median_change], [2, 2, 0, null, null, 0]);
+});
+
+test('changeSummary: tolerance makes small changes unchanged; float noise alone is not a change', () => {
+  assert.strictEqual(changeSummary([pr(7, 7.1)], U).unchanged, 0);   // 7.1 - 7 is 0.0999.. in floats, still a real change of 0.1
+  assert.strictEqual(changeSummary([pr(0.1, 0.1 + 0.2 - 0.2)], U).unchanged, 1);
+  const r = changeSummary([pr(7, 7.2), pr(7, 6.9), pr(7, 8)], { ...U, tolerance: 0.2 });
+  assert.deepStrictEqual([r.unchanged, r.up, r.down], [2, 1, 0]);
+});
+
+test('changeSummary: works on what patientWindows gives, and agrees with a hand count', () => {
+  const a = patientWindows(ev('2018-06-01'), [lab('2018-05-30', 8.0), lab('2018-06-05', 7.0)], P);
+  const b = patientWindows(ev('2019-01-10'), [lab('2019-01-05', 9.0)], P);
+  const c = patientWindows(null, [lab('2019-01-05', 9.0)], P);
+  const r = changeSummary([a, b, c], U);
+  assert.deepStrictEqual([r.n_patients, r.n_pairs, r.only_pre, r.neither, r.down, r.median_change], [3, 1, 1, 1, 1, -1]);
+});
+
+test('changeSummary: malformed input is refused, units are never converted', () => {
+  assert.throws(() => changeSummary([pr(1, 2)], {}), { code: 'invalid' });
+  assert.throws(() => changeSummary([pr(1, 2)], { unit: '%', tolerance: -1 }), { code: 'invalid' });
+  assert.throws(() => changeSummary('x', U), { code: 'invalid' });
+  assert.throws(() => changeSummary([null], U), { code: 'invalid' });
+  assert.throws(() => changeSummary([{ pre: { value: NaN, unit: '%' }, post: null }], U), { code: 'invalid' });
+  assert.throws(() => changeSummary([{ pre: { value: 8, unit: 'mmol/mol' }, post: side(7) }], U), { code: 'invalid' });
+});
+
+test('changeSummary: planted fixture, every patient is accounted for', () => {
+  const dir = path.join(__dirname, 'fixtures', 'planted');
+  const X = JSON.parse(fs.readFileSync(path.join(dir, 'expected.json'), 'utf8'));
+  const res = JSON.parse(fs.readFileSync(path.join(dir, 'bundle.json'), 'utf8')).entry.map((e) => e.resource);
+  const dm2 = new Map(res.filter((r) => r.resourceType === 'Condition' && r.code.coding[0].code === X.codes.dm2.code).map((r) => [r.subject.reference, { t: r.onsetDateTime, kind: 'onset', precision: 'day' }]));
+  const labs = new Map();
+  for (const r of res.filter((x) => x.resourceType === 'Observation' && x.code.coding[0].code === X.association_dm2_hba1c.loinc)) {
+    const k = r.subject.reference;
+    if (!labs.has(k)) labs.set(k, []);
+    labs.get(k).push({ t: r.effectiveDateTime, kind: 'effective', precision: r.effectiveDateTime.length === 10 ? 'day' : 'instant', value: r.valueQuantity.value, unit: r.valueQuantity.unit });
+  }
+  const unit = [...labs.values()][0][0].unit;
+  const pairs = [...dm2].map(([pt, anchor]) => patientWindows(anchor, labs.get(pt) || [], { window_days: 3650, unit, allow_kind_pairs: [['onset', 'effective']] }));
+  const r = changeSummary(pairs, { unit });
+  assert.strictEqual(r.n_patients, 20);
+  assert.strictEqual(r.n_pairs + r.only_pre + r.only_post + r.neither, 20);
+  assert.strictEqual(r.up + r.down + r.unchanged, r.n_pairs);
 });

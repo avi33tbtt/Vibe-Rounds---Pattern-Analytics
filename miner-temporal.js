@@ -9,11 +9,18 @@
 // (anchor_status no_anchor, anchor_no_time or anchor_too_coarse) nothing can be placed: every value is counted in unplaced and pre and post are null. Malformed input (bad kind, precision, date, value) is refused, not guessed.
 // pre = the latest value before the anchor, post = the earliest after it, each { value, unit, days (distance from the anchor in days), tied } where tied is true when several values share that day and time text
 // (then the smaller value is taken, a fixed rule, and tied says so). Returns { anchor_status, counts, unplaced, pre, post }. counts add up with unplaced to the number of values: no value is dropped without a count.
-// Descriptive of order of recording in this dataset, crude and unadjusted: no cause is implied (PD-9). Rows C7b to C7d add the change summary, the aggregate SQL and the small-cell rule.
+// Descriptive of order of recording in this dataset, crude and unadjusted: no cause is implied (PD-9). Rows C7c and C7d add the aggregate SQL and the small-cell rule.
+// changeSummary(pairs, params) (row C7b): pairs = one { pre, post } per patient, each side null or { value, unit } (the pre and post that patientWindows gives). params: unit (text, every value must be in it, units never converted);
+//   tolerance: optional, 0 or more, default 0: a change whose size is at most the tolerance counts as unchanged. Change = post minus pre, rounded to 10 decimals so float noise cannot make a change.
+// Only patients with BOTH a pre and a post value are pairs. Patients with only pre, only post or neither are counted (only_pre, only_post, neither), never dropped. n_patients = every entry.
+// Quartiles: Q1 is the median of the lower half and Q3 of the upper half of the sorted changes; with an odd count the middle one is in neither half. With fewer than 2 pairs they are null (a fixed rule).
+// up, down, unchanged count the pairs. The exact two-sided sign test (stats.js signTest) uses up against down only; unchanged pairs are left out and reported as ties_left_out, with n_tested = up + down. p is null when n_tested is 0.
+// direction: up, down or balanced (up equals down) from the counts, null with no tested pair. Crude, unadjusted, descriptive of this dataset (PD-9): not an effect of anything.
 // Self-test: node miner-temporal.js --selftest
 'use strict';
 
 const { dayNumber } = require('./miner-seq');
+const { signTest, median } = require('./stats');
 
 const CLASSES = ['pre', 'at_anchor', 'post', 'outside', 'no_value', 'unit_mismatch', 'no_time', 'kind_mismatch', 'too_coarse'];
 const PRECISIONS = ['year', 'month', 'day', 'instant'];
@@ -86,7 +93,45 @@ function patientWindows(anchor, values, params) {
   return { anchor_status: 'ok', counts, unplaced: 0, pre: pick(pre, true), post: pick(post, false) };
 }
 
-module.exports = { patientWindows, CLASSES };
+function readSide(x, who, unit) {
+  if (x === null || x === undefined) return null;
+  if (!isObj(x) || typeof x.value !== 'number' || !Number.isFinite(x.value)) bad(`${who} must be null or { value, unit } with a finite number`);
+  if (x.unit !== unit) bad(`${who}.unit must be ${unit} (units are never converted)`);
+  return x.value;
+}
+
+function changeSummary(pairs, params) {
+  const p = isObj(params) ? params : {};
+  if (!isStr(p.unit)) bad('params.unit must be the unit of the lab, as text');
+  if (p.tolerance !== undefined && !(typeof p.tolerance === 'number' && Number.isFinite(p.tolerance) && p.tolerance >= 0)) bad('params.tolerance must be a number, 0 or more');
+  const tol = p.tolerance === undefined ? 0 : p.tolerance;
+  if (!Array.isArray(pairs)) bad('pairs must be a list');
+  const out = { n_patients: pairs.length, n_pairs: 0, only_pre: 0, only_post: 0, neither: 0, up: 0, down: 0, unchanged: 0 };
+  const changes = [];
+  pairs.forEach((x, i) => {
+    if (!isObj(x)) bad(`pairs[${i}] must be { pre, post }`);
+    const a = readSide(x.pre, `pairs[${i}].pre`, p.unit), b = readSide(x.post, `pairs[${i}].post`, p.unit);
+    if (a === null && b === null) { out.neither += 1; return; }
+    if (b === null) { out.only_pre += 1; return; }
+    if (a === null) { out.only_post += 1; return; }
+    const d = Math.round((b - a) * 1e10) / 1e10;
+    changes.push(d);
+    if (Math.abs(d) <= tol) out.unchanged += 1; else if (d > 0) out.up += 1; else out.down += 1;
+  });
+  out.n_pairs = changes.length;
+  const s = [...changes].sort((m, n) => m - n), h = s.length >> 1;
+  out.median_change = median(changes);
+  out.q1 = s.length < 2 ? null : median(s.slice(0, h));
+  out.q3 = s.length < 2 ? null : median(s.slice(s.length - h));
+  out.n_tested = out.up + out.down;
+  out.ties_left_out = out.unchanged;
+  out.p = out.n_tested === 0 ? null : Math.min(1, signTest(out.up, out.down));
+  out.p_method = 'sign_test_exact';
+  out.direction = out.n_tested === 0 ? null : out.up > out.down ? 'up' : out.up < out.down ? 'down' : 'balanced';
+  return out;
+}
+
+module.exports = { patientWindows, changeSummary, CLASSES };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -99,5 +144,9 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.strictEqual(patientWindows(null, [lab('2018-05-20', 8)], P).unplaced, 1);
   assert.strictEqual(patientWindows(ev('2018-06-01'), [lab('2018-06-03', 8, 'effective')], P).counts.kind_mismatch, 1);
   assert.strictEqual(patientWindows(ev('2018-06-01'), [lab('2018-06-03', 8, 'effective')], { ...P, allow_kind_pairs: [['onset', 'effective']] }).counts.post, 1);
+  const pr = (a, b) => ({ pre: a === null ? null : { value: a, unit: '%' }, post: b === null ? null : { value: b, unit: '%' } });
+  const c = changeSummary([pr(8, 7), pr(9, 7.5), pr(7, 7), pr(7, 8), pr(8, null), pr(null, 6), pr(null, null)], { unit: '%' });
+  assert.deepStrictEqual([c.n_patients, c.n_pairs, c.only_pre, c.only_post, c.neither, c.up, c.down, c.unchanged, c.n_tested], [7, 4, 1, 1, 1, 1, 2, 1, 3]);
+  assert.deepStrictEqual([c.median_change, c.q1, c.q3, c.p], [-0.5, -1.25, 0.5, 1]);
   console.log('miner-temporal self-test ok');
 }
