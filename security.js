@@ -210,6 +210,8 @@ const DEFAULT_ROLE = 'admin';
 const ROUTE_PERMISSIONS = [
   ['*', /^\/api\/audit(\/|$)/, 'audit:read'],                                       // the audit log: admin only (admin has '*')
   ['*', /^\/api\/import(\/|$)/, 'data:import'],                                     // POST /api/import/*: adding data, admin only
+  ['*', /^\/api\/populations\/[^/]+\/delete-plan\/?$/, 'data:delete'],              // row PP6: the delete plan and the delete itself are admin only
+  ['DELETE', /^\/api\/populations\/[^/]+\/?$/, 'data:delete'],
   ['POST', /^\/api\/cascade\/test\/?$/, 'patterns:run'],                           // Test Your Cascade: run a hypothesis over one batch (counts only)
   ['POST', /^\/api\/cascade\/save\/?$/, 'patterns:run'],                               // save a tested cascade as a Draft pattern (row N7)
   ['POST', /^\/api\/cascade\/examples\/?$/, 'patterns:examples'],                    // example patients with step dates: no role lists it, so admin ('*') only
@@ -669,6 +671,8 @@ const RULES = [
   ['GET',    /^\/api\/elements(?:\/(?:batches|labs|missingness))?\/?$/, 'elements.view', 'data', { query: true }],
   // the list of populations (row PP1): counts only, no query string
   ['GET',    /^\/api\/populations\/?$/, 'population.list', 'data'],
+  ['GET',    /^\/api\/populations\/([^/]+)\/delete-plan$/, 'population.delete-plan', 'data'],      // row PP6: the key is the target, counts only
+  ['DELETE', /^\/api\/populations\/([^/]+)$/, 'population.delete', 'data'],                      // row PP6: key and counts (req.auditDetails), never the confirm text
   ['GET',    /^\/api\/populations\/([^/]+)$/, 'population.view', 'data'],                           // row PP2: the key is the target, counts only
   // adding data: counts only (opts.entries = number of Bundle entries), never the Bundle
   ['POST',   /^\/api\/import(?:\/([^/]+))?(?:\/.*)?$/, 'data.import', 'data', { entries: true }],

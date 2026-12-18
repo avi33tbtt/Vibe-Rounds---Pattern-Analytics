@@ -54,7 +54,7 @@ function createApp({ auditStore, authStore, getPool = () => null, env = process.
   require('./elements-routes').register(app, { getReadonly: () => app.locals.readonly, logger });
   require('./cascade-routes').register(app, { getReadonly: () => app.locals.readonly, getPool, logger });
   require('./jobs-routes').register(app, { logger });
-  require('./populations-routes').register(app, { getReadonly: () => app.locals.readonly, logger });
+  require('./populations-routes').register(app, { getReadonly: () => app.locals.readonly, getPool, logger });
   // initDatabase() calls `ready()` once the pool exists (creates the sign-in and audit tables and the first admin).
   app.locals.security = { audit, auth, ready: async () => { await audit.ready(); await auth.ready(); } };
 

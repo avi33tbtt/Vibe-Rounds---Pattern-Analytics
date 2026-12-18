@@ -7,6 +7,10 @@
 // `summary.state`: none = no stored summary; fresh = all three kinds are stored and none is older than the last import;
 // stale = stored but incomplete or older than the last import. The exact dataset-hash check stays in the elements routes (PF9):
 // this list does not read every row, so it only compares times.
+// Row PP6: GET /api/populations/:key/delete-plan (a dry run) and DELETE /api/populations/:key with { confirm: <key> } (permission data:delete,
+// admin only, set in security.js). Both use the owner pool. A wrong or missing confirm text is a 400 before any SQL. The audit entry
+// (population.delete) holds the key and counts only. `busy(batches)` tells whether a job runs on those batches; no job records its batch yet, so the
+// default says no and the rows that start batch jobs (PJ6, PJ8) must pass a real check.
 // Self-test: node populations-routes.js --selftest
 'use strict';
 
@@ -15,6 +19,7 @@ const { KINDS, get } = require('./batch-summary');
 const { baseOf, toKey, parse, suffixes } = require('./population');
 const { hide } = require('./cascade-strength');
 const { attach } = require('./perf');
+const { plan: deletePlan, remove } = require('./population-delete');
 
 const LIMIT = 200;   // batches per answer; `truncated` says when there are more
 const PREFIX = 'fhir_patient_';
@@ -125,7 +130,54 @@ async function loadCounts(db, key, members, timed) {
   return { facts, patients, entry: entry(key, members.length === 1 ? all[0] : combine(all), n, members) };
 }
 
-function register(app, { getReadonly = () => null, logger = console } = {}) {
+const REFUSED_STATUS = { BAD_KEY: 400, NO_POPULATION: 404, RESERVED: 403, JOB_RUNNING: 409 };
+
+function registerDelete(app, { getPool, busy, logger }) {
+  const express = require('express');
+  const no = (res, status, code, error) => res.status(status).json({ success: false, code, error });
+  const refused = (res, r) => no(res, REFUSED_STATUS[r.refused.code] || 400, r.refused.code, r.refused.reason);
+  const owner = (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const pool = getPool();
+    if (!pool) { no(res, 503, 'NO_DATABASE', 'The database is not available.'); return null; }
+    return pool;
+  };
+  const failed = (res, what, e) => {
+    logger.error(`${what} failed:`, [e.code || e.name, e.routine, e.table].filter(Boolean).join(' '));   // never the message: it can quote values
+    no(res, 500, 'POPULATION_DELETE_FAILED', `Could not ${what}.`);
+  };
+
+  app.get('/api/populations/:key/delete-plan', async (req, res) => {
+    const key = req.params.key;
+    if (!parse(key) || key.length > 255) return no(res, 400, 'BAD_KEY', 'Choose a valid population.');
+    const pool = owner(req, res); if (!pool) return;
+    try {
+      const r = await deletePlan(pool, key);
+      if (!r.ok) return refused(res, r);
+      const { tombstone, ...shown } = r;
+      res.json({ success: true, ...shown, will_keep: 'Patterns, runs and masked evidence stay. A tombstone (name, counts, who, when) is kept.' });
+    } catch (e) { failed(res, 'make the delete plan', e); }
+  });
+
+  app.delete('/api/populations/:key', express.json({ limit: '1kb' }), async (req, res) => {
+    const key = req.params.key;
+    if (!parse(key) || key.length > 255) return no(res, 400, 'BAD_KEY', 'Choose a valid population.');
+    const confirm = req.body && typeof req.body === 'object' ? req.body.confirm : undefined;
+    if (confirm !== key) return no(res, 400, 'BAD_CONFIRM', 'Type the population name exactly to confirm.');   // before any SQL
+    const who = req.user && typeof req.user.email === 'string' ? req.user.email : null;
+    if (!who) return no(res, 403, 'NO_USER', 'Deleting needs a signed-in user.');
+    const pool = owner(req, res); if (!pool) return;
+    try {
+      const r = await remove(pool, key, who, { busy });
+      if (!r.ok) return refused(res, r);
+      req.auditDetails = { population: key, batches: r.batches.length, tables: r.removed.tables, views: r.removed.views, summaries: r.removed.summaries, rows: r.removed.rows };
+      res.json({ success: true, key, batches: r.batches, removed: r.removed, tombstone_id: r.tombstone_id, deleted_at: r.deleted_at });
+    } catch (e) { failed(res, 'delete the population', e); }
+  });
+}
+
+function register(app, { getReadonly = () => null, getPool = () => null, busy = () => false, logger = console } = {}) {
+  registerDelete(app, { getPool, busy, logger });
   const guard = (path, what, handler) => app.get(path, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const timed = attach(res, { logger, route: path });
