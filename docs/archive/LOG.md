@@ -152,3 +152,4 @@
 | 2026-12-19 | E3 split | pushed direct | Tracker only: E3 (M) split into E3a settings, E3b disclaimer, E3c preview, E3d wire helper, E3e send, E3f result card (all S). Next: E3a. |
 | 2026-12-19 | E3b | pushed direct | Review tab: PDISC-1 disclaimer and acceptance tick; AiConsent.value; page text tested equal to server text; no storage. 4 tests, 40 UI tests pass. Next: E3c. |
 | 2026-12-19 | E3a | pushed direct | Review tab: AI settings (endpoint, model, key) in page memory only; AiSettings.get; https or localhost; no storage. 4 tests, 36 UI tests pass. Next: E3b. |
+| 2026-12-19 | E3c | pushed direct | Review tab: Preview button posts to ai-preview, shows exact request, hash and run read-only; AiPreview.last(). 5 tests, 46 UI tests pass. Next: E3d. |

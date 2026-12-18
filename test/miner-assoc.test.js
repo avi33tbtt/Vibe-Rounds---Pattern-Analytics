@@ -194,3 +194,46 @@ test('C4a: erfc matches known values and keeps a tiny p tiny', () => {
 test('C4a: a pair that is not ready is refused, not worked out', () => {
   for (const x of [ready(4, 26, 30, 40), ready(6, 10, 30, 40), null, { ok: true }, { ok: false, cells: { a: 10, b: 10, c: 10, d: 10 } }]) assert.throws(() => assocStats(x), (e) => e.code === 'invalid');
 });
+
+const { adjustRun } = require('../miner-assoc');
+const { bhFdr } = require('../stats');
+const rdy = (p, name) => ({ pair: name, rule: { ok: true, status: null, reasons: [] }, stats: { p } });
+const unrdy = (name, reasons = ['small_cell']) => ({ pair: name, rule: { ok: false, status: 'insufficient_data', reasons }, stats: null });
+
+test('C4b: q is Benjamini-Hochberg over the tested pairs only, in input order; the test count is the number of tested pairs', () => {
+  const items = [rdy(0.001, 'a'), rdy(0.04, 'b'), unrdy('c'), rdy(0.03, 'd'), rdy(0.5, 'e')];
+  const r = adjustRun(items);
+  assert.strictEqual(r.tests, 4);
+  const want = bhFdr([0.001, 0.04, 0.03, 0.5]);   // by hand: 0.004, 0.0533, 0.0533, 0.5
+  assert.deepStrictEqual([r.items[0].q, r.items[1].q, r.items[3].q, r.items[4].q], [want[0], want[1], want[2], want[3]]);
+  near(r.items[0].q, 0.004, 1e-12); near(r.items[1].q, 0.04 * 4 / 3, 1e-12); near(r.items[3].q, 0.04 * 4 / 3, 1e-12); near(r.items[4].q, 0.5, 1e-12);
+  assert.deepStrictEqual(r.items.map((x) => x.pair), ['a', 'b', 'c', 'd', 'e']);
+});
+
+test('C4b: untested pairs get q null, are listed with their reasons, and do not change the other q values or the test count', () => {
+  const base = adjustRun([rdy(0.01, 'a'), rdy(0.02, 'b')]);
+  const more = adjustRun([rdy(0.01, 'a'), unrdy('x', ['too_few_exposed']), rdy(0.02, 'b'), unrdy('y')]);
+  assert.strictEqual(more.tests, 2);
+  assert.deepStrictEqual([more.items[0].q, more.items[2].q], [base.items[0].q, base.items[1].q]);
+  assert.deepStrictEqual([more.items[1].q, more.items[3].q], [null, null]);
+  assert.deepStrictEqual(more.untested, [{ index: 1, pair: 'x', reasons: ['too_few_exposed'] }, { index: 3, pair: 'y', reasons: ['small_cell'] }]);
+});
+
+test('C4b: an empty run, a run with nothing tested, and one test all work; the input is not changed', () => {
+  assert.deepStrictEqual(adjustRun([]), { tests: 0, items: [], untested: [] });
+  const none = adjustRun([unrdy('x')]); assert.deepStrictEqual([none.tests, none.items[0].q, none.untested.length], [0, null, 1]);
+  assert.strictEqual(adjustRun([rdy(0.2, 'a')]).items[0].q, 0.2);
+  const items = [rdy(0.01, 'a'), unrdy('b')], copy = JSON.stringify(items); adjustRun(items); assert.strictEqual(JSON.stringify(items), copy);
+});
+
+test('C4b: q is never below p, never above 1, and a stronger raw p never gets a larger q', () => {
+  const ps = [0.5, 0.0001, 0.2, 0.049, 0.9, 0.001], r = adjustRun(ps.map((p, i) => rdy(p, `p${i}`)));
+  r.items.forEach((x, i) => assert.ok(x.q >= ps[i] && x.q <= 1));
+  const byP = r.items.map((x, i) => [ps[i], x.q]).sort((x, y) => x[0] - y[0]);
+  for (let i = 1; i < byP.length; i++) assert.ok(byP[i][1] >= byP[i - 1][1]);
+});
+
+test('C4b: inconsistent items are refused: stats on a pair that failed the rule, a ready pair without stats, a bad p', () => {
+  for (const x of [[{ pair: 'a', rule: { ok: false, reasons: ['small_cell'] }, stats: { p: 0.1 } }], [{ pair: 'a', rule: { ok: true, reasons: [] }, stats: null }], [rdy(1.5, 'a')], [{ pair: 'a' }], 'x', [null]])
+    assert.throws(() => adjustRun(x), (e) => e.code === 'invalid');
+});

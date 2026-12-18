@@ -16,12 +16,15 @@
 // Row C4a: assocStats(ready) works out the crude measures for ONE pair that passed applyCellRule (ok: true): support, confidence, lift, odds ratio with 95% CI (Woolf, Haldane when a cell is 0),
 // and a p value: Fisher exact when any cell is under 10 (plan 5.2), otherwise the normal approximation to the log odds ratio (two-sided, same standard error as the CI). p_method says which.
 // These describe counts in this dataset: crude, not adjusted, an association and not a cause (PD-9). Pure; uses stats.js.
+// Row C4b: adjustRun(items) is the multiple-testing step (PD-11). items: one per candidate pair, in run order: { pair, rule: applyCellRule result, stats: assocStats result or null }.
+// A pair counts as TESTED when it has stats (it passed the small-cell rule); the others are counted as not tested and listed with their reasons, so they never make q look better or worse.
+// tests = number of tested pairs = the m of Benjamini-Hochberg (stats.js bhFdr), stored with the run. Returns { tests, items (same order, each with q, null when not tested), untested }. Input is not changed.
 // Self-test: node miner-assoc.js --selftest
 'use strict';
 
 const { validSuffix } = require('./fhir-tables');
 const { MIN_CELL, hide } = require('./cascade-strength');
-const { table2x2, fisherExact, Z95 } = require('./stats');
+const { table2x2, fisherExact, bhFdr, Z95 } = require('./stats');
 
 const MAX_ELEMENTS = 400;          // at most 79,800 pairs are looked at; more elements are dropped, fewest patients first, and the answer says so
 const DEFAULT_MAX = 5000, HARD_MAX = 20000;
@@ -155,7 +158,24 @@ function assocStats(ready) {
     p: Math.min(1, p), p_method: method, direction: t.lift >= 1 ? 'positive' : 'negative' };
 }
 
-module.exports = { candidates, pairCountsQuery, countsOf, pairCounts, applyCellRule, assocStats, erfc, MAX_ELEMENTS, DEFAULT_MAX, HARD_MAX };
+function adjustRun(items) {
+  if (!Array.isArray(items)) bad('items must be a list');
+  const tested = [];
+  items.forEach((it, i) => {
+    if (!isObj(it) || !isObj(it.rule)) bad(`items[${i}] needs a pair, rule and stats`);
+    const has = it.stats !== null && it.stats !== undefined;
+    if (has && (it.rule.ok !== true || !isObj(it.stats) || typeof it.stats.p !== 'number' || !(it.stats.p >= 0 && it.stats.p <= 1))) bad(`items[${i}]: stats need a pair that passed the small-cell rule and a p value from 0 to 1`);
+    if (!has && it.rule.ok === true) bad(`items[${i}]: a pair that passed the small-cell rule must have stats`);
+    if (has) tested.push(i);
+  });
+  const q = bhFdr(tested.map((i) => items[i].stats.p));
+  const qOf = new Map(tested.map((i, k) => [i, q[k]]));
+  const out = items.map((it, i) => ({ ...it, q: qOf.has(i) ? qOf.get(i) : null }));
+  const untested = items.map((it, i) => ({ index: i, pair: it.pair, reasons: it.rule.reasons })).filter((x, i) => !qOf.has(i));
+  return { tests: tested.length, items: out, untested };
+}
+
+module.exports = { candidates, pairCountsQuery, countsOf, pairCounts, applyCellRule, assocStats, adjustRun, erfc, MAX_ELEMENTS, DEFAULT_MAX, HARD_MAX };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -177,5 +197,9 @@ if (require.main === module && process.argv.includes('--selftest')) {
   const st = assocStats(applyCellRule({ n: 80, both: 20, a_only: 10, b_only: 5, neither: 45 }, { min_exposed: 20 }));
   assert.deepStrictEqual([st.odds_ratio, st.p_method, st.direction], [18, 'fisher_exact', 'positive']);
   assert.throws(() => assocStats(applyCellRule({ n: 80, both: 2, a_only: 28, b_only: 5, neither: 45 }, { min_exposed: 20 })), /small-cell/);
+  const mk = (p) => ({ pair: 'x', rule: { ok: true, reasons: [] }, stats: { p } });
+  const ar = adjustRun([mk(0.01), { pair: 'y', rule: { ok: false, reasons: ['small_cell'] }, stats: null }, mk(0.04), mk(0.03)]);
+  assert.deepStrictEqual([ar.tests, ar.items[1].q, ar.untested.length], [3, null, 1]);
+  assert.ok(Math.abs(ar.items[0].q - 0.03) < 1e-12 && Math.abs(ar.items[2].q - 0.04) < 1e-12);
   console.log('miner-assoc self-test ok');
 }
