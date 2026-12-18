@@ -169,7 +169,6 @@ function register(app, { getReadonly = () => null, getPool = () => null, logger 
   startJob('/api/cascade/test/start', 'cascade-test', answer);
   startJob('/api/cascade/examples/start', 'cascade-examples', examples);
   route('/api/cascade/save', answer, () => ({}), true);
-  route('/api/cascade/examples', examples, (out) => Object.fromEntries(Object.entries(out.groups).map(([g, list]) => [`shown_${g}`, list.length])));
 }
 
 module.exports = { EXAMPLE_CAP, JOB_STEPS, answer, examples, runTestJob, register };

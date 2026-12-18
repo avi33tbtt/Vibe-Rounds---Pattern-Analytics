@@ -28,9 +28,9 @@ class Node {
 const tick = () => new Promise((r) => setImmediate(r));
 // Row PJ7: Run posts to /api/cascade/test/start and follows the job. `reply()` is the run's answer: an error is returned as the start answer; a good
 // answer becomes a job that `job()` reports (default: done at once with that answer as the result).
-function page(reply, job, labs) {
+function page(reply, job, labs, exJob) {
   const ids = {}, sent = [], urls = [], jobCalls = [];
-  let good = null;
+  let good = null, exGood = null;
   const document = { getElementById: (id) => ids[id] || (ids[id] = new Node()), createElement: () => new Node() };
   const fetch = async (url, opts) => {
     if (url === '/api/elements/batches') return { ok: true, json: async () => ({ batches: ['demo'] }) };
@@ -40,11 +40,17 @@ function page(reply, job, labs) {
     if (url.startsWith('/api/jobs/')) {
       jobCalls.push({ url, method: (opts && opts.method) || 'GET' });
       if (opts && opts.method === 'POST') return { ok: true, status: 200, json: async () => ({ success: true }) };
+      if (url.endsWith('/j2')) return exJob ? exJob() : { ok: true, status: 200, json: async () => ({ success: true, job: { state: 'done', done: 17, total: 17, step: 'analyze', result: await exGood.json() } }) };
       if (job) return job();
       return { ok: true, status: 200, json: async () => ({ success: true, job: { state: 'done', done: 17, total: 17, step: 'analyze', result: await good.json() } }) };
     }
     sent.push({ url, body: JSON.parse(opts.body) });
     const r = reply();
+    if (url === '/api/cascade/examples/start') {   // row PJ12c: the examples are a job too (j2)
+      if (!r.ok) return r;
+      exGood = r;
+      return { ok: true, status: 202, json: async () => ({ success: true, job_id: 'j2' }) };
+    }
     if (url !== '/api/cascade/test/start' || !r.ok) return r;
     good = r;
     return { ok: true, status: 202, json: async () => ({ success: true, job_id: 'j1' }) };
@@ -166,7 +172,7 @@ async function shown(status, body) {
 
 test('the button shows three groups of examples, cleared when a field changes', async () => {
   const p = await shown(200, found);
-  assert.strictEqual(p.sent[1].url, '/api/cascade/examples');
+  assert.strictEqual(p.sent[1].url, '/api/cascade/examples/start');
   assert.deepStrictEqual(p.sent[1].body, p.sent[0].body);
   assert.strictEqual(p.$('tc-examples').children.length, 3);
   const text = p.$('tc-examples').textContent;
@@ -278,5 +284,44 @@ test('N14: no units known (older stored summary, code without numbers, or labs u
     p.set('tc-steps', 0, 4, 'mmol/L');
     assert.deepStrictEqual([stepBox(p, 0)[7].children.length, stepBox(p, 0)[8].textContent], [0, '']);
     assert.ok(p.$('tc-steps').children.length === 2, 'the code list still works');
+  }
+});
+
+// Row PJ12c: the examples run as a job with progress and Cancel.
+async function exRunning(exJob) {
+  let first = true;
+  const p = page(() => { const run = first; first = false; return { ok: true, status: 200, json: async () => (run ? answer : found) }; }, null, null, exJob);
+  await p.open();
+  p.set('tc-steps', 0, 1, key('1')); p.set('tc-steps', 1, 1, key('2'));
+  p.$('tc-run').on.click();
+  for (let i = 0; i < 4; i++) await tick();
+  p.$('tc-show').on.click();
+  for (let i = 0; i < 4; i++) await tick();
+  return p;
+}
+
+test('PJ12c: the examples button starts a job, shows progress with Cancel, and keeps the button off while it runs', async () => {
+  const p = await exRunning(running(3));
+  assert.strictEqual(p.sent[1].url, '/api/cascade/examples/start');
+  assert.strictEqual(p.$('tc-show').disabled, true);
+  assert.match(p.$('tc-ex-progress').textContent, /load: 3 of 17/);
+  assert.match(p.$('tc-ex-progress').textContent, /Cancel/);
+  assert.strictEqual(p.$('tc-examples').children.length, 0);
+});
+
+test('PJ12c: changing a field while the examples run cancels that job and drops its answer', async () => {
+  const p = await exRunning(running(3));
+  p.set('tc-steps', 1, 1, key('3'));
+  assert.ok(p.jobCalls.some((c) => c.method === 'POST' && /\/api\/jobs\/j2\/cancel$/.test(c.url)), 'the examples job is cancelled');
+  assert.strictEqual(p.$('tc-show').disabled, false);
+  assert.strictEqual(p.$('tc-examples').children.length, 0);
+});
+
+test('PJ12c: a cancelled or failed examples job ends in plain words and shows no examples', async () => {
+  for (const [exJob, re] of [[ended('cancelled'), /Cancelled/], [ended('failed', { error: 'X' }), /examples failed \(X\)/]]) {
+    const p = await exRunning(exJob);
+    assert.match(p.$('tc-ex-status').textContent, re);
+    assert.strictEqual(p.$('tc-show').disabled, false);
+    assert.strictEqual(p.$('tc-examples').children.length, 0);
   }
 });

@@ -115,20 +115,34 @@ test('small cells: time summaries and measures are withheld under 5, counts show
   assert.ok(Object.values(out.by_class).every((v) => v === '<5' || v >= 5));
 });
 
-test('examples: admin only, capped, dates and classes without ids, audited with counts only', async () => {
+test('examples job: admin only, capped, dates and classes without ids, audited with counts only (PJ12c)', async () => {
   const { auth } = require('../security');
   const { can } = auth, { requiredPermission } = auth.pure;
-  const needed = requiredPermission('POST', '/api/cascade/examples');
+  const needed = requiredPermission('POST', '/api/cascade/examples/start');
   assert.ok(can({ role: 'admin' }, needed) && !can({ role: 'reviewer' }, needed) && !can(null, needed));
-  const audit = [], app = createApp({ env: ON, auditStore: { async init() {}, async append(e) { audit.push(e); } }, logger: quiet });
+  assert.notStrictEqual(requiredPermission('POST', '/api/cascade/examples'), needed, 'the sync route is gone');
+  // AUTH_DISABLED sets no user and jobs need one, so this app signs one in; the sign-in, permission and audit rules are checked above and in
+  // route-permissions and audit-rules. The audit entry is rebuilt here from req.auditDetails.
+  const audit = [], app = express();
+  app.use((req, res, next) => { req.user = { email: 'a@example.org', role: 'admin' }; res.on('finish', () => { if (req.auditDetails) audit.push({ action: 'cascade.examples.start', details: req.auditDetails }); }); next(); });
+  C.register(app, { getReadonly: () => fakeDb('A'), logger: quiet }); J.register(app, { logger: quiet }); P.register(app, { logger: quiet });
   const closed = createApp({ env: {}, auditStore: { async init() {}, async append() {} }, logger: quiet });
-  app.locals.readonly = closed.locals.readonly = fakeDb('A');
+  closed.locals.readonly = fakeDb('A');
   const call = async (a) => {
     const srv = a.listen(0, '127.0.0.1');
     await new Promise((r) => srv.once('listening', r));
+    const base = `http://127.0.0.1:${srv.address().port}`;
     try {
-      const r = await fetch(`http://127.0.0.1:${srv.address().port}/api/cascade/examples`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ batch: 'demo', hypothesis: HYP }) });
-      return { status: r.status, json: await r.json() };
+      const r = await fetch(`${base}/api/cascade/examples/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ batch: 'demo', hypothesis: HYP }) });
+      const json = await r.json();
+      if (r.status !== 202) return { status: r.status, json };
+      for (let n = 0; n < 600; n++) {
+        const j = (await (await fetch(`${base}/api/jobs/${json.job_id}`)).json()).job;
+        if (j.state === 'done') return { status: 200, json: { success: true, ...j.result } };
+        if (j.state !== 'running' && j.state !== 'queued') return { status: 500, json: j };
+        await new Promise((x) => setTimeout(x, 5));
+      }
+      throw new Error('the job did not finish');
     } finally { srv.close(); }
   };
   assert.strictEqual((await call(closed)).status, 401);
@@ -139,7 +153,7 @@ test('examples: admin only, capped, dates and classes without ids, audited with 
   assert.ok(g.supporting.every((p) => p.class === 'complete' && p.steps.every((x) => x && x.date)));
   assert.ok(g.contradicting.every((p) => p.class === 'partial'));
   assert.ok(!/"[ab]0\d\d"|38341003/.test(JSON.stringify(r.json)), 'no patient id or code');
-  const e = audit.find((x) => x.action === 'cascade.examples');
-  assert.deepStrictEqual([e.details.shown_supporting, e.details.shown_contradicting, e.details.shown_incomplete], [5, 5, g.incomplete.length]);
+  const e = audit.find((x) => x.action === 'cascade.examples.start');
+  assert.ok(e, 'audited'); assert.strictEqual(e.details.batch, 'demo'); assert.strictEqual(e.details.steps, 2);
   assert.ok(!/\d{4}-\d{2}-\d{2}|38341003/.test(JSON.stringify(e.details)), 'no dates or codes in the audit entry');
 });

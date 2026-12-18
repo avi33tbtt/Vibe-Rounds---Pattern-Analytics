@@ -189,6 +189,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <p class="hint">Up to 5 of each, without patient ids. Administrators only. The dates come from the data.</p>
 <p><button type="button" id="tc-show">Show example patients</button></p>
 <p id="tc-ex-status" role="status"></p>
+<div id="tc-ex-progress"></div>
 <div id="tc-examples" class="tc-row"></div>
 <p class="hint">Counts under 5 show as &lt;5. Missing records are not proof that something did not happen.</p>
 </div>
@@ -774,7 +775,13 @@ window.ElementData = (function () {
   var CLASS = { complete: 'Complete', partial: 'Partial (stopped before the last step)', alternative_order: 'Steps seen in another order', not_followed_up: 'Not followed up long enough', no_first_step: 'Step 1 not recorded', excluded: 'Excluded' };
   var REASON = { cohort_missing: 'Cohort requirement not recorded', unusable_dates: 'Dates missing or unusable', imprecise_dates: 'Dates too imprecise to order', cohort_filter: 'Outside the age or sex filter', cohort_unknown: 'Age or sex could not be checked' };
   var asked = 0;   // an answer for fields that have changed since is dropped
-  function clearExamples() { $('tc-examples').textContent = ''; $('tc-ex-status').textContent = ''; $('tc-show').disabled = false; }
+  var exWatcher = null, exJobId = null;   // Row PJ12c: the examples run as a job too; a changed field or a new request drops the one still running
+  function dropExamplesJob() {
+    if (exWatcher) { exWatcher.stop(); exWatcher = null; }
+    if (exJobId) { var u = '/api/jobs/' + encodeURIComponent(exJobId) + '/cancel'; fetch(u, { method: 'POST', credentials: 'same-origin' }).catch(function () {}); exJobId = null; }
+    $('tc-ex-progress').textContent = '';
+  }
+  function clearExamples() { dropExamplesJob(); $('tc-examples').textContent = ''; $('tc-ex-status').textContent = ''; $('tc-show').disabled = false; }
   var GROUP = { supporting: 'Supporting (complete)', contradicting: 'Contradicting (partial)', incomplete: 'Not followed up long enough' };
   function showExamples(groups) {
     Object.keys(GROUP).forEach(function (g) {
@@ -788,20 +795,33 @@ window.ElementData = (function () {
       $('tc-examples').appendChild(box);
     });
   }
+  function examplesFinished(job, mine) {
+    if (mine !== asked) return;
+    exJobId = null; exWatcher = null;
+    $('tc-show').disabled = false;
+    var status = $('tc-ex-status');
+    if (job.state === 'done' && job.result && job.result.groups) { status.textContent = ''; showExamples(job.result.groups); }
+    else if (job.state === 'cancelled') status.textContent = 'Cancelled. There are no examples.';
+    else if (job.state === 'failed') status.textContent = 'The examples failed' + (job.error ? ' (' + job.error + ')' : '') + '. Try again.';
+    else if (job.state === 'lost') status.textContent = 'The server was restarted, so the examples were lost. Try again.';
+    else if (job.state === 'missing') status.textContent = 'The server does not know this job any more. Try again.';
+    else status.textContent = 'The job could not be read. It may still be running; wait a moment, then try again.';
+  }
+  // Row PJ12c: POST /api/cascade/examples/start answers with a job id; window.watchJob shows the progress with Cancel and reports the end.
   function examples() {
     if (!current || !pick.value) return;
     clearExamples();
     var mine = asked;   // dropped when a field changes or a new run starts
     $('tc-show').disabled = true;
-    $('tc-ex-status').textContent = 'Loading...';
-    fetch('/api/cascade/examples', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch: pick.value, hypothesis: current }) })
+    $('tc-ex-status').textContent = 'Starting...';
+    fetch('/api/cascade/examples/start', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch: pick.value, hypothesis: current }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
       .then(function (a) {
         if (mine !== asked) return;
-        $('tc-show').disabled = false;
-        if (!a.ok || !a.j.success) { $('tc-ex-status').textContent = a.status === 403 ? 'Only an administrator may see example patients.' : plainError(a.status, a.j); return; }
-        $('tc-ex-status').textContent = '';
-        showExamples(a.j.groups);
+        if (!a.ok || !a.j.success || !a.j.job_id) { $('tc-show').disabled = false; $('tc-ex-status').textContent = a.status === 403 ? 'Only an administrator may see example patients.' : plainError(a.status, a.j); return; }
+        exJobId = a.j.job_id;
+        $('tc-ex-status').textContent = 'Running as a job. You can cancel it.';
+        exWatcher = window.watchJob(exJobId, function (job) { examplesFinished(job, mine); }, { host: $('tc-ex-progress'), label: 'Example patients progress' });
       })
       .catch(function () { if (mine !== asked) return; $('tc-show').disabled = false; $('tc-ex-status').textContent = 'The server could not be reached.'; });
   }
