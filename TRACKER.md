@@ -1,28 +1,29 @@
 # VibeRounds Pattern Analytics: Tracker (index)
 
-Prototype. Synthetic or de-identified, ethically approved and legally permitted data only. Not for clinical use.
-Plan index: `PLAN.md` (open only the file a row's Ref names).
-Reference repos (clone only when a row's Notes name a file to copy): cohort app `5536c27`, Case app `52a724f`.
+Prototype. Synthetic or de-identified, approved data only. Not for clinical use.
+Plan index: `PLAN.md`.
+Reference repos: see `PLAN.md`.
 
 ## READ THIS FIRST (rules for Claude; this index stays under about 6 KB)
 
 1. Trigger: the owner says **"do next"**. Do exactly one row, then stop.
-2. Read only: this file, then **only the one phase file** holding the next row, then only the plan file `PLAN.md` maps to that row's Ref. Never read other phase files, `docs/archive/`, `index.html` or a copied module whole (use `grep -n` then `sed -n`). `node tools/tracker.js next` prints the next row without loading files.
-3. **SPLIT RULE (protects the owner's free Claude limit).** Every row has a Size: `S`, `M` or `L`.
+2. Read only: this file, then **only the one phase file** holding the next row, then only the plan file `PLAN.md` maps to that row's Ref. Never read other phase files, `docs/archive/`, `index.html` or a copied module whole (use `grep -n` then `sed -n`). `node tools/tracker.js next` prints the next row.
+3. **SPLIT RULE.** Every row has a Size: `S`, `M` or `L`.
    - `S` = fits the chunk guard below. Build it.
-   - **`M` or `L` (medium or above) is never built directly. It is split first**, in its own short session that changes only the tracker: mark the parent `SPLIT`, add child rows (`C3a`, `C3b`, ...) each sized `S`, set the first child as next, deliver the updated phase file and stop. The build happens in the following "do next" sessions.
+   - **`M` or `L` (medium or above) is never built directly. It is split first**, in its own tracker-only session: mark the parent `SPLIT`, add child rows (`C3a`, `C3b`, ...) each sized `S`, set the first child as next and stop.
    - Archive the parent row at once (`node tools/tracker.js archive <id>`). A `Needs` id is met when no live row has that id or a child of it.
-   - Any row that turns out bigger than expected while reading is also split at once, before any code is written. Never half-build and never carry on past the guard.
-4. **Chunk guard (an `S` row must fit all):** at most about 250 changed lines of source and 120 of test; at most 2 source files plus 1 test file; at most one UI section (about 250 lines of `index.html`) and one new endpoint family; reads at most about 400 lines of other files; no exploring beyond the row; no refactors of finished rows.
+   - A row bigger than expected is split at once, before any code. Never half-build.
+4. **Chunk guard (an `S` row must fit all):** at most about 250 changed lines of source and 120 of test; at most 2 source files plus 1 test file; at most one UI section (about 250 lines of `index.html`) and one new endpoint family; reads at most about 400 lines of other files.
 5. **Pick** the first `TODO` row, in PHASES-table order then row order, whose Needs are all `DONE` and whose phase is OPEN. `LOCKED` phases wait for "start phase X". Rows marked (YOU) are the owner's; never mark them `DONE`.
-6. **Conventions:** single-file modules, `--selftest` per module, parameterised SQL only, scoped read-only views only, every route audited and permission-checked, no new dependency without the owner's OK, no `localStorage` for patient data, no invented clinical content (PD-8). Never weaken a safeguard (consent gate, read-only role, small-cell rule, audit, append-only history, sharing gates). Statistical functions are tested against hand-computed values.
+6. **Conventions:** single-file modules, `--selftest` per module, parameterised SQL only, scoped read-only views only, every route audited and permission-checked, no new dependency without the owner's OK, no `localStorage` for patient data, no invented clinical content (PD-8). Never weaken a safeguard (consent gate, read-only role, small-cell rule, audit, append-only history, sharing gates).
 7. **Verify lightly:** run only the new or edited tests plus safety tests the row names. Never the whole suite. The LLM is never called in tests (stub). Never claim a pass that was not seen.
-8. **Deliver** one zip `pa-<id>-<date>.zip` of repo-relative new and changed files only, always including the updated phase and archive files, this index (snapshot line only) and `tracker/LOG.md`. Finished row: `node tools/tracker.js done <id> "what was done"` (moves it to the archive). One new log line, 200 characters max. Show `unzip -l`. Summary 2 to 4 sentences, then: "Extract at the repo root, commit, push." If the owner says "push direct", commit and push instead and log "pushed direct".
+8. **Deliver** one zip `pa-<id>-<date>.zip` of repo-relative new and changed files only, always with the phase, archive and log files and this index (snapshot only). Finished row: `node tools/tracker.js done <id> "what was done"` (moves it to the archive). One new log line, 200 characters max. Summary 2 to 4 sentences, then "Extract at the repo root, commit, push." On "push direct": commit, push, log "pushed direct".
 9. Replies short: no recap of finished work, no long code echo. One row in flight at a time.
+10. **Heavy work** (a row that scans a whole batch, imports, mines, revalidates, compares or calls the LLM; over about 2 s on demo data) never runs inside one request. It runs as a job (`jobs.js`, `chunked.js`): patient-bucket chunks, yield between chunks, progress n of N, cancel, owner-only result, masked partials, `watchJob` bar. Sync only for a cached summary or a few hundred rows. Before PJ1 to PJ4 are DONE, a picked heavy row first gets those Needs (tracker-only session).
 
-Other commands: `status`, `redo <id>`, `skip <id>`, `split <id>`, `start phase <X>`, `unlock all` (opens every phase except I-cases), `done <id>`, `do next x2` (only when both next rows are `S` and tiny: docs, tests or a few lines).
+Other commands: `status`, `redo <id>`, `skip <id>`, `split <id>`, `start phase <X>`, `unlock all`, `done <id>`, `do next x2` (both rows `S` and tiny).
 
-Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: `S` `M` `L`.
+Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 
 ## Archiving
 
@@ -33,8 +34,8 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 ## SNAPSHOT
 
 - Last delivered: N9 (2026-12-18).
-- **Next row: N9b** (`tracker/PHASE-N-test-your-cascade.md`), size S.
-- A, B, M done; N, D open (D4 on stays LOCKED rows); rest LOCKED.
+- **Next row: PF1** (`tracker/PHASE-PF-speed-elements.md`), size S. PF and PJ run before N (owner, 2026-12-18); N9b waits.
+- A, B, M done; PF, PJ, N, D open (D4 on stays LOCKED rows); rest LOCKED.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16. Phase I-cases needs its own "start phase I-cases".
 - PD-23, PD-25, PD-31 to PD-34 proposed.
 
@@ -45,6 +46,8 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 | A | Foundation | `tracker/PHASE-A-foundation.md` | DONE | 0 | 0 |
 | B | Data in, contextual elements | `tracker/PHASE-B-data-in-contextual-elements.md` | DONE | 0 | 0 |
 | M | Cascade event foundation | `tracker/PHASE-M-cascade-foundation.md` | DONE | 0 | 0 |
+| PF | Speed, elements and summaries | `tracker/PHASE-PF-speed-elements.md` | OPEN | 9 | 0 |
+| PJ | Jobs, chunks, progress | `tracker/PHASE-PJ-jobs-progress.md` | OPEN | 11 | 0 |
 | N | Test Your Cascade | `tracker/PHASE-N-test-your-cascade.md` | OPEN | 3 | 0 |
 | D | Pattern Registry | `tracker/PHASE-D-pattern-registry.md` | OPEN | 6 | 2 |
 | F | Human review | `tracker/PHASE-F-human-review.md` | LOCKED | 5 | 1 |
@@ -70,7 +73,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`. Size: 
 | K | Links to other apps | `tracker/PHASE-K-links-to-other-apps.md` | LOCKED | 3 | 2 |
 | I-cases | De-identified case sharing | `tracker/PHASE-I-cases-de-identified-case-sharing.md` | LOCKED | 4 | 2 |
 
-Total 128 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
+Total 148 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
 
 ## Logs
 

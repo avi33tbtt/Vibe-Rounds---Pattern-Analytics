@@ -5,14 +5,14 @@ const fs = require('fs');
 const path = require('path');
 
 const LIMITS = { 'TRACKER.md': 7168, 'PLAN.md': 3072, plan: 7168, tracker: 4096 };
-const ROW = /^\| ([A-Z]\d+[a-z]?) \|/;
+const ROW = /^\| ([A-Z]+\d+[a-z]?) \|/;
 const read = (f) => fs.readFileSync(f, 'utf8');
 const cells = (l) => l.split('|').slice(1, -1).map((c) => c.trim());
 
 // phases in the order of the PHASES table in TRACKER.md
 function phases(root) {
   return read(path.join(root, 'TRACKER.md')).split('\n')
-    .map((l) => l.match(/^\| ([A-Z](?:-cases)?) \|.*`(tracker\/PHASE-[^`]+)` \| (\w+) \|/))
+    .map((l) => l.match(/^\| ([A-Z]+(?:-cases)?) \|.*`(tracker\/PHASE-[^`]+)` \| (\w+) \|/))
     .filter(Boolean).map((m) => ({ code: m[1], file: m[2], status: m[3] }));
 }
 function liveRows(root) {
