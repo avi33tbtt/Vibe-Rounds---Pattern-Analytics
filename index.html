@@ -232,6 +232,19 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <ul id="rv-ev-lim"></ul>
 </div>
 </div>
+<div id="rv-ai" aria-labelledby="rv-ai-h">
+<h4 id="rv-ai-h">AI assessment (advisory only)</h4>
+<p class="hint">Advisory only. The model may be wrong, it does not verify anything, and it cannot approve a pattern. It never fills in your decision.</p>
+<p id="rv-ai-empty">No AI review yet.</p>
+<div id="rv-ai-body" hidden>
+<p id="rv-ai-head"></p>
+<table><tbody id="rv-ai-rows"></tbody></table>
+<p id="rv-ai-conf-h">Possible confounders:</p><ul id="rv-ai-conf"></ul>
+<p id="rv-ai-contra-h">Considerations against the pattern:</p><ul id="rv-ai-contra"></ul>
+<p id="rv-ai-follow-h">Suggested follow-ups:</p><ul id="rv-ai-follow"></ul>
+<p id="rv-ai-lit-h">Literature comparison (model recollection, not verified citations):</p><p id="rv-ai-lit"></p>
+</div>
+</div>
 <form id="rv-form" aria-labelledby="rv-h" novalidate>
 <label for="rv-pattern">Pattern id</label>
 <input type="text" id="rv-pattern" autocomplete="off" placeholder="PAT-000001">
@@ -248,7 +261,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 </form>
 <p id="rv-result" role="status" aria-live="polite"></p>
 <p id="rv-error" role="alert"></p>
-<p class="soon">AI review panel: not built yet (rows E3 and F3c).</p>
+<p class="soon">Asking for an AI review is not built yet (row E3).</p>
 </section>
 <!-- END:review -->
 <!-- BEGIN:revalidate -->
@@ -777,6 +790,45 @@ window.ElementData = (function () {
   }
   window.ReviewEvidence = { show: show };
   empty('No pattern shown yet: open a pattern to see its evidence here.');
+})();
+(function () {
+  // Row F3c: the AI assessment panel on the Review tab, apart from the human form. window.ReviewAi.show(review) draws one stored AI review (pa_review_ai row, output parsed)
+  // or the "no AI review yet" state. It is advisory: it never touches the decision, the limitations tick or the pinned ids. Every value is written with textContent.
+  var $ = function (id) { return document.getElementById(id); };
+  var PLAUS = { plausible: 'Plausible', questionable: 'Questionable', implausible: 'Implausible', cannot_judge: 'Cannot judge' };
+  var EMPTY = 'No AI review yet.';
+  function when(t) { var d = new Date(t); return isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 16).replace('T', ' ') + ' UTC'; }
+  function text(v) { return typeof v === 'string' ? v.trim() : ''; }
+  function items(v) { return Array.isArray(v) ? v.filter(function (x) { return typeof x === 'string' && x.trim(); }) : []; }
+  function list(id, headId, values) {
+    var ul = $(id);
+    ul.textContent = '';
+    values.forEach(function (v) { var li = document.createElement('li'); li.textContent = v; ul.appendChild(li); });
+    ul.hidden = $(headId).hidden = !values.length;
+  }
+  function none(msg) { $('rv-ai-empty').textContent = msg; $('rv-ai-empty').hidden = false; $('rv-ai-body').hidden = true; $('rv-ai-rows').textContent = ''; $('rv-ai-lit').textContent = ''; list('rv-ai-conf', 'rv-ai-conf-h', []); list('rv-ai-contra', 'rv-ai-contra-h', []); list('rv-ai-follow', 'rv-ai-follow-h', []); }
+  function show(r) {
+    if (!r || typeof r !== 'object') return none(EMPTY);
+    if (r.status === 'error') return none('The last AI review could not be read and gave no assessment. It is not a pass.');
+    var o = r.output && typeof r.output === 'object' && !Array.isArray(r.output) ? r.output : {};
+    var plaus = text(r.plausibility) || text(o.plausibility);
+    var tc = o.terminology_check && typeof o.terminology_check === 'object' ? o.terminology_check : {};
+    var rows = [['Plausibility', plaus ? (PLAUS[plaus] || plaus) : 'not stated'], ['Codes match their stated meaning', [text(tc.result), text(tc.notes)].filter(Boolean).join(': ') || 'not stated'], ['Interpretation', text(o.interpretation) || 'not stated']];
+    $('rv-ai-rows').textContent = '';
+    rows.forEach(function (c) {
+      var tr = document.createElement('tr'), th = document.createElement('th'), td = document.createElement('td');
+      th.textContent = c[0]; td.textContent = c[1]; tr.appendChild(th); tr.appendChild(td); $('rv-ai-rows').appendChild(tr);
+    });
+    $('rv-ai-empty').hidden = true; $('rv-ai-body').hidden = false;
+    $('rv-ai-head').textContent = 'Model ' + (text(r.model) || 'unknown') + ', prompt ' + (text(r.prompt_version) || 'unknown') + (when(r.created_at) ? ', ' + when(r.created_at) : '') +
+      (r.version !== undefined && r.version !== null ? '. Reviewed version ' + r.version : '') + (r.evidence_id !== undefined && r.evidence_id !== null ? ', evidence run ' + r.evidence_id : '') + '.';
+    list('rv-ai-conf', 'rv-ai-conf-h', items(o.possible_confounders));
+    list('rv-ai-contra', 'rv-ai-contra-h', items(o.contradicting_considerations));
+    list('rv-ai-follow', 'rv-ai-follow-h', items(o.suggested_followups));
+    $('rv-ai-lit').textContent = text(o.literature_comparison) || 'none given';
+  }
+  window.ReviewAi = { show: show };
+  none(EMPTY);
 })();
 (function () {
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[role=tab]'));
