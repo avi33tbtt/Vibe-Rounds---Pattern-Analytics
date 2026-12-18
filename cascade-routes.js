@@ -5,6 +5,7 @@
 // The audit entry keeps the batch, the hypothesis hash and counts only, never the hypothesis body.
 // POST /api/cascade/test/start (row PJ6): the same test as a job. It answers 202 with a job id at once; the batch is read bucket by bucket with progress and
 // cancel (chunked.js), then analysed; the masked answer is fetched with GET /api/jobs/:id. Audited with counts only.
+// POST /api/cascade/rerun/start (row N10): {pattern_id, batch}: the saved definition on a second batch, saved as a new result of the same version, with the comparison.
 // POST /api/cascade/report/start (row N9b): the same job; the result is the HTML report (masked counts only).
 // POST /api/cascade/save/start (row PJ12d): the same job, plus a last step that saves the masked answer as a Draft pattern (owner pool, signed-in user). The client never sends statistics.
 'use strict';
@@ -17,7 +18,7 @@ const { runChunked, DEFAULT_BUCKETS } = require('./chunked');
 const { createJobs, JobError } = require('./jobs');
 const { answerState } = require('./cascade-state');
 const { stratify } = require('./cascade-strata');
-const { saveDraft } = require('./registry');
+const { saveDraft, getPattern } = require('./registry');
 const { datasetVersion, missingness } = require('./cce-quality');
 const { strength, compareOrders, hide, MIN_CELL, LIMITS } = require('./cascade-strength');
 
@@ -68,7 +69,7 @@ const TITLE_MAX = 200;
 function candidateOf(body, out, hypothesis) {
   const title = body.title === undefined ? out.description : body.title;
   const c = { kind: 'hypothesis', title: typeof title === 'string' ? title.slice(0, TITLE_MAX) : title, definition: hypothesis,
-    evidence: { stats: out, stat_status: out.answer_state.state, missingness: out.excluded_by_reason, time_summary: out.intervals } };
+    evidence: { stats: { ...out, batch: body.batch }, stat_status: out.answer_state.state, missingness: out.excluded_by_reason, time_summary: out.intervals } };
   if (body.pattern_id !== undefined) { c.pattern_id = body.pattern_id; delete c.kind; }
   return c;
 }
@@ -80,6 +81,31 @@ async function report(events, patients, hypothesis, { db, batch }) {
   const [dataset, miss] = await Promise.all([datasetVersion(db, batch), missingness(db, batch)]);
   const html = require('./cascade-report').renderReport(out, { batch, dataset, missingness: miss });
   return { label: out.label, answer_state: out.answer_state, hypothesis_hash: out.hypothesis_hash, html };
+}
+
+// Row N10: one definition, two batches. Direction comes from the 95% interval of the odds ratio (as in the strata), size is the odds ratio.
+// A masked or missing number gives null, never a guess. Agreement is shown, not called a replication.
+const dirOf = (ci) => (!Array.isArray(ci) ? null : ci[0] > 1 ? 'positive' : ci[1] < 1 ? 'negative' : 'none');
+function side(stats) {
+  const m = stats && stats.strength && stats.strength.measures, ci = m && Array.isArray(m.or_ci95) ? m.or_ci95 : null;
+  return { batch: stats && stats.batch ? stats.batch : null, state: stats && stats.answer_state ? stats.answer_state.state : null, odds_ratio: m ? m.odds_ratio : null, or_ci95: ci, direction: dirOf(ci) };
+}
+function compare(first, second) {
+  const a = side(first), b = side(second);
+  return { first: a, second: b, same_direction: a.direction && b.direction ? a.direction === b.direction : null,
+    size_ratio: a.odds_ratio > 0 && b.odds_ratio > 0 ? b.odds_ratio / a.odds_ratio : null,
+    ci_overlap: a.or_ci95 && b.or_ci95 ? a.or_ci95[0] <= b.or_ci95[1] && b.or_ci95[0] <= a.or_ci95[1] : null,
+    note: 'null means not comparable (a small cell hid the numbers). Agreement between two batches is not proof: they may share patients, sources or biases.' };
+}
+// The saved definition (current version) and its latest result, read from the registry (no patient data there). Returns { hypothesis, base } or { status, code, error }.
+async function savedOf(pool, id, batch) {
+  if (!/^PAT-\d{6,}$/.test(String(id))) return { status: 400, code: 'BAD_PATTERN', error: 'Choose a saved pattern.' };
+  const p = await getPattern(pool, id);
+  if (!p) return { status: 404, code: 'NO_PATTERN', error: 'This pattern does not exist.' };
+  const v = p.versions.find((x) => x.version === p.current_version), base = p.evidence.filter((e) => e.version === p.current_version).pop();
+  if (!v || !base) return { status: 409, code: 'NO_BASELINE', error: 'The pattern has no earlier result to compare with.' };
+  if (base.stats && base.stats.batch === batch) return { status: 400, code: 'SAME_BATCH', error: 'Choose a second batch, not the one tested before.' };
+  return { hypothesis: v.definition, base };
 }
 
 // The job: read the batch one patient bucket at a time (progress n of N, cancel between buckets), then run the same answer() as the sync route.
@@ -125,13 +151,22 @@ function register(app, { getReadonly = () => null, getPool = () => null, logger 
     res.status(large ? 413 : 400).json({ success: false, code: large ? 'TOO_LARGE' : 'BAD_JSON', error: large ? 'The request is too large.' : 'The request is not valid JSON.' });
   });
   // The test, the examples and the save run the same bucketed read as a job and differ only in what is computed from the rows (PJ6, PJ12b, PJ12d).
-  const startJob = (path, kind, compute, saving) => app.post(path, body, async (req, res) => {
+  const startJob = (path, kind, compute, saving, rerun) => app.post(path, body, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const no = (status, code, error, extra) => res.status(status).json({ success: false, code, error, ...extra });
     const owner = req.user && typeof req.user.email === 'string' ? req.user.email : null;
     if (!owner) return no(403, 'NO_USER', 'Jobs need a signed-in user.');
-    const { batch, hypothesis } = req.body || {};
+    const { batch } = req.body || {};
+    let hypothesis = (req.body || {}).hypothesis, base = null;
     if (!validSuffix(batch)) return no(400, 'BAD_BATCH', 'Choose a valid batch.');
+    if (rerun) {                                       // row N10: the definition comes from the registry, never from the client
+      const rp = getPool();
+      if (!rp) return no(503, 'NO_DATABASE', 'The database is not available.');
+      let f;
+      try { f = await savedOf(rp, req.body.pattern_id, batch); } catch (e) { logger.error('Cascade rerun start failed:', e.code || e.name); return no(500, 'CASCADE_FAILED', 'Could not start the cascade test.'); }
+      if (!f.hypothesis) return no(f.status, f.code, f.error);
+      ({ hypothesis, base } = f);
+    }
     const v = validateHypothesis(hypothesis);
     if (!v.ok) return no(400, 'BAD_HYPOTHESIS', 'The hypothesis is not valid.', { errors: v.errors });
     const db = getReadonly();
@@ -148,7 +183,8 @@ function register(app, { getReadonly = () => null, getPool = () => null, logger 
       const save = saving ? async (out) => {
         try {
           const saved = await saveDraft(pool, candidateOf(req.body, out, hypothesis), owner);
-          return { id: saved.id, version: saved.version, new_version: saved.new_version, evidence_id: saved.evidence_id };
+          const kept = { id: saved.id, version: saved.version, new_version: saved.new_version, evidence_id: saved.evidence_id };
+          return base ? { ...kept, baseline_evidence_id: base.id, comparison: compare(base.stats, { ...out, batch }) } : kept;   // both results stay: evidence is append-only
         } catch (e) {
           const refused = (code) => Object.assign(new Error(code), { saveCode: code });
           if (/does not exist/.test(e.message)) throw refused('NO_PATTERN');
@@ -156,7 +192,7 @@ function register(app, { getReadonly = () => null, getPool = () => null, logger 
           throw refused('BAD_SAVE');
         }
       } : null;
-      req.auditDetails = { batch, hypothesis_hash: hypothesisHash(hypothesis), steps: v.definition.steps.length, buckets: DEFAULT_BUCKETS };
+      req.auditDetails = { batch, hypothesis_hash: hypothesisHash(hypothesis), steps: v.definition.steps.length, buckets: DEFAULT_BUCKETS, ...(rerun ? { pattern_id: req.body.pattern_id } : {}) };
       runTestJob({ registry, id, db, batch, hypothesis, busy, logger, compute, save });   // not awaited: the reply does not wait for the work
       res.status(202).json({ success: true, job_id: id });
     } catch (e) {
@@ -169,6 +205,7 @@ function register(app, { getReadonly = () => null, getPool = () => null, logger 
   startJob('/api/cascade/examples/start', 'cascade-examples', examples);
   startJob('/api/cascade/save/start', 'cascade-save', answer, true);
   startJob('/api/cascade/report/start', 'cascade-report', report);
+  startJob('/api/cascade/rerun/start', 'cascade-rerun', answer, true, true);   // row N10
 }
 
-module.exports = { EXAMPLE_CAP, JOB_STEPS, SAVE_STEPS, whereOf, answer, examples, report, runTestJob, register };
+module.exports = { EXAMPLE_CAP, JOB_STEPS, SAVE_STEPS, whereOf, answer, examples, report, compare, runTestJob, register };

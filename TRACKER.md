@@ -31,8 +31,8 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 
 ## SNAPSHOT
 
-- Last delivered: N9b (2026-12-18).
-- **Next row: N10** (`tracker/PHASE-N-test-your-cascade.md`), size S.
+- Last delivered: N10 (2026-12-18).
+- **Next row: none eligible.** N11 needs C15 and D4 to D9 need C rows; phase C is LOCKED. Say "start phase C" to continue.
 - A, B, M, PF, PP, PJ done; N, D open (D4 on stays LOCKED rows); rest LOCKED.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16.
 - PD-23, 25, 31 to 34 proposed; PD-35, 36 accepted. Phase IS (CS8) added, locked.

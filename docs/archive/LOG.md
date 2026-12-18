@@ -121,3 +121,5 @@
 | 2026-12-18 | PJ8 | pushed direct | Import reply carries summary_job; summaries refresh as a job after COMMIT (step per kind, cancel, batch busy). View stays in the import transaction (B11). 6 tests pass. Next: PJ9. |
 | 2026-12-18 | PJ9 | pushed direct | Import screen: step lines (read, upload, store+view, summaries), last summary job followed with watchJob, older part jobs cancelled. 5 new UI tests pass. PJ phase next: PJ10. |
 | 2026-12-18 | PJ10 | pushed direct | db.js: read-only pool statement timeout + size from env (safe defaults, bad values warned), dbErrorInfo plain text; owner pool untouched. Routes not wired to it yet. Next: PJ11. |
+| 2026-12-18 | PJ11 | pushed direct | test/heavy-work.test.js: no route file calls loadBatch/testBatch/buildReport outside a job; legacy list shrinks only (cascade-routes, PJ12 added). PD-36 accepted. Next: PJ12. |
+| 2026-12-18 | IS (plan) | pushed direct | Tracker-only: CS8 Interestingness Score, PD-36 (proposed), phase IS (IS1 to IS7, locked). Missing evidence = Not yet assessed, never 0. Next: PJ11. |

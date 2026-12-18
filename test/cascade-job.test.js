@@ -267,3 +267,68 @@ test('report/start refuses like the test route: bad batch 400, bad hypothesis 40
   await withApp(fakeDb('A'), async (call) => assert.strictEqual((await call('POST', '/api/cascade/report/start', { batch: 'demo', hypothesis: HYP })).json.code, 'NO_USER'), { email: null });
   await withApp(null, async (call) => assert.strictEqual((await call('POST', '/api/cascade/report/start', { batch: 'demo', hypothesis: HYP })).status, 503));
 });
+
+// ---- row N10: rerun a saved definition on a second batch ----
+const { validateHypothesis } = require('../cascade-def');
+function rerunPool({ baseBatch = 'first', rows = true } = {}) {
+  const first = fromBundle('A'), stats = { ...C.answer(first.events, first.patients, HYP), batch: baseBatch }, inserts = [], def = validateHypothesis(HYP).definition;
+  const pool = {
+    inserts, stats,
+    async query(sql) {
+      if (!rows) return { rows: [] };
+      if (/FROM pa_pattern WHERE/.test(sql)) return { rows: [{ id: 'PAT-000001', kind: 'hypothesis', current_version: 1 }] };
+      if (/FROM pa_pattern_version/.test(sql)) return { rows: [{ version: 1, definition: def, definition_hash: 'h', title: 't' }] };
+      return { rows: [{ id: '7', version: 1, stats }] };
+    },
+    async connect() {
+      return { release() {}, async query(sql, params) {
+        if (/^INSERT INTO pa_evidence/.test(sql)) { inserts.push(params); return { rows: [{ id: 8 }] }; }
+        if (/SELECT current_version/.test(sql)) return { rows: [{ current_version: 1 }] };
+        if (/SELECT version FROM pa_pattern_version/.test(sql)) return { rows: [{ version: 1 }] };
+        return { rows: [] };
+      } };
+    }
+  };
+  return pool;
+}
+
+test('rerun/start: the saved definition runs on the second batch, a new result of the same version is added, both kept, and the comparison is returned', async () => {
+  const pool = rerunPool(), second = fromBundle('B'), db = fakeDb('B');
+  await withApp(db, async (call, until) => {
+    const r = await call('POST', '/api/cascade/rerun/start', { batch: 'demo', pattern_id: 'PAT-000001', hypothesis: { steps: [] } });   // a client definition is ignored
+    assert.strictEqual(r.status, 202);
+    const job = await until(r.json.job_id, (j) => j.state !== 'running');
+    assert.strictEqual(job.kind, 'cascade-rerun'); assert.strictEqual(job.state, 'done');
+    const { saved } = job.result;
+    assert.deepStrictEqual([saved.id, saved.version, saved.new_version, saved.evidence_id, saved.baseline_evidence_id], ['PAT-000001', 1, false, '8', '7']);
+    assert.strictEqual(pool.inserts.length, 1, 'one new evidence row; the first is not touched');
+    const kept = JSON.parse(pool.inserts[0][3]);
+    assert.strictEqual(kept.batch, 'demo');
+    assert.deepStrictEqual(kept.by_class, C.answer(second.events, second.patients, HYP).by_class);
+    assert.deepStrictEqual(saved.comparison, C.compare(pool.stats, kept));
+    assert.deepStrictEqual([saved.comparison.first.batch, saved.comparison.second.batch], ['first', 'demo']);
+    assert.ok(!/\b[ab]0\d\d\b/.test(JSON.stringify(job)), 'no patient id');
+    assert.ok(db.seen.every((c) => /^\s*SELECT/i.test(c.sql)));
+  }, { pool });
+});
+
+test('rerun/start refuses: bad pattern 400, unknown pattern 404, same batch 400, no pool 503, no user 403', async () => {
+  const run = (pool, body, opts) => withApp(fakeDb('B'), async (call) => { const r = await call('POST', '/api/cascade/rerun/start', body); run.last = r; }, { pool, ...opts });
+  await run(rerunPool(), { batch: 'demo', pattern_id: 'nope' }); assert.strictEqual(run.last.json.code, 'BAD_PATTERN');
+  await run(rerunPool({ rows: false }), { batch: 'demo', pattern_id: 'PAT-000009' }); assert.deepStrictEqual([run.last.status, run.last.json.code], [404, 'NO_PATTERN']);
+  await run(rerunPool({ baseBatch: 'demo' }), { batch: 'demo', pattern_id: 'PAT-000001' }); assert.deepStrictEqual([run.last.status, run.last.json.code], [400, 'SAME_BATCH']);
+  await run(null, { batch: 'demo', pattern_id: 'PAT-000001' }); assert.strictEqual(run.last.status, 503);
+  await run(rerunPool(), { batch: 'x;drop', pattern_id: 'PAT-000001' }); assert.strictEqual(run.last.json.code, 'BAD_BATCH');
+  await run(rerunPool(), { batch: 'demo', pattern_id: 'PAT-000001' }, { email: null }); assert.strictEqual(run.last.json.code, 'NO_USER');
+});
+
+test('compare: direction from the interval, size ratio, overlap; masked numbers are null, never guessed', () => {
+  const ev = (batch, or, ci) => ({ batch, answer_state: { state: 'ok' }, strength: { measures: or === null ? null : { odds_ratio: or, or_ci95: ci } } });
+  const same = C.compare(ev('a', 4, [2, 8]), ev('b', 6, [3, 12]));
+  assert.deepStrictEqual([same.same_direction, same.size_ratio, same.ci_overlap, same.first.direction], [true, 1.5, true, 'positive']);
+  const flip = C.compare(ev('a', 4, [2, 8]), ev('b', 0.2, [0.1, 0.5]));
+  assert.deepStrictEqual([flip.same_direction, flip.ci_overlap, flip.second.direction], [false, false, 'negative']);
+  const masked = C.compare(ev('a', 4, [2, 8]), ev('b', null));
+  assert.deepStrictEqual([masked.same_direction, masked.size_ratio, masked.ci_overlap, masked.second.direction], [null, null, null, null]);
+  assert.deepStrictEqual(C.compare(null, null).first, { batch: null, state: null, odds_ratio: null, or_ci95: null, direction: null });
+});
