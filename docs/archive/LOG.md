@@ -140,3 +140,4 @@
 | 2026-12-18 | F3 split | pushed direct | Tracker only: F3 (M) split into F3a form shell, F3b evidence summary, F3c AI panel (all S); F4 now needs F3c. Next: F3a. |
 | 2026-12-19 | F3b | zip (push blocked) | Review form: evidence summary (ids, run time, counts, limitations, empty state) from a pattern object; pins the ids, never the decision. 7 tests. Next: F3c. |
 | 2026-12-19 | F3a | zip (push blocked) | Review tab: human review form (ids, decision, limitations tick, note) posts to the F2 route; result and error lines; textContent only. 8 tests. Next: F3b. |
+| 2026-12-19 | F3c | zip (push blocked) | Review tab: AI assessment panel, labelled advisory, apart from the form; stored review, no-review and error states; never fills the decision. 6 tests. Next: F4. |

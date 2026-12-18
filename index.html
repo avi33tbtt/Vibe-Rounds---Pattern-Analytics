@@ -245,6 +245,12 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <p id="rv-ai-lit-h">Literature comparison (model recollection, not verified citations):</p><p id="rv-ai-lit"></p>
 </div>
 </div>
+<div id="ai-disc" aria-labelledby="ai-disc-h">
+<h4 id="ai-disc-h">Before you use AI review (PDISC-1)</h4>
+<p id="ai-disc-text">AI review sees aggregate pattern data only (the pattern definition, counts, effect sizes and data quality), never patient-level rows. Its output is advisory. It may be wrong, may recall literature inaccurately, and verifies nothing. It cannot approve a pattern: only a named human reviewer can.</p>
+<p class="hint">Draft wording, not yet reviewed by legal or ethics staff: use synthetic or de-identified data only.</p>
+<label class="attest" for="ai-disc-ack"><input type="checkbox" id="ai-disc-ack"><span>I have read this and accept it for this session.</span></label>
+</div>
 <div id="ai-set" aria-labelledby="ai-set-h">
 <h4 id="ai-set-h">AI settings (this browser only)</h4>
 <p class="hint">The model is called from this browser with your own endpoint and key. They stay in this page's memory only: they are never saved, never sent to this server, and gone when you reload.</p>
@@ -934,6 +940,19 @@ window.ElementData = (function () {
   ['ai-endpoint', 'ai-model', 'ai-key'].forEach(function (id) { $(id).addEventListener('input', show); });
   window.AiSettings = { get: get, check: check, clear: function () { $('ai-key').value = ''; show(); } };
   show();
+})();
+(function () {
+  // Row E3b: the PDISC-1 disclaimer and its acceptance tick on the Review tab. The text is in the page (it must be shown before the first preview) and a test keeps it equal to DISCLAIMER_TEXT in ai-review-gate.js.
+  // Acceptance lives only in the tick (page memory): reloading the page or signing in again asks again, like the server's per-session acceptance. It is not stored anywhere.
+  // window.AiConsent.accepted() is true when ticked; value() is what ai-preview wants as accept_disclaimer ("PDISC-1" when accepted, otherwise undefined); reset() clears the tick.
+  var VERSION = 'PDISC-1';
+  var box = document.getElementById('ai-disc-ack');
+  window.AiConsent = {
+    version: VERSION,
+    accepted: function () { return box.checked === true; },
+    value: function () { return box.checked === true ? VERSION : undefined; },
+    reset: function () { box.checked = false; }
+  };
 })();
 </script>
 <script>
