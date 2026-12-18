@@ -27,6 +27,10 @@
 // Steps per target: the kind's cell rule (applyTemporalCellRule: min_pairs; applyRateCellRule: 70% usable dates and min_usable), then BH q across the targets that can be tested (the m for finishRun); a target with nothing to test (no change either way) is listed untested with reason nothing_to_test.
 // runRates adds rateStatus (q_max, lift_min, lift_max). The temporal block has no q_max or lift in its parameters, so runTemporal reports the median change, quartiles, sign test p and q as a description: its status is null when tested and insufficient_data when not, never supported.
 // Masking as in the miners: with the default, hidden counts show '<5' and everything that rests on them (totals, medians, rates, ratio, p, q) is null. q and p are worked out on the true counts first, and only the display is masked. mask false (owner) adds nothing hidden and the raw summary.
+// Row C11g: runAnomaly(source, params, opts): the three lead lists of the anomaly kinds, from ONE pass of association counts. params is the readRunParams result's params object (not one block): it runs the blocks it holds, among unexpected, rare and outlier.
+// source: { dictionary, pairCounts(pair) } as for runAssociation, and outlierItems(outlierParams) => [{ id, value, unit }] (one per patient; only when the outlier block is given). Pairs: candidates() at the lowest min_exposed of the unexpected and rare blocks (opts.max_candidates caps, opts.scope narrows); each pair is counted once for both lists.
+// unexpected: applyCellRule (PD-10) then rankUnexpected (Fisher p, BH q over all tested pairs, residual and q cuts, cap); its tests is the m for finishRun. rare: rareCombinations on the raw counts (no p, no q). outlier: patientOutliers. Each kept item then goes through applyAnomalyCellRule / patientOutliers masking (default mask true; false is the owner's view).
+// Nothing here is a finding: result is always 'needs_investigation' (PD-9), and no kind has a supported or unsupported status. Returns { kind: 'anomaly', result, tests, unexpected, rare, outliers, candidates } with a list present only when its block was run (null otherwise).
 // Self-test: node run.js --selftest
 'use strict';
 
@@ -247,7 +251,39 @@ async function runRates(source, params, opts) {
   });
 }
 
-module.exports = { KINDS, DEMO_PARAMS, DATA_SPECIFIC, readRunParams, startRun, finishRun, getRun, runOf, RUN_KINDS, runAssociation, runSequence, runTemporal, runRates };
+async function runAnomaly(source, params, opts) {
+  const A = require('./miner-assoc'), Z = require('./miner-anomaly'), o = isObj(opts) ? opts : {}, mask = o.mask !== false;
+  if (!isObj(source) || typeof source.dictionary !== 'function' || typeof source.pairCounts !== 'function') bad('source needs dictionary() and pairCounts(pair)');
+  if (!isObj(params)) bad('params must be the params of readRunParams, one block per kind');
+  const U = params.unexpected, R = params.rare, O = params.outlier;
+  if (!U && !R && !O) bad('params needs at least one of unexpected, rare and outlier');
+  for (const [k, b] of Object.entries({ unexpected: U, rare: R, outlier: O })) if (b !== undefined && !isObj(b)) bad(`params.${k} must be an object`);
+  if (O && typeof source.outlierItems !== 'function') bad('source needs outlierItems(params) for the outlier block');
+  let pairs = [], candidates = null;
+  if (U || R) {
+    const cand = A.candidates(await source.dictionary(), o.scope, { min_exposed: Math.min(...[U, R].filter(Boolean).map((b) => b.min_exposed)) }, { max_candidates: o.max_candidates });
+    const { candidates: list, ...totals } = cand; candidates = totals;
+    for (const pair of list) {
+      if (typeof o.isCancelled === 'function' && o.isCancelled()) { const e = new Error('run cancelled'); e.code = 'cancelled'; throw e; }
+      pairs.push({ pair, counts: A.countsOf(await source.pairCounts(pair)) });
+      if (typeof o.onProgress === 'function') o.onProgress(pairs.length, list.length);
+    }
+  }
+  let unexpected = null, rare = null, outliers = null;
+  if (U) {
+    const rp = { min_exposed: U.min_exposed, min_cell: U.min_cell };
+    const r = Z.rankUnexpected(pairs.map((x) => ({ pair: x.pair, rule: A.applyCellRule(x.counts, rp, { mask: false }) })), U);
+    unexpected = { tests: r.tests, kept: r.kept, truncated: r.truncated, untested: r.untested, items: r.items.map((it) => Z.applyAnomalyCellRule(it, { min_cell: U.min_cell }, { mask })) };
+  }
+  if (R) {
+    const r = Z.rareCombinations(pairs, R);
+    rare = { examined: r.examined, listed: r.listed, truncated: r.truncated, items: r.items.map((it) => Z.applyAnomalyCellRule(it, { min_cell: U ? U.min_cell : undefined }, { mask })) };
+  }
+  if (O) outliers = Z.patientOutliers(await source.outlierItems(O), O, { mask });
+  return { kind: 'anomaly', result: 'needs_investigation', tests: unexpected ? unexpected.tests : 0, unexpected, rare, outliers, candidates };
+}
+
+module.exports = { KINDS, DEMO_PARAMS, DATA_SPECIFIC, readRunParams, startRun, finishRun, getRun, runOf, RUN_KINDS, runAssociation, runSequence, runTemporal, runRates, runAnomaly };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -274,6 +310,9 @@ if (require.main === module && process.argv.includes('--selftest')) {
     const rr = await runRates({ rates: async () => ev }, readRunParams(['rate'], {}).params.rate, { targets: [{ anchor: { system: 'S', code: 'a' }, event: { system: 'S', code: 'b' } }], mask: false });
     assert.deepStrictEqual([rr.kind, rr.tests, rr.items[0].status, rr.items[0].stats.ratio, rr.items[0].stats.direction], ['rate', 1, 'supported', 2.25, 'up']);
     await assert.rejects(runRates({ rates: async () => ev }, DEMO_PARAMS.rate, {}), /targets/);
+    const an = await runAnomaly({ dictionary: async () => dict, pairCounts: async () => cnt.x }, readRunParams(['unexpected', 'rare'], {}).params);
+    assert.deepStrictEqual([an.kind, an.result, an.tests, an.unexpected.items.length, an.rare.listed, an.outliers], ['anomaly', 'needs_investigation', 3, 3, 0, null]);
+    await assert.rejects(runAnomaly({ dictionary: async () => dict, pairCounts: async () => cnt.x }, {}), /at least one/);
     console.log('run.js self-test ok');
   })().catch((e) => { console.error(e); process.exitCode = 1; });
 }
