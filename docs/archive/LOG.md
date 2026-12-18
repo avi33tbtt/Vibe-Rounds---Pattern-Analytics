@@ -96,3 +96,4 @@
 | 2026-12-18 | PF5b | pushed direct | Test Cascade tab: codes from ElementData.dictionary, quality rows from ElementData.missingness, no whole answer; cascade-ui test stub serves parts; 23 tests pass. Next: PF5c. |
 | 2026-12-18 | PF5c | pushed direct | /api/elements needs parts=dictionary (400 BAD_PARTS), whole answer gone; tests fixed, 53 pass; 2 PostgreSQL tests skipped (no database). Also fixed stale route list. Next: PF6. |
 | 2026-12-18 | PF6 | pushed direct | batch-summary.js + table batch_summary: put (owner), get/fresh/isStale (read-only), records refused, grant in db-readonly.sql; PostgreSQL tests pass. Next: PF7. |
+| 2026-12-18 | PF7 | pushed direct | batch-summary.js refresh(): dictionary and missingness stored per dataset hash, reused when current, recalculated when data changes; equal to live queries on PostgreSQL. Next: PF8. |

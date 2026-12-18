@@ -49,7 +49,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <body>
 <header><h1>VibeRounds Pattern Analytics</h1></header>
 <div class="banner" role="note">Prototype. Synthetic or de-identified, ethically approved and legally permitted data only. Not for clinical use.</div>
-<nav role="tablist" aria-label="Sections"><button role="tab" id="tab-data" aria-controls="panel-data" aria-selected="true" data-tab="data">Data</button><button role="tab" id="tab-elements" aria-controls="panel-elements" aria-selected="false" data-tab="elements">Elements</button><button role="tab" id="tab-cascade" aria-controls="panel-cascade" aria-selected="false" data-tab="cascade">Test Your Cascade</button><button role="tab" id="tab-discover" aria-controls="panel-discover" aria-selected="false" data-tab="discover">Discover</button><button role="tab" id="tab-registry" aria-controls="panel-registry" aria-selected="false" data-tab="registry">Registry</button><button role="tab" id="tab-review" aria-controls="panel-review" aria-selected="false" data-tab="review">Review</button><button role="tab" id="tab-revalidate" aria-controls="panel-revalidate" aria-selected="false" data-tab="revalidate">Revalidate</button><button role="tab" id="tab-relationships" aria-controls="panel-relationships" aria-selected="false" data-tab="relationships">Relationships</button><button role="tab" id="tab-share" aria-controls="panel-share" aria-selected="false" data-tab="share">Share</button><button role="tab" id="tab-validation" aria-controls="panel-validation" aria-selected="false" data-tab="validation">Validation</button><button role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" data-tab="about">About</button></nav>
+<nav role="tablist" aria-label="Sections"><button role="tab" id="tab-data" aria-controls="panel-data" aria-selected="true" data-tab="data">Data</button><button role="tab" id="tab-populations" aria-controls="panel-populations" aria-selected="false" data-tab="populations">Populations</button><button role="tab" id="tab-elements" aria-controls="panel-elements" aria-selected="false" data-tab="elements">Elements</button><button role="tab" id="tab-cascade" aria-controls="panel-cascade" aria-selected="false" data-tab="cascade">Test Your Cascade</button><button role="tab" id="tab-discover" aria-controls="panel-discover" aria-selected="false" data-tab="discover">Discover</button><button role="tab" id="tab-registry" aria-controls="panel-registry" aria-selected="false" data-tab="registry">Registry</button><button role="tab" id="tab-review" aria-controls="panel-review" aria-selected="false" data-tab="review">Review</button><button role="tab" id="tab-revalidate" aria-controls="panel-revalidate" aria-selected="false" data-tab="revalidate">Revalidate</button><button role="tab" id="tab-relationships" aria-controls="panel-relationships" aria-selected="false" data-tab="relationships">Relationships</button><button role="tab" id="tab-share" aria-controls="panel-share" aria-selected="false" data-tab="share">Share</button><button role="tab" id="tab-validation" aria-controls="panel-validation" aria-selected="false" data-tab="validation">Validation</button><button role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" data-tab="about">About</button></nav>
 <main>
 <!-- BEGIN:data -->
 <section role="tabpanel" id="panel-data" aria-labelledby="tab-data">
@@ -78,6 +78,32 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 </div>
 </section>
 <!-- END:data -->
+<!-- BEGIN:populations -->
+<section role="tabpanel" id="panel-populations" aria-labelledby="tab-populations" class="imp" hidden>
+<h2>Populations</h2>
+<p>Every imported batch and every group of batches: counts only. A count under 5 is shown as "&lt;5".</p>
+<button type="button" id="pp-reload">Reload</button>
+<p id="pp-status" role="status"></p>
+<div class="wide"><table><thead><tr><th>Population</th><th>Type</th><th>Patients</th><th>Resources</th><th>Last import</th><th>Summary</th><th>Details</th></tr></thead><tbody id="pp-list"></tbody></table></div>
+<div id="pp-detail" role="region" aria-labelledby="pp-detail-h" hidden>
+<h3 id="pp-detail-h" tabindex="-1">Details</h3>
+<p id="pp-detail-status" role="status"></p>
+<p id="pp-head"></p>
+<h4>Resources</h4>
+<div class="wide"><table><thead><tr><th>Resource</th><th>Count</th></tr></thead><tbody id="pp-res"></tbody></table></div>
+<h4>Code systems</h4>
+<p class="hint" id="pp-sys-note" hidden></p>
+<div class="wide"><table><thead><tr><th>Resource</th><th>System</th><th>Count</th><th>Patients</th></tr></thead><tbody id="pp-sys"></tbody></table></div>
+<h4>Time kinds</h4>
+<div class="wide"><table><thead><tr><th>Kind</th><th>Precision</th><th>Count</th></tr></thead><tbody id="pp-time"></tbody></table></div>
+<h4>Stored dataset hashes</h4>
+<p class="hint" id="pp-hash-note"></p>
+<div class="wide"><table><thead><tr><th>Batch</th><th>Hash</th><th>Calculated</th></tr></thead><tbody id="pp-ds"></tbody></table></div>
+<h4>Used by runs and patterns</h4>
+<p class="hint" id="pp-used"></p>
+</div>
+</section>
+<!-- END:populations -->
 <!-- BEGIN:elements -->
 <section role="tabpanel" id="panel-elements" aria-labelledby="tab-elements" class="imp" hidden>
 <h2>Elements</h2>
@@ -325,6 +351,7 @@ window.ElementData = (function () {
     }, Promise.resolve()).then(function () {
       failed = still;
       if (window.ElementData) window.ElementData.clear();   // a new import changes what the Elements tab shows
+      if (window.Populations) window.Populations.invalidate();   // and the Populations tab (row PP3)
       var retry = still.filter(function (c) { return !c.tooLarge; }).length;
       $('imp-status').textContent = ok + ' of ' + parts.length + ' parts sent' + (still.length ? '; ' + still.length + ' not sent' + (retry ? ' (' + retry + ' can be retried).' : '.') : '.');
       line('Total so far: ' + (counts(totals) || 'nothing stored yet'));
@@ -432,6 +459,68 @@ window.ElementData = (function () {
   pick.addEventListener('change', show);
   document.getElementById('tab-elements').addEventListener('click', load);
   document.getElementById('el-reload').addEventListener('click', function () { ElementData.clear(); load(); });
+})();
+(function () {
+  // Row PP3: the Populations tab. List and details come from GET /api/populations and /api/populations/:key; every value is written with textContent.
+  var $ = function (id) { return document.getElementById(id); };
+  var latest = 0;   // a slow answer for an earlier choice is dropped
+  function read(r) { return r.ok ? r.json() : r.json().catch(function () { return {}; }).then(function (j) { return Promise.reject({ status: r.status, code: j.code, db: j.db_code }); }); }
+  function why(e) { return e && e.status ? ' (HTTP ' + e.status + (e.code ? ', ' + e.code : '') + (e.db ? ', database code ' + e.db : '') + ')' : ''; }
+  function fill(id, rows) {   // a cell is text or a ready element (the Details button)
+    var body = $(id);
+    body.textContent = '';
+    rows.forEach(function (cells) {
+      var tr = document.createElement('tr');
+      cells.forEach(function (v) {
+        var td = document.createElement('td');
+        if (v && v.nodeType) td.appendChild(v); else td.textContent = v === null || v === undefined ? '' : v;
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+  }
+  function tally(o) { return Object.keys(o || {}).map(function (k) { return k + ' ' + o[k]; }).join(', '); }
+  function when(t) { return t ? t.replace('T', ' ').slice(0, 16) + ' UTC' : ''; }
+  var SUMMARY = { fresh: 'fresh', stale: 'stale', none: 'not calculated' };
+  function close() { latest++; $('pp-detail').hidden = true; }
+  function open(key) {
+    var mine = ++latest, box = $('pp-detail');
+    box.hidden = false; $('pp-detail-h').textContent = 'Details: ' + key;
+    $('pp-detail-status').textContent = 'Loading...'; $('pp-head').textContent = '';
+    ['pp-res', 'pp-sys', 'pp-time', 'pp-ds'].forEach(function (id) { fill(id, []); });
+    $('pp-used').textContent = ''; $('pp-sys-note').hidden = true;
+    $('pp-detail-h').focus();
+    fetch('/api/populations/' + encodeURIComponent(key), { credentials: 'same-origin' }).then(read).then(function (j) {
+      if (mine !== latest) return;
+      $('pp-detail-status').textContent = '';
+      $('pp-head').textContent = 'Patients ' + j.patients + '. Imported ' + (when(j.imported.first) || 'unknown') + ' to ' + (when(j.imported.last) || 'unknown') + '. Summary: ' + SUMMARY[j.summary.state] + '. Batches: ' + j.members.join(', ') + '. Element views: ' + j.elements.views + ' of ' + j.elements.batches + '.';
+      fill('pp-res', Object.keys(j.resources).map(function (k) { return [k, j.resources[k]]; }));
+      fill('pp-sys', j.code_systems.map(function (c) { return [c.resource, c.system || '(none)', c.count, c.patients]; }));
+      $('pp-sys-note').hidden = !j.code_systems_truncated; $('pp-sys-note').textContent = 'The list is cut off: there are more code systems.';
+      fill('pp-time', j.time_kinds.map(function (t) { return [t.kind, t.precision, t.count]; }));
+      $('pp-hash-note').textContent = j.hash_note;
+      fill('pp-ds', j.datasets.map(function (d) { return [d.batch, d.hash || 'not stored yet', when(d.computed_at)]; }));
+      $('pp-used').textContent = j.used_by.recorded ? 'Runs ' + j.used_by.runs + ', patients ' + j.used_by.patients + '.' : j.used_by.note;
+    }).catch(function (e) { if (mine === latest) $('pp-detail-status').textContent = 'The details could not be read' + why(e) + '.'; });
+  }
+  function load() {   // each time the tab is opened, so a new import shows up
+    var status = $('pp-status'), shown = $('pp-detail-h').textContent.replace(/^Details: /, '');
+    status.textContent = 'Loading...';
+    fetch('/api/populations', { credentials: 'same-origin' }).then(read).then(function (j) {
+      status.textContent = j.populations.length ? j.populations.length + ' populations' + (j.truncated ? ' (list cut off: there are more)' : '') + '.' : 'No population yet: import data in the Data tab.';
+      fill('pp-list', j.populations.map(function (p) {
+        var b = document.createElement('button');
+        b.type = 'button'; b.textContent = 'Details'; b.setAttribute('aria-label', 'Details of ' + p.key);
+        b.addEventListener('click', function () { open(p.key); });
+        return [p.name, p.type === 'group' ? 'group of ' + p.batches : 'batch', p.patients, tally(p.resources), when(p.imported.last), SUMMARY[p.summary.state], b];
+      }));
+      if (!j.populations.some(function (p) { return p.key === shown; })) close();
+    }).catch(function (e) { status.textContent = 'The populations could not be read' + why(e) + '.'; });
+  }
+  $('tab-populations').addEventListener('click', load);
+  $('pp-reload').addEventListener('click', function () { if (window.ElementData) window.ElementData.clear(); load(); });
+  // an import changes what the list and the open details show: drop the details and the shared element cache
+  window.Populations = { invalidate: function () { if (window.ElementData) window.ElementData.clear(); close(); fill('pp-list', []); } };
 })();
 (function () {
   var tabs = Array.prototype.slice.call(document.querySelectorAll('[role=tab]'));
