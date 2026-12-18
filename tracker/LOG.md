@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | C11c | pushed direct | run.js startRun (dataset version per batch, heavy, for the job), finishRun (once), getRun. Fake-pool tests; PostgreSQL 16 test passed. Next: C11d. |
 | 2026-12-19 | C11b | pushed direct | run.js: DEMO_PARAMS for 7 kinds, readRunParams (typos, ranges, min cell 5 refused, demo_values, changed); every miner accepts the result. Selftest, 7 tests. Next: C11c. |
 | 2026-12-19 | C11a | pushed direct | run-schema.js: pa_run (insert, one finishing update, no delete), pa_evidence.run_id FK, step in server.js. Selftest, 3 tests; PostgreSQL 16 part run and passed. Next: C11b. |
 | 2026-12-19 | C11 split | pushed direct | Tracker only: C11 (M) split into C11a schema, b params, c run record, d association, e sequence, f temporal and rates, g anomaly, h job (all S). Next: C11a. |
@@ -12,4 +13,3 @@
 | 2026-12-19 | C9b | pushed direct | rankUnexpected: Fisher p, BH q over all tested pairs, residual and q cuts, low_expected listed last, cap with truncated flag. Selftest, 5 tests. Next: C9c. |
 | 2026-12-19 | C9a | pushed direct | miner-anomaly.js pairExpected: expected from marginals, Pearson residual, direction, low_expected. Selftest, 6 hand-checked tests. Next: C9b. |
 | 2026-12-19 | C9 split | pushed direct | Tracker only: C9 (M) split into C9a expected and residual, C9b ranking, C9c rare combinations, C9d small-cell rule, C9e planted test (all S). Next: C9a. |
-| 2026-12-19 | C8c | pushed direct | applyRateCellRule: insufficient_data (unusable dates, too few usable); counts under 5 masked, totals and statistics hidden. 7 tests. Next: C9 (M, split). |

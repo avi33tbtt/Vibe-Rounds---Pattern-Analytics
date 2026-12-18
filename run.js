@@ -6,6 +6,11 @@
 // - Data-specific settings have no demo value and must be given: temporal.unit (the lab unit), outlier.kind and outlier.unit. allow_kind_pairs is optional. They are not thresholds and never count as a change from the demo values.
 // - demo_values is true when every threshold equals its demo value; changed lists the ones that do not, as 'kind.name'. The small-cell limits are never under 5 (cascade-strength.js MIN_CELL): a lower value is refused, not quietly raised.
 // - Input is not changed; the result is a new object.
+// Row C11c: the run record in pa_run (run-schema.js). startRun(db, run, opts) inserts the row when a run starts, finishRun(db, id, nTests) sets n_tests and finished_at once, getRun(db, id) reads it back.
+// run: { kind ('discovery' default or 'revalidation'), batches (list of batch ids), algorithm, algo_version, params (the readRunParams result), run_by (who started it: the owner of the run) }.
+// startRun stores dataset_version = one { batch, counts, hash } per batch, from cce-quality.js datasetVersion. That reads every stored resource of the batch: HEAVY (TRACKER rule 10), so it belongs inside the run's job, never inside a request.
+// opts.readDb is the read-only pool for it (default: db), opts.version replaces the function (a cached version, or a test). All SQL is parameterised; jsonb values travel as JSON text. No patient data is stored: counts, hashes and parameters.
+// finishRun works once: a run that is already finished, or unknown, is refused (error code 'not_found'). Permission and audit belong to the routes (row C12); a run's owner is its run_by.
 // Self-test: node run.js --selftest
 'use strict';
 
@@ -84,7 +89,45 @@ function readRunParams(kinds, params) {
   return { kinds: [...kinds], params: out, demo_values: changed.length === 0, changed };
 }
 
-module.exports = { KINDS, DEMO_PARAMS, DATA_SPECIFIC, readRunParams };
+const RUN_KINDS = ['discovery', 'revalidation'];
+const ID = /^[1-9][0-9]{0,17}$/;
+const COLUMNS = 'id, kind, batches, dataset_version, algorithm, algo_version, params, n_tests, started_at, finished_at, run_by';
+
+function runOf(row) {
+  return { id: String(row.id), kind: row.kind, batches: row.batches, dataset_version: row.dataset_version, algorithm: row.algorithm, algo_version: row.algo_version, params: row.params,
+    n_tests: row.n_tests === null || row.n_tests === undefined ? null : Number(row.n_tests), started_at: row.started_at, finished_at: row.finished_at || null, run_by: row.run_by, finished: !!row.finished_at };
+}
+
+async function startRun(db, run, opts) {
+  const o = isObj(opts) ? opts : {}, r = isObj(run) ? run : {};
+  const kind = r.kind === undefined ? 'discovery' : r.kind;
+  if (!RUN_KINDS.includes(kind)) bad(`run.kind must be one of ${RUN_KINDS.join(', ')}`);
+  if (!Array.isArray(r.batches) || r.batches.length === 0 || !r.batches.every(text) || new Set(r.batches).size !== r.batches.length) bad('run.batches must be a list of different batch ids, at least one');
+  for (const f of ['algorithm', 'algo_version', 'run_by']) if (!text(r[f])) bad(`run.${f} must be a text`);
+  if (!isObj(r.params) || !Array.isArray(r.params.kinds) || !isObj(r.params.params) || typeof r.params.demo_values !== 'boolean') bad('run.params must be the result of readRunParams');
+  const version = o.version || require('./cce-quality').datasetVersion, readDb = o.readDb || db, versions = [];
+  for (const b of r.batches) versions.push(await version(readDb, b));          // checks each batch id (Invalid batch id)
+  const q = await db.query(`INSERT INTO pa_run (kind, batches, dataset_version, algorithm, algo_version, params, run_by) VALUES ($1, $2::jsonb, $3::jsonb, $4, $5, $6::jsonb, $7) RETURNING ${COLUMNS}`,
+    [kind, JSON.stringify(r.batches), JSON.stringify(versions), r.algorithm, r.algo_version, JSON.stringify(r.params), r.run_by]);
+  return runOf(q.rows[0]);
+}
+
+async function finishRun(db, id, nTests) {
+  if (typeof id !== 'string' && !Number.isInteger(id)) bad('run id must be a whole number');
+  if (!ID.test(String(id))) bad('run id must be a whole number');
+  if (!Number.isInteger(nTests) || nTests < 0) bad('n_tests must be a whole number, 0 or more');
+  const q = await db.query(`UPDATE pa_run SET n_tests = $2, finished_at = now() WHERE id = $1 AND finished_at IS NULL RETURNING ${COLUMNS}`, [String(id), nTests]);
+  if (!q.rows.length) { const e = new Error('run not found or already finished'); e.code = 'not_found'; throw e; }
+  return runOf(q.rows[0]);
+}
+
+async function getRun(db, id) {
+  if (!ID.test(String(id))) bad('run id must be a whole number');
+  const q = await db.query(`SELECT ${COLUMNS} FROM pa_run WHERE id = $1`, [String(id)]);
+  return q.rows.length ? runOf(q.rows[0]) : null;
+}
+
+module.exports = { KINDS, DEMO_PARAMS, DATA_SPECIFIC, readRunParams, startRun, finishRun, getRun, runOf, RUN_KINDS };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -96,5 +139,11 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.throws(() => readRunParams(['association'], { association: { min_cell: 3 } }), /5 or more/);
   assert.throws(() => readRunParams(['temporal'], {}), /unit is required/);
   assert.throws(() => Object.assign(DEMO_PARAMS.association, { q_max: 1 }), TypeError);
-  console.log('run.js self-test ok');
+  (async () => {
+    const rows = []; const fake = { query: async (sql, v) => { if (sql.startsWith('INSERT')) rows.push({ id: '7', kind: v[0], batches: JSON.parse(v[1]), dataset_version: JSON.parse(v[2]), algorithm: v[3], algo_version: v[4], params: JSON.parse(v[5]), n_tests: null, started_at: new Date(0), finished_at: null, run_by: v[6] }); return { rows }; } };
+    const run = await startRun(fake, { batches: ['demo'], algorithm: 'miner', algo_version: '1', params: r, run_by: 'sita' }, { version: async (d, b) => ({ batch: b, counts: {}, hash: 'h' }) });
+    assert.deepStrictEqual([run.id, run.kind, run.finished, run.n_tests, run.dataset_version], ['7', 'discovery', false, null, [{ batch: 'demo', counts: {}, hash: 'h' }]]);
+    assert.strictEqual(await getRun({ query: async () => ({ rows: [] }) }, 7), null);
+    console.log('run.js self-test ok');
+  })().catch((e) => { console.error(e); process.exitCode = 1; });
 }
