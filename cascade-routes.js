@@ -1,4 +1,4 @@
-// VibeRounds Pattern Analytics: POST /api/cascade/test (row N4, plan CS4 and section 10).
+// VibeRounds Pattern Analytics: Test Your Cascade routes (row N4, plan CS4 and section 10). The test itself runs only as a job, POST /api/cascade/test/start (PJ6, PJ12a).
 // Body: { batch, hypothesis }. Runs the hypothesis over one batch on the read-only pool and answers with counts only.
 // Sign-in, the permission patterns:run and the audit rule cascade.test come from security.js. The answer never holds a patient id,
 // a code value or a source reference: small cells are hidden (PD-10), and times between steps are withheld when fewer than 5 patients measured them.
@@ -165,7 +165,6 @@ function register(app, { getReadonly = () => null, getPool = () => null, logger 
       no(500, 'CASCADE_FAILED', 'Could not start the cascade test.');
     }
   });
-  route('/api/cascade/test', answer, () => ({}));
   route('/api/cascade/save', answer, () => ({}), true);
   route('/api/cascade/examples', examples, (out) => Object.fromEntries(Object.entries(out.groups).map(([g, list]) => [`shown_${g}`, list.length])));
 }

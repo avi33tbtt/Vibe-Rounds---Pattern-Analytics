@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | PJ12a | pushed direct | Sync /api/cascade/test removed; permission and audit rules for /test/start only; tests read the answer via the job (injected user: AUTH_DISABLED sets none). 46 tests pass. Next: PJ12b. |
 | 2026-12-18 | N13, N14 (plan) | pushed direct | Tracker-only: unit suggestions on Test Cascade: N13 units per lab code in the lab_flags summary, N14 Unit box suggestions. After PJ12e. Next: PJ12a. |
 | 2026-12-18 | PJ12 (split) | pushed direct | Tracker-only: PJ12 was M, split into PJ12a to PJ12e (drop sync test route, examples as job + UI, save as job + UI); allowlist now names PJ12d. Next: PJ12a. |
 | 2026-12-18 | PJ11 | pushed direct | test/heavy-work.test.js: no route file calls loadBatch/testBatch/buildReport outside a job; legacy list shrinks only (cascade-routes, PJ12 added). PD-36 accepted. Next: PJ12. |
@@ -11,4 +12,3 @@
 | 2026-12-18 | PJ8 | pushed direct | Import reply carries summary_job; summaries refresh as a job after COMMIT (step per kind, cancel, batch busy). View stays in the import transaction (B11). 6 tests pass. Next: PJ9. |
 | 2026-12-18 | PJ7 | pushed direct | Test Cascade tab runs as a job: watchJob progress + Cancel, result on done, field change cancels it. 8 new UI tests pass; synced terminology-status route list (PP3 left it failing). Next: PJ8. |
 | 2026-12-18 | PJ6 | pushed direct | /api/cascade/test/start: 202 + job id, bucket reads with progress/cancel, result via /api/jobs/:id; audit+perm rules; populations busy() real. Strata still need all events. Next: PJ7. |
-| 2026-12-18 | PJ5 | pushed direct | cce-events.js eventsQuery + cascade-test.js testBatchChunked: one patient bucket at a time, same masked answer as testBatch; PG part not run here. Next: PJ6. |

@@ -27,10 +27,11 @@ const TABLE = [
   ['POST', '/api/patterns/', 'patterns:run'],
   ['POST', '/api/revalidate', 'patterns:run'],
   // Test Your Cascade (N4)
-  ['POST', '/api/cascade/test', 'patterns:run'],
+  ['POST', '/api/cascade/test/start', 'patterns:run'],
   ['POST', '/api/cascade/save', 'patterns:run'],
   ['POST', '/api/cascade/examples', 'patterns:examples'],
-  ['POST', '/api/cascade/test/', 'patterns:run'],
+  ['POST', '/api/cascade/test/start/', 'patterns:run'],
+  ['POST', '/api/cascade/test', 'app:access'],              // the sync route is gone (PJ12a)
   ['GET', '/api/cascade/test', 'app:access'],
   ['POST', '/api/cascade/tests', 'app:access'],
   // AI review (any method on any ai-* route)

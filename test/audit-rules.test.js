@@ -19,7 +19,7 @@ const TABLE = [
   ['GET', '/api/elements/missingness', 'elements.view', 'data', null],
   ['POST', '/api/import/fhir', 'data.import', 'data', 'fhir'],
   ['POST', '/api/import', 'data.import', 'data', null],
-  ['POST', '/api/cascade/test', 'cascade.test', 'pattern', null],
+  ['POST', '/api/cascade/test/start', 'cascade.test.start', 'pattern', null],
   ['POST', '/api/cascade/save', 'cascade.save', 'pattern', null],
   ['POST', '/api/cascade/examples', 'cascade.examples', 'pattern', null],
   ['POST', '/api/discover', 'pattern.run', 'pattern', null],

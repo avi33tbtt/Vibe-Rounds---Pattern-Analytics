@@ -47,16 +47,16 @@ async function withApp(db, fn, { email = 'a@example.org' } = {}) {
   try { await fn(call, until, app); } finally { srv.close(); }
 }
 
-test('start answers 202 with a job id; the job reads bucket by bucket and ends with the same masked answer as the sync route', async () => {
+test('start answers 202 with a job id; the job reads bucket by bucket and ends with the same masked answer as one whole-batch answer', async () => {
   const db = fakeDb('A');
   await withApp(db, async (call, until) => {
-    const sync = await call('POST', '/api/cascade/test', { batch: 'demo', hypothesis: HYP });
+    const whole = fromBundle('A'), want0 = C.answer(whole.events, whole.patients, HYP);   // the answer from every event at once
     const r = await call('POST', '/api/cascade/test/start', { batch: 'demo', hypothesis: HYP });
     assert.strictEqual(r.status, 202);
     assert.deepStrictEqual(Object.keys(r.json).sort(), ['job_id', 'success']);
     const job = await until(r.json.job_id, (j) => j.state !== 'running');
     assert.strictEqual(job.state, 'done');
-    const { batch, ...result } = job.result, { success, batch: b2, ...want } = sync.json;
+    const { batch, ...result } = job.result, want = want0;
     assert.strictEqual(batch, 'demo');
     assert.deepStrictEqual(result, want);                                 // same counts, same states, same strata, same masking
     assert.strictEqual(job.done, job.total);
@@ -125,7 +125,7 @@ test('populations busy(): true for the batch while the job runs, false before an
   });
 });
 
-test('the start route needs patterns:run, like the sync route', () => {
+test('the start route needs patterns:run; the sync route is gone', () => {
   assert.strictEqual(requiredPermission('POST', '/api/cascade/test/start'), 'patterns:run');
-  assert.strictEqual(requiredPermission('POST', '/api/cascade/test'), 'patterns:run');
+  assert.notStrictEqual(requiredPermission('POST', '/api/cascade/test'), 'patterns:run');
 });

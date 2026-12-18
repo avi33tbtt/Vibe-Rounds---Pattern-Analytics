@@ -1,4 +1,4 @@
-// Row N4 tests: POST /api/cascade/test. Run: node --test test/cascade-routes.test.js
+// Row N4 tests: the cascade test answer, now read through POST /api/cascade/test/start (PJ12a). Run: node --test test/cascade-routes.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
@@ -7,6 +7,11 @@ const path = require('path');
 const { createApp } = require('../server');
 const { generate } = require('../tools/make-flagship');
 const R = require('../cascade-routes');
+const C = R;
+const express = require('express');
+const { bucketOf } = require('../chunked');
+const J = require('../jobs-routes');
+const P = require('../populations-routes');
 const X = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'flagship', 'expected.json'), 'utf8'));
 const S = 'http://snomed.info/sct', el = (code, more) => ({ system: S, code, ...more });
 const HYP = { scope: { require: [el('44054006')] }, steps: [el('38341003', { min_episodes: 2 }), el('709044004')], window: 600 };
@@ -21,18 +26,45 @@ function fromBundle(name) {
   }
   return { events, patients };
 }
-// a read-only database stand-in that answers the three queries the route makes and records every statement
+// a read-only database stand-in: the batch list, and each bucket query (params: buckets, bucket) answered with that bucket's share; records every statement
 function fakeDb(name) {
   const d = fromBundle(name), seen = [];
-  return { seen, query: async (sql) => { seen.push(sql); return /pg_class/.test(sql) ? { rows: [{ batch: 'demo' }] } : /fhir_patient_/.test(sql) ? { rows: d.patients } : { rows: d.events }; } };
+  return { seen, query: async (sql, params) => {
+    seen.push(sql);
+    if (/pg_class/.test(sql)) return { rows: [{ batch: 'demo' }] };
+    const keep = (id) => !params || params.length !== 2 || bucketOf(id, params[0]) === params[1];
+    return { rows: /fhir_patient_/.test(sql) ? d.patients.filter((p) => keep(p.id)) : d.events.filter((e) => keep(e.patient)) };
+  } };
 }
 async function withApp(db, env, fn, details) {
   const audit = [];
-  const app = createApp({ env, auditStore: { async init() {}, async append(e) { audit.push(e); } }, logger: quiet });
-  app.locals.readonly = db;
+  let app;
+  if (env.AUTH_DISABLED) {
+    // Jobs need a signed-in user, and AUTH_DISABLED sets none, so this app signs one in. Sign-in and the permission and audit
+    // rules for the route are tested in route-permissions and audit-rules; the audit entry is rebuilt here from req.auditDetails.
+    app = express();
+    app.use((req, res, next) => { req.user = { email: 'a@example.org', role: 'user' }; res.on('finish', () => { if (req.auditDetails) audit.push({ action: 'cascade.test.start', details: req.auditDetails }); }); next(); });
+    C.register(app, { getReadonly: () => db, logger: quiet }); J.register(app, { logger: quiet }); P.register(app, { logger: quiet });
+  } else {
+    app = createApp({ env, auditStore: { async init() {}, async append(e) { audit.push(e); } }, logger: quiet });
+    app.locals.readonly = db;
+  }
   const srv = app.listen(0, '127.0.0.1');
   await new Promise((r) => srv.once('listening', r));
-  const post = async (body, raw) => { const r = await fetch(`http://127.0.0.1:${srv.address().port}/api/cascade/test`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: raw || JSON.stringify(body) }); return { status: r.status, json: await r.json() }; };
+  const base = `http://127.0.0.1:${srv.address().port}`;
+  // start the job, wait for it, and hand back what the old sync route sent: 200 and the answer, or the refusal as it came
+  const post = async (body, raw) => {
+    const r = await fetch(`${base}/api/cascade/test/start`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: raw || JSON.stringify(body) });
+    const json = await r.json();
+    if (r.status !== 202) return { status: r.status, json };
+    for (let n = 0; n < 600; n++) {
+      const j = (await (await fetch(`${base}/api/jobs/${json.job_id}`)).json()).job;
+      if (j.state === 'done') return { status: 200, json: { success: true, ...j.result } };
+      if (j.state !== 'running' && j.state !== 'queued') return { status: 500, json: j };
+      await new Promise((x) => setTimeout(x, 5));
+    }
+    throw new Error('the job did not finish');
+  };
   try { await fn(post, audit); } finally { srv.close(); }
 }
 const ON = { AUTH_DISABLED: 'true' };
@@ -68,7 +100,7 @@ test('A: the answer carries the planted counts, only reads, and holds no patient
     assert.ok(!JSON.stringify(j).includes('patients":['), 'no per-patient list');
     assert.match(j.hypothesis_hash, /^[0-9a-f]{16,}$/);
     // the audit entry names the batch, the hash and counts, never the hypothesis body
-    const e = audit.find((x) => x.action === 'cascade.test');
+    const e = audit.find((x) => x.action === 'cascade.test.start');
     assert.ok(e, 'audited'); assert.strictEqual(e.details.batch, 'demo'); assert.strictEqual(e.details.hypothesis_hash, j.hypothesis_hash);
     assert.ok(!JSON.stringify(e).includes('38341003'), 'no codes in the audit entry');
   });
