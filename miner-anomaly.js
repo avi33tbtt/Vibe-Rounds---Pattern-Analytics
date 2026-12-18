@@ -16,12 +16,17 @@
 // With opts.mask (the default), a cell under the minimum shows '<5' in table, and when any cell is hidden everything that would give it away is hidden too (null): total, expected, expected_cells, residual, p, q, gap, ratio, exposed counts,
 // low_expected and never_together (a never-together flag says the count is 0). The item stays LISTED: key, pair, direction and table remain, so a rare pair with a hidden observed count is still a lead. Only the owner's own signed-in view may pass mask: false.
 // Returns a new object { key, pair, direction, table, hidden (names of hidden cells), masked, ...the numbers above }; the input is not changed.
+// Row C10: patientOutliers(items, params, opts) finds patients whose single number is far from the rest: a lab VALUE (kind 'value') or an INTERVAL in days between two events (kind 'interval'). Robust scale: median and MAD (stats.js robustZ, MAD x 1.4826).
+// items: { id, value, unit } one per patient (id is the caller's opaque reference). params: kind, unit (all values must carry it; others are counted unit_mismatch, never converted; for 'interval' the unit is 'days' and a negative value is refused),
+// z_min (flag when abs robust z is at least this), min_n (usable patients needed; never under MIN_CELL), max_items. No defaults here: demo values live in the run.
+// status: 'ok'; 'insufficient_data' (fewer usable patients than the minimum); 'no_spread' (MAD is 0, so there is no scale and nobody is flagged). The result is a lead: result = 'needs_investigation', never a finding, and nothing here says why a value is far out.
+// Patient-level detail is the owner's: with opts.mask (the default) no id, value, median, MAD or z leaves; only counts, and any count under 5 shows '<5' (examined is left out when a component is hidden). Only the owner's own signed-in view may pass mask: false.
 // Self-test: node miner-anomaly.js --selftest
 'use strict';
 
-const { fisherExact, bhFdr } = require('./stats');
+const { fisherExact, bhFdr, median, mad, robustZ } = require('./stats');
 const { countsOf } = require('./miner-assoc');
-const { MIN_CELL } = require('./cascade-strength');
+const { MIN_CELL, hide } = require('./cascade-strength');
 
 const LOW_EXPECTED = 5;
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -114,7 +119,42 @@ function applyAnomalyCellRule(item, params, opts) {
   return out;
 }
 
-module.exports = { pairExpected, rankUnexpected, rareCombinations, applyAnomalyCellRule, LOW_EXPECTED };
+function patientOutliers(items, params, opts) {
+  const p = isObj(params) ? params : {}, o = isObj(opts) ? opts : {}, mask = o.mask !== false;
+  if (!Array.isArray(items)) bad('items must be a list');
+  if (p.kind !== 'value' && p.kind !== 'interval') bad("params.kind must be 'value' or 'interval'");
+  if (typeof p.unit !== 'string' || p.unit.trim() === '') bad('params.unit must be a text');
+  if (p.kind === 'interval' && p.unit !== 'days') bad("an interval is counted in 'days'");
+  if (typeof p.z_min !== 'number' || !(p.z_min > 0)) bad('params.z_min must be a number above 0');
+  if (!Number.isInteger(p.min_n) || p.min_n < 1) bad('params.min_n must be a whole number, 1 or more');
+  if (!Number.isInteger(p.max_items) || p.max_items < 1) bad('params.max_items must be a whole number, 1 or more');
+  const minN = Math.max(MIN_CELL, p.min_n), counts = { examined: items.length, usable: 0, no_value: 0, unit_mismatch: 0 }, use = [];
+  items.forEach((it, i) => {
+    if (!isObj(it) || typeof it.id !== 'string' || it.id.trim() === '') bad(`items[${i}] needs an id`);
+    if (it.value !== null && it.value !== undefined && (typeof it.value !== 'number' || !Number.isFinite(it.value))) bad(`items[${i}].value must be a finite number or null`);
+    if (it.value === null || it.value === undefined) { counts.no_value += 1; return; }
+    if (it.unit !== p.unit) { counts.unit_mismatch += 1; return; }
+    if (p.kind === 'interval' && it.value < 0) bad(`items[${i}].value is a negative interval`);
+    use.push(it);
+  });
+  counts.usable = use.length;
+  let status = 'ok', med = null, spread = null, flagged = [];
+  if (use.length < minN) status = 'insufficient_data';
+  else {
+    const xs = use.map((u) => u.value);
+    med = median(xs); spread = mad(xs);
+    if (!spread) status = 'no_spread';
+    else flagged = use.map((u) => ({ id: u.id, value: u.value, z: robustZ(u.value, xs) })).filter((r) => Math.abs(r.z) >= p.z_min)
+      .map((r) => ({ ...r, direction: r.z > 0 ? 'high' : 'low' })).sort((x, y) => (Math.abs(y.z) - Math.abs(x.z)) || C(x.id, y.id));
+  }
+  const base = { kind: p.kind, unit: p.unit, result: 'needs_investigation', status, min_n: minN };
+  if (!mask) return { ...base, masked: false, counts, flagged: flagged.length, truncated: flagged.length > p.max_items, median: med, mad: spread, items: flagged.slice(0, p.max_items) };
+  const small = counts.no_value < MIN_CELL || counts.unit_mismatch < MIN_CELL;
+  return { ...base, masked: true, counts: { examined: small ? null : counts.examined, usable: hide(counts.usable), no_value: hide(counts.no_value), unit_mismatch: hide(counts.unit_mismatch) },
+    flagged: hide(flagged.length), truncated: null, median: null, mad: null, items: null };
+}
+
+module.exports = { pairExpected, rankUnexpected, rareCombinations, applyAnomalyCellRule, patientOutliers, LOW_EXPECTED };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -137,5 +177,9 @@ if (require.main === module && process.argv.includes('--selftest')) {
   const mr = applyAnomalyCellRule(rc.items[0], {});
   assert.deepStrictEqual([mr.table.a, mr.hidden, mr.n, mr.expected, mr.never_together, mr.key], ['<5', ['a'], null, null, null, 'never']);
   assert.strictEqual(applyAnomalyCellRule(rc.items[0], {}, { mask: false }).table.a, 0);
+  const vals = [10, 11, 12, 13, 14, 15, 16, 17, 100].map((v, i) => ({ id: `p${i}`, value: v, unit: 'mg' }));
+  const po = patientOutliers(vals, { kind: 'value', unit: 'mg', z_min: 3.5, min_n: 5, max_items: 5 }, { mask: false });
+  assert.deepStrictEqual([po.status, po.median, po.mad, po.items.map((i) => i.id), po.items[0].direction, po.result], ['ok', 14, 2, ['p8'], 'high', 'needs_investigation']);
+  assert.strictEqual(patientOutliers(vals, { kind: 'value', unit: 'mg', z_min: 3.5, min_n: 5, max_items: 5 }).items, null);
   console.log('miner-anomaly self-test ok');
 }
