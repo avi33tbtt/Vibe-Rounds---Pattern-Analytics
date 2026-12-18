@@ -9,7 +9,7 @@ const { DISCLAIMER_TEXT, DISCLAIMER_VERSION } = require('../ai-review-gate');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const panel = html.slice(html.indexOf('<!-- BEGIN:review -->'), html.indexOf('<!-- END:review -->'));
 const a = html.indexOf('(function () {\n  // Row E3b');
-const script = html.slice(a, html.indexOf('</script>', a));
+const script = html.slice(a, html.indexOf('\n})();', a) + 6);
 
 test('the page text equals the server disclaimer text and names its version, so the two cannot drift', () => {
   const m = panel.match(/<p id="ai-disc-text">([\s\S]*?)<\/p>/);

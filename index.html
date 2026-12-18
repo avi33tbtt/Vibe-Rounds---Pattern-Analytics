@@ -262,6 +262,17 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <input type="password" id="ai-key" autocomplete="off" maxlength="500" aria-describedby="ai-set-status">
 <p id="ai-set-status" role="status" aria-live="polite">Not set yet.</p>
 </div>
+<div id="ai-pv" aria-labelledby="ai-pv-h">
+<h4 id="ai-pv-h">Preview what the model would see</h4>
+<p class="hint">Shows the exact request for the pattern in the form below: its current version and latest evidence run, aggregate data only. Nothing is sent to a model by this button.</p>
+<p><button type="button" id="ai-pv-btn">Preview request</button></p>
+<p id="ai-pv-status" role="status" aria-live="polite"></p>
+<p id="ai-pv-error" role="alert"></p>
+<div id="ai-pv-body" hidden>
+<p id="ai-pv-head"></p>
+<pre id="ai-pv-text" tabindex="0" aria-label="The exact request that would be sent to the model"></pre>
+</div>
+</div>
 <form id="rv-form" aria-labelledby="rv-h" novalidate>
 <label for="rv-pattern">Pattern id</label>
 <input type="text" id="rv-pattern" autocomplete="off" placeholder="PAT-000001">
@@ -953,6 +964,44 @@ window.ElementData = (function () {
     value: function () { return box.checked === true ? VERSION : undefined; },
     reset: function () { box.checked = false; }
   };
+})();
+(function () {
+  // Row E3c: the preview step on the Review tab. The button posts to POST /api/patterns/:id/ai-preview for the pattern id in the review form (ReviewEvidence fills it), sends the disclaimer
+  // acceptance (AiConsent.value()), and shows the EXACT request the server built, read-only, with its hash and run. Nothing goes to a model here. window.AiPreview.last() holds
+  // { request, schema, preview_hash, binding } for the send step (row E3e), or null. Every value is written with textContent.
+  var $ = function (id) { return document.getElementById(id); };
+  var last = null, busy = false;
+  var WORDS = { DISABLED: 'AI review is switched off on this server.', CONSENT: 'The disclaimer must be accepted first.', NO_EVIDENCE: 'This version has no evidence run to review.', NOT_FOUND: 'There is no such pattern.',
+    FORBIDDEN: 'Your role is not allowed to use AI review.', AUTH_REQUIRED: 'Sign in again, then retry.', NO_DATABASE: 'The database is not available.' };
+  function say(ok, text) { $('ai-pv-status').textContent = ok ? text : ''; $('ai-pv-error').textContent = ok ? '' : text; }
+  function clear() { last = null; $('ai-pv-body').hidden = true; $('ai-pv-head').textContent = ''; $('ai-pv-text').textContent = ''; }
+  function preview() {
+    if (busy) return Promise.resolve();
+    var id = $('rv-pattern').value.trim();
+    if (!/^PAT-[0-9]{6,}$/.test(id)) { clear(); say(false, 'Open a pattern first: its id is filled into the review form below.'); return Promise.resolve(); }
+    if (!window.AiConsent || !window.AiConsent.accepted()) { clear(); say(false, 'Read and tick the disclaimer above first.'); return Promise.resolve(); }
+    busy = true; $('ai-pv-btn').disabled = true; clear(); say(true, 'Preparing the preview...');
+    return fetch('/api/patterns/' + encodeURIComponent(id) + '/ai-preview', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ accept_disclaimer: window.AiConsent.value() }) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
+      .then(function (x) {
+        var j = x.j, b = j && j.binding;
+        if (x.ok && j.success && j.request && typeof j.preview_hash === 'string' && b && typeof b.pattern_id === 'string') {
+          last = { request: j.request, schema: j.schema, preview_hash: j.preview_hash, binding: b };
+          $('ai-pv-head').textContent = 'Pattern ' + b.pattern_id + ', version ' + b.version + ', evidence run ' + b.evidence_id + '. Request fingerprint (sha256): ' + j.preview_hash + '.';
+          $('ai-pv-text').textContent = JSON.stringify(j.request, null, 2);
+          $('ai-pv-body').hidden = false;
+          say(true, 'Preview ready. This is everything the model would be sent.');
+        } else {
+          var w = WORDS[j && j.code];
+          say(false, w ? w : 'The preview failed (HTTP ' + x.status + (j && j.code ? ', ' + j.code : '') + ')' + (j && typeof j.error === 'string' && j.error ? ': ' + j.error : '.'));
+        }
+      })
+      .catch(function () { clear(); say(false, 'The preview failed: the server could not be reached.'); })
+      .then(function () { busy = false; $('ai-pv-btn').disabled = false; });
+  }
+  $('ai-pv-btn').addEventListener('click', function () { preview(); });
+  $('rv-pattern').addEventListener('input', function () { clear(); say(true, ''); });   // a preview belongs to the pattern it was made for
+  window.AiPreview = { last: function () { return last; }, preview: preview, clear: clear };
 })();
 </script>
 <script>

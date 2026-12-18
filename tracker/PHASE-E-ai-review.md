@@ -4,7 +4,6 @@ Status: **OPEN** (waits for "start phase E"). Rules: `TRACKER.md`. Ref files: `P
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| E3c | E3b | S | Review tab: Preview button posts to ai-preview for the open pattern (sends `accept_disclaimer`), shows the exact request as read-only text with hash and run id; refused, switched-off and no-evidence states; textContent only; test | TODO |  | §8, §10 | `AiPreview.last()` holds request, schema, hash for the send step |
 | E3d | E3a | S | pure helper in the page script (`AiWire`): build the model request body from the preview (instructions, input, schema) and settings, and pull the reply text out of the model's answer; stub tests, no network | TODO |  | §9, PD-13 | assumes an OpenAI-compatible chat completions body with a Bearer key; the owner can change this |
 | E3e | E3c, E3d | S | Review tab: Send button calls the model from the browser with the previewed request, then posts `preview_hash`, model and reply to ai-result; progress, cancel, network and parse failure states; stub fetch test | TODO |  | §8, §10 | the browser never sends patient data: the request is the aggregate preview |
 | E3f | E3e | S | Review tab: result card from the ai-result answer (plausibility, flags, errors, ok or error row), labelled advisory; refreshes the F3c AI panel and the timeline; never touches the decision form; test | TODO |  | §8 | reuse ReviewTimeline.show and the F3c panel |

@@ -8,7 +8,7 @@ const path = require('path');
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const panel = html.slice(html.indexOf('<!-- BEGIN:review -->'), html.indexOf('<!-- END:review -->'));
 const a = html.indexOf('(function () {\n  // Row E3a');
-const script = html.slice(a, html.indexOf('</script>', a));
+const script = html.slice(a, html.indexOf('\n})();', a) + 6);
 
 test('the section is apart from the forms, says where the values live, and the key is a password field', () => {
   for (const id of ['ai-set', 'ai-set-h', 'ai-endpoint', 'ai-model', 'ai-key', 'ai-set-status']) assert.ok(panel.includes(`id="${id}"`), id);
