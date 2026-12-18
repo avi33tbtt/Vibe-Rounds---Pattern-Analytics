@@ -33,7 +33,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 ## SNAPSHOT
 
 - Last delivered: PP3 (2026-12-18).
-- **Next row: PJ4** (`tracker/PHASE-PJ-jobs-progress.md`), size S. PP4 to PP8 wait for PP0 (yours: accept PD-35); PP runs before PJ, PJ before N (owner).
+- **Next row: PJ4** (`tracker/PHASE-PJ-jobs-progress.md`), size S. PP4 to PP8 wait for PP0 (yours); PP before PJ, PJ before N.
 - A, B, M, PF done; PP, PJ, N, D open (D4 on stays LOCKED rows); rest LOCKED.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16. Phase I-cases needs "start phase I-cases".
 - PD-23, 25, 31 to 35 proposed.
