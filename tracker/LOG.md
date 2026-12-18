@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | PJ5 | pushed direct | cce-events.js eventsQuery + cascade-test.js testBatchChunked: one patient bucket at a time, same masked answer as testBatch; PG part not run here. Next: PJ6. |
 | 2026-12-18 | PJ4 | pushed direct | index.html: watchJob(id, onDone, opts) widget: bar, step n of N, cancel, failed/cancelled/lost/missing/unreachable; 8 UI tests pass. Next: PJ5. |
 | 2026-12-18 | PP8 | pushed direct | test/population-safety.test.js: roles, read-only, bad names, patterns and evidence untouched, tombstone append-only; remove() checks key first. PP done. Next: PJ4. |
 | 2026-12-18 | PP7 | pushed direct | index.html: Delete on the Populations detail: plan, typed name, DELETE, element cache cleared, list reloaded; 11 UI tests pass. Next: PP8. |
@@ -12,4 +13,3 @@
 | 2026-12-18 | PP3 | pushed direct | index.html: Populations tab with list and detail panel (masked counts, text only); import clears the element cache and details; 6 UI tests pass. Next: PJ4 (PP4 to PP8 wait for PP0). |
 | 2026-12-18 | PP2 | pushed direct | GET /api/populations/:key: masked counts per code system, time kinds, stored hash; used_by says not recorded (C11). Fixed COLLATE bug found on PostgreSQL. Next: PP3. |
 | 2026-12-18 | PP1 | pushed direct | populations-routes.js: GET /api/populations (batches, groups of 2+), counts under 5 as "<5", summary fresh/stale/none, audited; 9 tests + PostgreSQL pass. Next: PP2. |
-| 2026-12-18 | PP | pushed direct | Tracker only: new phase PP (populations: list, details, delete) as rows PP0 to PP8; PD-35 proposed; PP0 is the owner's. Next: PP1. |

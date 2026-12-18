@@ -90,3 +90,86 @@ for (const name of ['A', 'B']) {
     }
   });
 }
+
+// Row PJ5: one patient bucket at a time gives the same answer as the whole batch (pure part: a fake db shares the bundle out by bucket).
+const { bucketOf } = require('../chunked');
+function bundleDb(name) {
+  const { events, patients } = fromBundle(name);
+  return { calls: [], query(sql, params) {
+    this.calls.push({ sql, params });
+    const bk = params && params.length === 2 ? params : null, keep = (id) => !bk || bucketOf(id, bk[0]) === bk[1];
+    return Promise.resolve({ rows: /cce_/.test(sql) ? events.filter((e) => keep(e.patient)) : patients.filter((p) => keep(p.id)) });
+  } };
+}
+const byId = (rows) => [...rows].sort((a, b) => (a.id < b.id ? -1 : 1));
+
+for (const name of ['A', 'B']) {
+  for (const buckets of [1, 7, 16]) {
+    test(`${name}: ${buckets} bucket(s) give the same answer as the whole batch`, async () => {
+      const db = bundleDb(name), { events, patients } = fromBundle(name);
+      const whole = T.runCascade(events, patients, HYP);
+      const out = await T.testBatchChunked(db, 'demo', HYP, { buckets });
+      assert.strictEqual(out.stopped, false);
+      assert.deepStrictEqual([out.done, out.total], [buckets, buckets]);
+      const { batch, patients: got, ...rest } = out.result, { patients: want, ...wantRest } = whole;
+      assert.strictEqual(batch, 'demo');
+      assert.deepStrictEqual(rest, wantRest);                       // counts, reasons, stops and times are identical
+      assert.deepStrictEqual(byId(got), byId(want));
+      check(out.result, name);
+    });
+  }
+}
+
+test('PJ5: each bucket loads only its own patients, with parameters, and nothing but SELECTs', async () => {
+  const db = bundleDb('A'), sizes = [];
+  await T.testBatchChunked(db, 'demo', HYP, { buckets: 4, onProgress: () => {} });
+  assert.strictEqual(db.calls.length, 8);                              // two reads per bucket
+  assert.ok(db.calls.every((c) => /^\s*SELECT/i.test(c.sql) && /hashtext/.test(c.sql) && c.params.length === 2 && c.params[0] === 4));
+  assert.deepStrictEqual(db.calls.filter((c) => /cce_/.test(c.sql)).map((c) => c.params[1]), [0, 1, 2, 3]);
+  const one = (await T.loadBucket(bundleDb('A'), 'demo', 4, 2));
+  for (const p of one.patients) sizes.push(bucketOf(p.id, 4));
+  assert.ok(sizes.length > 0 && sizes.every((b) => b === 2));
+});
+
+test('PJ5: progress is reported, a cancel returns no answer, a bad batch or hypothesis never reaches SQL', async () => {
+  const db = bundleDb('A'), seen = [];
+  await T.testBatchChunked(db, 'demo', HYP, { buckets: 3, onProgress: (p) => seen.push(p.done) });
+  assert.deepStrictEqual(seen, [0, 1, 2, 3]);
+  const stopped = await T.testBatchChunked(db, 'demo', HYP, { buckets: 3, shouldStop: () => true });
+  assert.deepStrictEqual([stopped.stopped, stopped.result], [true, undefined]);
+  const fresh = bundleDb('A');
+  await assert.rejects(() => T.testBatchChunked(fresh, 'x;drop', HYP), /Invalid batch/);
+  await assert.rejects(() => T.testBatchChunked(fresh, 'demo', { steps: [] }), /invalid hypothesis/);
+  await assert.rejects(() => T.testBatchChunked(fresh, 'demo', HYP, { buckets: 0 }), /buckets/);
+  assert.strictEqual(fresh.calls.length, 0);
+});
+
+// PostgreSQL: bucket by bucket on the flagship batch (same planted answers as the whole-batch run above)
+for (const name of ['A', 'B']) {
+  test(`${name}: PostgreSQL bucket by bucket matches the planted counts and lag`, { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+    const { Client } = require('pg');
+    const batch = `casctestc_${name.toLowerCase()}_${process.pid}`;
+    const db = new Client({ connectionString: url });
+    await db.connect();
+    try {
+      for (const sql of ddlFor(batch)) await db.query(sql);
+      for (const { resource: r } of generate()[name].bundle.entry) {
+        const m = mapResource(r, r.id, safeJson(r), batch);
+        if (!m) continue;
+        const [key, values] = m, d = DEFS[key];
+        await db.query(`INSERT INTO ${d.tbl}_${batch} (${d.cols.join(', ')}) VALUES (${values.map((_, i) => `$${i + 1}`).join(', ')})`, values);
+      }
+      await db.query(viewSql(batch));
+      const whole = await T.testBatch(db, batch, HYP), part = await T.testBatchChunked(db, batch, HYP, { buckets: 5 });
+      assert.strictEqual(part.stopped, false);
+      const { patients: a, ...ra } = whole, { patients: b, ...rb } = part.result;
+      assert.deepStrictEqual(rb, ra);
+      assert.deepStrictEqual(byId(b), byId(a));
+      check(part.result, name);
+    } finally {
+      await db.query(`DROP VIEW IF EXISTS cce_${batch}`);
+      for (const t of [...FHIR_TABLES.map((x) => x.tbl), ORG_TABLE]) await db.query(`DROP TABLE IF EXISTS ${t}_${batch}`);
+      await db.end();
+    }
+  });
+}

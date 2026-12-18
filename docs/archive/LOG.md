@@ -104,3 +104,4 @@
 | 2026-12-18 | PJ3 | pushed direct | jobs-routes.js: GET /api/jobs/:id and POST cancel, owner only (404 for others), audited job.view/job.cancel with counts only; 6 tests pass. Next: PJ4. |
 | 2026-12-18 | PERF1 | pushed direct | Fix: date regex ran ~30x per row in cce view (OFFSET 0) and JIT off per connection. 2000 patients: over 25 s to 0.6 s; 10000: 3 s. Tests added. Next: PJ4. |
 | 2026-12-18 | PERF2 | pushed direct | Start re-creates every cce_<batch> view from the current definition, so a redeploy alone applies PERF1 to stored batches; old view 25 s+ to 0.9 s on 2000 patients; 3 tests. Next: PJ4. |
+| 2026-12-18 | PP | pushed direct | Tracker only: new phase PP (populations: list, details, delete) as rows PP0 to PP8; PD-35 proposed; PP0 is the owner's. Next: PP1. |

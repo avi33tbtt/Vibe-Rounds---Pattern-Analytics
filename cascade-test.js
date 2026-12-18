@@ -9,7 +9,8 @@
 const { validateHypothesis } = require('./cascade-def');
 const { classifyPatient, matchPatient, tally } = require('./cascade-match');
 const { summarize } = require('./cascade-intervals');
-const { eventsSql } = require('./cce-events');
+const { eventsSql, eventsQuery } = require('./cce-events');
+const { runChunked, DEFAULT_BUCKETS, bucketClause } = require('./chunked');
 const { validSuffix } = require('./fhir-tables');
 
 // pg returns numeric columns as strings; the matcher wants numbers (a value that is not a finite number stays null, never 0).
@@ -18,7 +19,8 @@ function normalize(row) {
   return { ...row, value_num: Number.isFinite(v) ? v : null };
 }
 
-function runCascade(events, patients, hypothesis, opts = {}) {
+// Classify each listed patient (one row per patient). Shared by the whole run and the bucket by bucket run.
+function classifyRows(events, patients, hypothesis, opts = {}) {
   const v = validateHypothesis(hypothesis);
   if (!v.ok) throw new Error(`invalid hypothesis: ${v.errors.join('; ')}`);
   if (!Array.isArray(events) || !Array.isArray(patients)) throw new Error('events and patients must be lists');
@@ -33,12 +35,21 @@ function runCascade(events, patients, hypothesis, opts = {}) {
     const m = matchPatient(evs, hypothesis);
     rows.push({ id: p.id, class: c.class, reason: c.reason, stopped_at: c.stopped_at, steps: c.steps, at: m.steps.map((s) => s.at) });
   }
+  return rows;
+}
+
+// Counts and times from the patient rows. The same function ends both runs, so the answers cannot drift apart.
+function summarizeRows(rows) {
   const t = tally(rows);
   const done = rows.filter((r) => r.class === 'complete');
   return {
     total: t.total, eligible: t.total - t.by_class.excluded, by_class: t.by_class, excluded_by_reason: t.excluded_by_reason, partial_by_stop: t.partial_by_stop,
     intervals: { patients: done.length, ...summarize(done.map((r) => r.at)) }, patients: rows
   };
+}
+
+function runCascade(events, patients, hypothesis, opts = {}) {
+  return summarizeRows(classifyRows(events, patients, hypothesis, opts));
 }
 
 async function loadBatch(db, batch) {
@@ -48,12 +59,38 @@ async function loadBatch(db, batch) {
   return { events: ev.rows, patients: pt.rows };
 }
 
+// One bucket of the batch: events and patients of the same patients, read-only, parameterised (PJ5). Only this bucket is in memory.
+async function loadBucket(db, batch, buckets, bucket) {
+  if (!validSuffix(batch)) throw new Error('Invalid batch id');
+  const ev = eventsQuery(batch, buckets, bucket);
+  const events = await db.query(ev.text, ev.params);
+  const c = bucketClause('id', buckets, bucket);
+  const patients = await db.query(`SELECT id, gender, birth FROM (SELECT patient_id::text AS id, gender, to_char(birth_date, 'YYYY-MM-DD') AS birth FROM fhir_patient_${batch}) p WHERE ${c.text}`, c.params);
+  return { events: events.rows, patients: patients.rows };
+}
+
+// Same answer as testBatch, one patient bucket at a time: load, classify, keep only the small patient rows, free the events.
+// Resolves { stopped, done, total, result } like runChunked; result is the whole answer only when stopped is false.
+// opts: buckets, onProgress, shouldStop, yieldTurn (chunked.js), indexDate.
+async function testBatchChunked(db, batch, hypothesis, opts = {}) {
+  if (!validSuffix(batch)) throw new Error('Invalid batch id');
+  const v = validateHypothesis(hypothesis);
+  if (!v.ok) throw new Error(`invalid hypothesis: ${v.errors.join('; ')}`);
+  const buckets = opts.buckets === undefined ? DEFAULT_BUCKETS : opts.buckets;
+  const r = await runChunked({
+    buckets, onProgress: opts.onProgress, shouldStop: opts.shouldStop, yieldTurn: opts.yieldTurn,
+    merge: (a, b) => (a === undefined ? b : b === undefined ? a : a.concat(b)),     // patient rows are a list, not counts
+    work: async (bucket) => { const { events, patients } = await loadBucket(db, batch, buckets, bucket); return classifyRows(events, patients, hypothesis, opts); }
+  });
+  return { ...r, result: r.stopped ? undefined : { batch, ...summarizeRows(r.result || []) } };
+}
+
 async function testBatch(db, batch, hypothesis, opts = {}) {
   const { events, patients } = await loadBatch(db, batch);
   return { batch, ...runCascade(events, patients, hypothesis, opts) };
 }
 
-module.exports = { normalize, runCascade, loadBatch, testBatch };
+module.exports = { normalize, classifyRows, summarizeRows, runCascade, loadBatch, loadBucket, testBatch, testBatchChunked };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -87,5 +124,22 @@ if (require.main === module && process.argv.includes('--selftest')) {
     assert.strictEqual(out.batch, 'demo'); assert.strictEqual(out.total, 0);
     assert.ok(sent.length === 2 && sent.every((s) => /^\s*SELECT/i.test(s)) && sent[1].includes('fhir_patient_demo'));
     return testBatch(fake, 'x;drop', hyp).then(() => assert.fail('bad batch accepted'), (e) => assert.match(e.message, /Invalid batch/));
+  }).then(() => {
+    // bucket by bucket: a fake db that holds the events and patients and answers each bucket query with the matching share
+    const { bucketOf } = require('./chunked');
+    const pts = ['p1', 'p2', 'p3', 'p4', 'p5', 'p6'].map((id) => ({ id }));
+    const fakeDb = { query: async (sql, params) => {
+      const bk = params && params.length === 2 ? params : null;
+      const keep = (id) => !bk || bucketOf(id, bk[0]) === bk[1];
+      if (/cce_demo/.test(sql)) return { rows: events.filter((e) => keep(e.patient)) };
+      return { rows: pts.filter((p) => keep(p.id)) };
+    } };
+    return testBatchChunked(fakeDb, 'demo', hyp, { buckets: 4 }).then((out) => {
+      assert.strictEqual(out.stopped, false); assert.strictEqual(out.done, 4);
+      assert.deepStrictEqual(out.result.by_class, r.by_class); assert.strictEqual(out.result.total, 6);
+      assert.deepStrictEqual(out.result.intervals.gaps[0].median, 45);
+      assert.deepStrictEqual(out.result.patients.map((p) => p.id).sort(), pts.map((p) => p.id));
+      return testBatchChunked(fakeDb, 'demo', hyp, { buckets: 4, shouldStop: () => true });
+    }).then((out) => { assert.strictEqual(out.stopped, true); assert.strictEqual(out.result, undefined); });
   }).then(() => console.log('cascade-test.js selftest: ok')).catch((e) => { console.error(e); process.exit(1); });
 }
