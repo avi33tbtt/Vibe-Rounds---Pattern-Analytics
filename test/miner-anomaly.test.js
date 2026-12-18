@@ -93,3 +93,49 @@ test('pairs as { a, b } objects get an order-free key; bad params and bad items 
   assert.throws(() => rankUnexpected(input, { q_max: 0.05, max_items: 5 }), /min_residual/);
   assert.throws(() => rankUnexpected([{ pair: 'x' }], P), /rule/);
 });
+
+// ---- Row C9c: rareCombinations ----
+const { rareCombinations } = require('../miner-anomaly');
+const raw = (k, both, a_only, b_only, neither) => ({ pair: k, counts: { n: both + a_only + b_only + neither, both, a_only, b_only, neither } });
+const RP = { min_exposed: 20, rare_ratio: 0.25, min_expected: 5, max_items: 10 };
+const rset = () => [raw('never', 0, 40, 40, 20), raw('few', 2, 38, 38, 22), raw('fine', 16, 24, 24, 36), raw('uncommon', 0, 5, 40, 55), raw('smallexp', 0, 20, 20, 60)];
+
+test('rare: never_together first, then rare; a pair seen as often as expected is not listed; hand-checked expected 40 x 40 / 100 = 16', () => {
+  const r = rareCombinations(rset(), RP);
+  assert.deepStrictEqual(r.items.map((i) => i.key), ['never', 'few']);
+  near(r.items[0].expected, 16); near(r.items[0].gap, 16); near(r.items[1].gap, 14); near(r.items[1].ratio, 2 / 16);
+  assert.deepStrictEqual([r.items[0].never_together, r.items[1].never_together, r.items[0].cells, r.items[0].n], [true, false, { a: 0, b: 40, c: 40, d: 20 }, 100]);
+  assert.deepStrictEqual([r.examined, r.listed, r.truncated], [5, 2, false]);
+});
+
+test('both elements must be common (min_exposed) and expected must be at least min_expected', () => {
+  const r = rareCombinations(rset(), RP);
+  assert.ok(!r.items.some((i) => i.key === 'uncommon'));     // A seen in only 5 patients
+  assert.ok(!r.items.some((i) => i.key === 'smallexp'));
+  assert.deepStrictEqual(rareCombinations([raw('smallexp', 0, 20, 20, 60)], { ...RP, min_expected: 4 }).listed, 1);     // expected 20 x 20 / 100 = 4, under min_expected 5
+});
+
+test('the ratio is inclusive at its limit, and a looser ratio lists more', () => {
+  const edge = [raw('edge', 4, 36, 36, 24)];                  // expected 40 x 40 / 100 = 16, 0.25 x 16 = 4
+  assert.strictEqual(rareCombinations(edge, RP).listed, 1);
+  assert.strictEqual(rareCombinations([raw('edge', 5, 35, 35, 25)], RP).listed, 0);
+  assert.strictEqual(rareCombinations([raw('edge', 5, 35, 35, 25)], { ...RP, rare_ratio: 0.5 }).listed, 1);
+});
+
+test('ties in gap go by key; the cap says it truncated and keeps the biggest gaps', () => {
+  const t = rareCombinations([raw('b2', 0, 40, 40, 20), raw('b1', 0, 40, 40, 20), raw('big', 0, 60, 60, 80)], RP);
+  assert.deepStrictEqual(t.items.map((i) => i.key), ['big', 'b1', 'b2']);
+  const cap = rareCombinations([raw('b2', 0, 40, 40, 20), raw('b1', 0, 40, 40, 20), raw('big', 0, 60, 60, 80)], { ...RP, max_items: 2 });
+  assert.deepStrictEqual([cap.items.map((i) => i.key), cap.listed, cap.truncated], [['big', 'b1'], 3, true]);
+});
+
+test('bad parameters, bad counts and bad items are refused; the input is not changed', () => {
+  const input = rset(), copy = JSON.parse(JSON.stringify(input));
+  rareCombinations(input, RP); assert.deepStrictEqual(input, copy);
+  assert.throws(() => rareCombinations(input, { ...RP, rare_ratio: 1.5 }), /rare_ratio/);
+  assert.throws(() => rareCombinations(input, { ...RP, min_expected: 0 }), /min_expected/);
+  assert.throws(() => rareCombinations(input, { ...RP, min_exposed: 0 }), /min_exposed/);
+  assert.throws(() => rareCombinations(input, { ...RP, max_items: 0 }), /max_items/);
+  assert.throws(() => rareCombinations([{ pair: 'x', counts: { n: 10, both: 2, a_only: 3, b_only: 1, neither: 3 } }], RP), /add up/);
+  assert.throws(() => rareCombinations([{ pair: 'x' }], RP), /counts/);
+});

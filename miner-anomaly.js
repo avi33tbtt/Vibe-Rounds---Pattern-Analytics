@@ -8,10 +8,15 @@
 // A pair is TESTED when rule.ok is true; the others are counted as untested with their reasons and never enter the multiple-testing count. For every tested pair: pairExpected (C9a), Fisher exact p (stats.js), and q by Benjamini-Hochberg over ALL tested pairs (PD-11),
 // whether or not they are kept, so the list never makes q look better. Kept: abs residual at least params.min_residual and q below params.q_max. Rank: abs residual high to low, then key; items with low_expected are flagged and listed after the others (same order).
 // Cap: params.max_items; truncated says if the cap cut the list. All thresholds are passed in (demo values live in the run, never here). Returns { tests, untested, kept, truncated, items }. Counts are the plain cells: the small-cell display rule for these items is C9d. Input is not changed.
+// Row C9c: rareCombinations(items, params) lists pairs of COMMON elements that are seen together far less than expected. items: one per candidate pair, { pair, counts } with the raw 2x2 patient counts of pairCounts (n, both, a_only, b_only, neither).
+// Raw counts, not an applyCellRule result: a rare pair has a small "both" cell by definition, which the small-cell rule would turn away. Hiding small cells in what is shown is C9d, not here. No p value or q is worked out: this is a lead list, never a finding.
+// A pair is listed when both elements are common (patients with A, and with B, each at least params.min_exposed), expected = A x B / n is at least params.min_expected, and observed both is at most params.rare_ratio x expected.
+// both = 0 is marked never_together. Rank: expected minus observed, high to low, then key. Cap: params.max_items (truncated says if it cut). Returns { examined, listed, truncated, items }. Input is not changed.
 // Self-test: node miner-anomaly.js --selftest
 'use strict';
 
 const { fisherExact, bhFdr } = require('./stats');
+const { countsOf } = require('./miner-assoc');
 
 const LOW_EXPECTED = 5;
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -64,7 +69,29 @@ function rankUnexpected(items, params) {
   return { tests: tested.length, untested, kept: kept.length, truncated: kept.length > p.max_items, items: kept.slice(0, p.max_items) };
 }
 
-module.exports = { pairExpected, rankUnexpected, LOW_EXPECTED };
+function rareCombinations(items, params) {
+  const p = isObj(params) ? params : {};
+  if (!Array.isArray(items)) bad('items must be a list');
+  if (!Number.isInteger(p.min_exposed) || p.min_exposed < 1) bad('params.min_exposed must be a whole number, 1 or more');
+  if (typeof p.rare_ratio !== 'number' || !(p.rare_ratio >= 0 && p.rare_ratio <= 1)) bad('params.rare_ratio must be a number from 0 to 1');
+  if (typeof p.min_expected !== 'number' || !(p.min_expected > 0)) bad('params.min_expected must be a number above 0');
+  if (!Number.isInteger(p.max_items) || p.max_items < 1) bad('params.max_items must be a whole number, 1 or more');
+  const found = [];
+  for (const it of items) {
+    if (!isObj(it) || !isObj(it.counts)) bad('each item needs { pair, counts }');
+    const key = keyOf(it.pair), c = countsOf(it.counts);
+    const exposedA = c.both + c.a_only, exposedB = c.both + c.b_only;
+    if (exposedA < p.min_exposed || exposedB < p.min_exposed) continue;
+    const expected = exposedA * exposedB / c.n;
+    if (!(expected >= p.min_expected) || !(c.both <= p.rare_ratio * expected)) continue;
+    found.push({ pair: it.pair, key, cells: { a: c.both, b: c.a_only, c: c.b_only, d: c.neither }, n: c.n, observed: c.both, expected, gap: expected - c.both,
+      ratio: c.both / expected, never_together: c.both === 0, exposed_a: exposedA, exposed_b: exposedB });
+  }
+  found.sort((x, y) => (y.gap - x.gap) || C(x.key, y.key));
+  return { examined: items.length, listed: found.length, truncated: found.length > p.max_items, items: found.slice(0, p.max_items) };
+}
+
+module.exports = { pairExpected, rankUnexpected, rareCombinations, LOW_EXPECTED };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -81,5 +108,8 @@ if (require.main === module && process.argv.includes('--selftest')) {
   const mk = (k, ...c) => ({ pair: k, rule: ready(...c) });
   const rk = rankUnexpected([mk('w', 10, 20, 20, 40), mk('lo', 5, 5, 5, 200), mk('less', 5, 35, 35, 25), mk('more', 30, 10, 10, 50), mk('small', 2, 28, 5, 45)], { min_residual: 2, q_max: 0.05, max_items: 10 });
   assert.deepStrictEqual([rk.tests, rk.untested.length, rk.items.map((i) => i.key)], [4, 1, ['more', 'less', 'lo']]);
+  const raw = (k, both, a_only, b_only, neither) => ({ pair: k, counts: { n: both + a_only + b_only + neither, both, a_only, b_only, neither } });
+  const rc = rareCombinations([raw('never', 0, 40, 40, 20), raw('few', 2, 38, 38, 22), raw('fine', 16, 24, 24, 36), raw('uncommon', 0, 5, 40, 55)], { min_exposed: 20, rare_ratio: 0.25, min_expected: 5, max_items: 10 });
+  assert.deepStrictEqual([rc.items.map((i) => i.key), rc.items[0].never_together], [['never', 'few'], true]);
   console.log('miner-anomaly self-test ok');
 }
