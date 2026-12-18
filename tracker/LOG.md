@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | E2d | pushed direct | POST ai-result: needs this session's preview hash matching the rebuilt request; checkOutput; ok or error row appended; flags returned; ids-only audit. 5 tests. Next: E3 (M, split first). |
 | 2026-12-19 | E2c | pushed direct | ai-review-routes.js: POST ai-preview; switch and PDISC-1 checks, E1 request from latest run, hash stored per session, ids-only audit. 7 tests. Next: E2d. |
 | 2026-12-19 | E2b | pushed direct | ai-review-gate.js: switch (default off), PDISC-1 acceptance per session, single-use preview hash bound to session, pattern, version, run. 7 tests. Next: E2c. |
 | 2026-12-19 | E2a | pushed direct | ai-review.js: append-only pa_review_ai pinned to current version and latest run; ok or error rows; loader. Selftest, 5 tests (PG skipped). Next: E2b. |
@@ -12,4 +13,3 @@
 | 2026-12-19 | F3c | zip (push blocked) | Review tab: AI assessment panel, labelled advisory, apart from the form; stored review, no-review and error states; never fills the decision. 6 tests. Next: F4. |
 | 2026-12-19 | F3b | zip (push blocked) | Review form: evidence summary (ids, run time, counts, limitations, empty state) from a pattern object; pins the ids, never the decision. 7 tests. Next: F3c. |
 | 2026-12-19 | F3a | zip (push blocked) | Review tab: human review form (ids, decision, limitations tick, note) posts to the F2 route; result and error lines; textContent only. 8 tests. Next: F3b. |
-| 2026-12-18 | F3 split | pushed direct | Tracker only: F3 (M) split into F3a form shell, F3b evidence summary, F3c AI panel (all S); F4 now needs F3c. Next: F3a. |
