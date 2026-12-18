@@ -100,7 +100,7 @@ function lifecycle(input) {
     return { label: 'Revalidation Required', basis: { ...pinned(d), latest_evidence_id: runId, classification: rv ? rv.classification : null, data_changed: !!reviews.data_changed } };
   }
   if (reviews.anomaly_pending) return { label: 'Needs Investigation', basis: { reason: 'flagged, awaiting a decision' } };
-  const ai = (reviews.ai || []).filter((r) => r && r.version === version && String(r.evidence_id) === runId);
+  const ai = (reviews.ai || []).filter((r) => r && r.stale !== true && r.status !== 'error' && r.version === version && String(r.evidence_id) === runId);   // E4: a stale review or a failed one never counts
   if (ai.length) return { label: 'AI Reviewed', basis: { evidence_id: runId, reviewed_at: latest(ai).created_at } };
   return { label: 'Draft', basis: { evidence_id: runId } };
 }

@@ -104,13 +104,14 @@ async function appendAiReview(pool, input, createdBy) {
   }
 }
 
-// The AI half of the `reviews` loader: async (patternIds) => { [id]: { ai: [...] } }, oldest first.
+// The AI half of the `reviews` loader: async (patternIds) => { [id]: { ai: [...] } }, oldest first. Each row has stale: true when its version is no longer current or its run is no longer the latest run of the current version.
 async function aiReviews(pool, ids) {
   const out = {};
   if (!Array.isArray(ids) || !ids.length) return out;
   const r = await pool.query(
-    `SELECT id::text AS id, pattern_id, version, evidence_id::text AS evidence_id, status, output, flags, error, plausibility, model, prompt_version, preview_hash, created_at, created_by
-       FROM pa_review_ai WHERE pattern_id = ANY($1::text[]) ORDER BY id`, [ids]);
+    `SELECT r.id::text AS id, r.pattern_id, r.version, r.evidence_id::text AS evidence_id, r.status, r.output, r.flags, r.error, r.plausibility, r.model, r.prompt_version, r.preview_hash, r.created_at, r.created_by,
+            (r.version <> p.current_version OR r.evidence_id IS DISTINCT FROM (SELECT max(e.id) FROM pa_evidence e WHERE e.pattern_id = p.id AND e.version = p.current_version)) AS stale
+       FROM pa_review_ai r JOIN pa_pattern p ON p.id = r.pattern_id WHERE r.pattern_id = ANY($1::text[]) ORDER BY r.id`, [ids]);   // E4: stale is worked out each time, never stored (the table is append-only)
   for (const row of r.rows) (out[row.pattern_id] = out[row.pattern_id] || { ai: [] }).ai.push(row);
   return out;
 }

@@ -56,7 +56,7 @@ test('the loader returns reviews grouped by pattern, oldest first, and does no S
   let sql = '';
   const g = await aiReviews({ query: async (q) => { sql = q; return { rows }; } }, ['PAT-000001']);
   assert.deepStrictEqual(g['PAT-000001'].ai.map((x) => x.id), ['1', '2']);
-  assert.ok(/ORDER BY id/.test(sql) && /\$1::text\[\]/.test(sql));
+  assert.ok(/ORDER BY r\.id/.test(sql) && /\$1::text\[\]/.test(sql));
 });
 
 async function fresh() {
@@ -116,4 +116,11 @@ test('PostgreSQL E2a: only the current version and its latest run can be reviewe
     assert.strictEqual((await pool.query('SELECT count(*)::int AS n FROM pa_review_ai')).rows[0].n, 0);
     await appendAiReview(pool, rev(p.id, 2, v2.evidence_id), 'sita');
   } finally { await pool.end(); }
+});
+
+test('E4: the loader works stale out in SQL (current version and latest run of it), never stores it', async () => {
+  let sql = '';
+  await aiReviews({ query: async (q) => { sql = q; return { rows: [] }; } }, ['PAT-000001']);
+  assert.ok(/AS stale/.test(sql) && /r\.version <> p\.current_version/.test(sql) && /IS DISTINCT FROM \(SELECT max\(e\.id\)/.test(sql) && /e\.version = p\.current_version/.test(sql));
+  assert.ok(!/UPDATE|INSERT|DELETE/i.test(sql));
 });
