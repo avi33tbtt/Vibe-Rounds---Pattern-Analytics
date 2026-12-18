@@ -211,6 +211,7 @@ const ROUTE_PERMISSIONS = [
   ['*', /^\/api\/audit(\/|$)/, 'audit:read'],                                       // the audit log: admin only (admin has '*')
   ['*', /^\/api\/import(\/|$)/, 'data:import'],                                     // POST /api/import/*: adding data, admin only
   ['POST', /^\/api\/cascade\/test\/?$/, 'patterns:run'],                           // Test Your Cascade: run a hypothesis over one batch (counts only)
+  ['POST', /^\/api\/cascade\/save\/?$/, 'patterns:run'],                               // save a tested cascade as a Draft pattern (row N7)
   ['POST', /^\/api\/cascade\/examples\/?$/, 'patterns:examples'],                    // example patients with step dates: no role lists it, so admin ('*') only
   ['*', /^\/api\/(discover|revalidate)(\/|$)/, 'patterns:run'],                      // start a discovery run; revalidate with new evidence
   ['POST', /^\/api\/patterns\/?$/, 'patterns:run'],                                 // save a candidate as a Draft pattern (new PAT or new version)
@@ -670,6 +671,7 @@ const RULES = [
   ['POST',   /^\/api\/import(?:\/([^/]+))?(?:\/.*)?$/, 'data.import', 'data', { entries: true }],
   // pattern discovery and the registry: ids and counts only; a route adds more through req.auditDetails
   ['POST',   /^\/api\/cascade\/test\/?$/, 'cascade.test', 'pattern'],                           // batch, hypothesis hash and counts only (req.auditDetails)
+  ['POST',   /^\/api\/cascade\/save\/?$/, 'cascade.save', 'pattern'],                         // batch, hypothesis hash, pattern id and version only
   ['POST',   /^\/api\/cascade\/examples\/?$/, 'cascade.examples', 'pattern'],                   // batch, hypothesis hash and counts only
   ['POST',   /^\/api\/discover(?:\/.*)?$/, 'pattern.run', 'pattern'],
   ['POST',   /^\/api\/revalidate(?:\/.*)?$/, 'pattern.revalidate', 'pattern'],

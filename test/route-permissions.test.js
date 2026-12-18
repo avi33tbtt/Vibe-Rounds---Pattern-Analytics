@@ -26,6 +26,7 @@ const TABLE = [
   ['POST', '/api/revalidate', 'patterns:run'],
   // Test Your Cascade (N4)
   ['POST', '/api/cascade/test', 'patterns:run'],
+  ['POST', '/api/cascade/save', 'patterns:run'],
   ['POST', '/api/cascade/examples', 'patterns:examples'],
   ['POST', '/api/cascade/test/', 'patterns:run'],
   ['GET', '/api/cascade/test', 'app:access'],

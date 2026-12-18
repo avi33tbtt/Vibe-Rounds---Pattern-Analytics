@@ -11,6 +11,7 @@ const { validateHypothesis, hypothesisHash, describe, LABELS } = require('./casc
 const { loadBatch, runCascade } = require('./cascade-test');
 const { answerState } = require('./cascade-state');
 const { stratify } = require('./cascade-strata');
+const { saveDraft } = require('./registry');
 const { strength, compareOrders, hide, MIN_CELL, LIMITS } = require('./cascade-strength');
 
 const hideAll = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, hide(v)]));
@@ -55,7 +56,17 @@ function examples(events, patients, hypothesis) {
   };
 }
 
-function register(app, { getReadonly = () => null, logger = console } = {}) {
+// Row N7: the saved evidence is the masked answer itself (small cells stay hidden, PD-10): no patient id, no date, no code value.
+const TITLE_MAX = 200;
+function candidateOf(body, out, hypothesis) {
+  const title = body.title === undefined ? out.description : body.title;
+  const c = { kind: 'hypothesis', title: typeof title === 'string' ? title.slice(0, TITLE_MAX) : title, definition: hypothesis,
+    evidence: { stats: out, stat_status: out.answer_state.state, missingness: out.excluded_by_reason, time_summary: out.intervals } };
+  if (body.pattern_id !== undefined) { c.pattern_id = body.pattern_id; delete c.kind; }
+  return c;
+}
+
+function register(app, { getReadonly = () => null, getPool = () => null, logger = console } = {}) {
   const parse = express.json({ limit: '64kb' });
   const body = (req, res, next) => parse(req, res, (err) => {
     if (!err) return next();
@@ -63,7 +74,7 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
     res.status(large ? 413 : 400).json({ success: false, code: large ? 'TOO_LARGE' : 'BAD_JSON', error: large ? 'The request is too large.' : 'The request is not valid JSON.' });
   });
   // Both routes check the request the same way; only what is computed from the loaded rows differs.
-  const route = (path, compute, shownIn) => app.post(path, body, async (req, res) => {
+  const route = (path, compute, shownIn, save) => app.post(path, body, async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const no = (status, code, error, extra) => res.status(status).json({ success: false, code, error, ...extra });
     const { batch, hypothesis } = req.body || {};
@@ -78,6 +89,20 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
       const { events, patients } = await loadBatch(db, batch);
       const out = compute(events, patients, hypothesis);
       req.auditDetails = { batch, hypothesis_hash: out.hypothesis_hash, steps: v.definition.steps.length, patients: patients.length, ...shownIn(out) };
+      if (save) {
+        // Saving is a write: it needs the owner pool and the signed-in user. The test is rerun here, so the client cannot supply its own statistics.
+        const pool = getPool(), who = req.user && req.user.email;
+        if (!who) return no(403, 'NO_USER', 'Saving needs a signed-in user.');
+        if (!pool) return no(503, 'NO_DATABASE', 'The database is not available.');
+        let saved;
+        try { saved = await saveDraft(pool, candidateOf(req.body, out, hypothesis), who); } catch (e) {
+          if (/does not exist/.test(e.message)) return no(404, 'NO_PATTERN', 'That pattern does not exist.');
+          if (e.code || !/^(candidate|pattern_id|a user|invalid definition|evidence|run_id|missingness|time_summary|sample_refs)/.test(e.message)) throw e;
+          return no(400, 'BAD_SAVE', 'The pattern could not be saved as given.');
+        }
+        Object.assign(req.auditDetails, { pattern_id: saved.id, version: saved.version, new_version: saved.new_version });
+        return res.json({ success: true, batch, label: out.label, answer_state: out.answer_state, saved: { id: saved.id, version: saved.version, new_version: saved.new_version, evidence_id: saved.evidence_id } });
+      }
       res.json({ success: true, batch, ...out });
     } catch (e) {
       logger.error('Cascade test failed:', e.code || e.name);   // the message can quote record values
@@ -85,6 +110,7 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
     }
   });
   route('/api/cascade/test', answer, () => ({}));
+  route('/api/cascade/save', answer, () => ({}), true);
   route('/api/cascade/examples', examples, (out) => Object.fromEntries(Object.entries(out.groups).map(([g, list]) => [`shown_${g}`, list.length])));
 }
 
