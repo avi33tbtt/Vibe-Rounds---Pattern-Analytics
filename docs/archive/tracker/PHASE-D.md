@@ -1,1 +1,2 @@
 | D1 | C2 | S | `pa_pattern`, `pa_pattern_version`, `pa_evidence` tables, `PAT-` sequence; append-only triggers; test (UPDATE and DELETE rejected) | DONE | 2026-12-18 | §6, PD-4, PD-7 | registry-schema.js: pa_pattern, pa_pattern_version, pa_evidence, PAT- sequence, append-only triggers; tested on PostgreSQL 16 |
+| D2 | D1 | M | `registry.js` part 1: save candidate as Draft (new pattern or new version when hash differs; same hash = attach evidence only) | SPLIT | 2026-12-18 | PD-4 | into D2a to D2c |
