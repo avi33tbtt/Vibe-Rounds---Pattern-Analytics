@@ -21,6 +21,12 @@
 // params: the sequence block of readRunParams (min_exposed, min_cell, q_max, direction_min, window_days, max_candidates). Pairs come from candidates() (a is the element with the smaller key): the pair is tested once, and direction says a_first, b_first or balanced.
 // Steps: candidates, order counts per pair, applyOrderCellRule (PD-10), seqStats for pairs that passed, adjustRun (BH over the tested pairs, the m stored by finishRun), seqStatus. Result and options as runAssociation: { kind: 'sequence', items, tests, untested, candidates }.
 // Each item: { pair, rule, stats, q, status, reasons }. With the default mask, counts under 5 show '<5' and no total, and direction_share, ratio and p are left out of an item that has a hidden class (they would give it away); with opts.mask false (owner) they show and raw counts are added.
+// Row C11f: runTemporal(source, params, opts) and runRates(source, params, opts): the pre/post change of a lab and the event rate before vs after an anchor. Same options and result shape as runAssociation.
+// What is compared is not a threshold, so the targets come in opts.targets: runTemporal [{ anchor, lab }], runRates [{ anchor, event }] (elements { system, code }); at least one is needed. The window, unit and kind pairs are in params (the block of readRunParams).
+// source.temporal(anchor, lab, params) gives the aggregate row of temporalQuery / changeSummary; source.rates(anchor, event, params) gives the row of rateQuery. Counts only: no database in the runner.
+// Steps per target: the kind's cell rule (applyTemporalCellRule: min_pairs; applyRateCellRule: 70% usable dates and min_usable), then BH q across the targets that can be tested (the m for finishRun); a target with nothing to test (no change either way) is listed untested with reason nothing_to_test.
+// runRates adds rateStatus (q_max, lift_min, lift_max). The temporal block has no q_max or lift in its parameters, so runTemporal reports the median change, quartiles, sign test p and q as a description: its status is null when tested and insufficient_data when not, never supported.
+// Masking as in the miners: with the default, hidden counts show '<5' and everything that rests on them (totals, medians, rates, ratio, p, q) is null. q and p are worked out on the true counts first, and only the display is masked. mask false (owner) adds nothing hidden and the raw summary.
 // Self-test: node run.js --selftest
 'use strict';
 
@@ -184,7 +190,64 @@ async function runSequence(source, params, opts) {
   return { kind: 'sequence', items, tests: adj.tests, untested: adj.untested, candidates: totals };
 }
 
-module.exports = { KINDS, DEMO_PARAMS, DATA_SPECIFIC, readRunParams, startRun, finishRun, getRun, runOf, RUN_KINDS, runAssociation, runSequence };
+async function eachTarget(opts, who, need, work) {
+  const o = isObj(opts) ? opts : {};
+  if (!Array.isArray(o.targets) || o.targets.length === 0) bad(`opts.targets must list at least one { anchor, ${need} } for ${who}`);
+  const out = [];
+  for (const t of o.targets) {
+    if (!isObj(t) || !isObj(t.anchor) || !isObj(t[need])) bad(`each target needs an anchor and a ${need}`);
+    if (typeof o.isCancelled === 'function' && o.isCancelled()) { const e = new Error('run cancelled'); e.code = 'cancelled'; throw e; }
+    out.push(await work(t));
+    if (typeof o.onProgress === 'function') o.onProgress(out.length, o.targets.length);
+  }
+  return out;
+}
+
+// raw: [{ target, rule (true counts), p (number or null), result }]; show(item, q, hidden) builds the shown item.
+function finishTargets(kind, raw, shown) {
+  const A = require('./miner-assoc');
+  const adj = A.adjustRun(raw.map((r) => {
+    const testable = r.rule.ok && typeof r.p === 'number';
+    return { pair: r.target, rule: testable ? r.rule : { ...r.rule, ok: false, reasons: r.rule.ok ? ['nothing_to_test'] : r.rule.reasons }, stats: testable ? { p: r.p } : null };
+  }));
+  return { kind, items: adj.items.map((a, i) => shown(raw[i], a.q, a.rule)), tests: adj.tests, untested: adj.untested };
+}
+
+async function runTemporal(source, params, opts) {
+  const T = require('./miner-temporal'), mask = !(isObj(opts) && opts.mask === false);
+  if (!isObj(source) || typeof source.temporal !== 'function') bad('source needs temporal(anchor, lab, params)');
+  if (!isObj(params)) bad('params must be the temporal block of readRunParams');
+  const raw = await eachTarget(opts, 'runTemporal', 'lab', async (t) => {
+    const row = await source.temporal(t.anchor, t.lab, params), rule = T.applyTemporalCellRule(row, params, { mask: false });
+    return { target: { anchor: t.anchor, lab: t.lab }, rule, p: rule.p, show: T.applyTemporalCellRule(row, params, { mask }), row };
+  });
+  const r = finishTargets('temporal', raw, (x, q, adjRule) => {
+    const d = x.show, hidden = d.n_patients === null && x.rule.ok;
+    const stats = d.ok && !hidden ? { median_change: d.median_change, q1: d.q1, q3: d.q3, p: d.p, direction: d.direction, cells: d.cells } : null;
+    const tested = adjRule.ok && q !== null;
+    return { anchor: x.target.anchor, lab: x.target.lab, rule: d, stats, q: hidden ? null : q, status: x.rule.ok ? null : 'insufficient_data', reasons: [...(x.rule.ok ? [] : x.rule.reasons), ...(x.rule.ok && !tested ? ['nothing_to_test'] : [])], ...(mask ? {} : { summary: x.row }) };
+  });
+  return r;
+}
+
+async function runRates(source, params, opts) {
+  const T = require('./miner-temporal'), mask = !(isObj(opts) && opts.mask === false);
+  if (!isObj(source) || typeof source.rates !== 'function') bad('source needs rates(anchor, event, params)');
+  if (!isObj(params)) bad('params must be the rate block of readRunParams');
+  const raw = await eachTarget(opts, 'runRates', 'event', async (t) => {
+    const result = T.rateSummaryOf(await source.rates(t.anchor, t.event, params), params), rule = T.applyRateCellRule(result, params, { mask: false });
+    return { target: { anchor: t.anchor, event: t.event }, rule, p: result.p, result, show: T.applyRateCellRule(result, params, { mask }) };
+  });
+  return finishTargets('rate', raw, (x, q, adjRule) => {
+    const d = x.show, hidden = d.n_patients === null && x.rule.ok;
+    let status = 'insufficient_data', reasons = x.rule.reasons;
+    if (x.rule.ok && adjRule.ok) { const st = T.rateStatus({ ...x.result, q }, params); status = st.status; reasons = st.reasons; }
+    else if (x.rule.ok) reasons = ['nothing_to_test'];
+    return { anchor: x.target.anchor, event: x.target.event, rule: d, stats: d.ok && !hidden ? { rate_pre: d.rate_pre, rate_post: d.rate_post, ratio: d.ratio, p: d.p, direction: d.direction, cells: d.cells } : null, q: hidden ? null : q, status, reasons, ...(mask ? {} : { summary: x.result }) };
+  });
+}
+
+module.exports = { KINDS, DEMO_PARAMS, DATA_SPECIFIC, readRunParams, startRun, finishRun, getRun, runOf, RUN_KINDS, runAssociation, runSequence, runTemporal, runRates };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -207,6 +270,10 @@ if (require.main === module && process.argv.includes('--selftest')) {
     assert.deepStrictEqual([ra.kind, ra.items.length, ra.tests, ra.untested.length, ra.items[0].status, ra.items[0].counts], ['association', 3, 1, 2, 'supported', undefined]);
     const sq = await runSequence({ dictionary: async () => dict, seqCounts: async () => ({ n: 100, both_present: 40, a_then_b: 30, b_then_a: 6, same_day: 2, neither: 2, no_time: 0, kind_mismatch: 0, too_coarse: 0 }) }, DEMO_PARAMS.sequence);
     assert.deepStrictEqual([sq.kind, sq.items.length, sq.tests, sq.items[0].stats.direction, sq.items[0].stats.direction_share, sq.items[0].q, sq.items[0].status], ['sequence', 3, 3, 'a_first', null, null, 'supported']);
+    const ev = { n_patients: 100, no_anchor: 20, exposed: 80, usable: 80, up: 50, down: 10, tied: 20, events_pre: 40, events_post: 90, at_anchor_events: 3 };
+    const rr = await runRates({ rates: async () => ev }, readRunParams(['rate'], {}).params.rate, { targets: [{ anchor: { system: 'S', code: 'a' }, event: { system: 'S', code: 'b' } }], mask: false });
+    assert.deepStrictEqual([rr.kind, rr.tests, rr.items[0].status, rr.items[0].stats.ratio, rr.items[0].stats.direction], ['rate', 1, 'supported', 2.25, 'up']);
+    await assert.rejects(runRates({ rates: async () => ev }, DEMO_PARAMS.rate, {}), /targets/);
     console.log('run.js self-test ok');
   })().catch((e) => { console.error(e); process.exitCode = 1; });
 }

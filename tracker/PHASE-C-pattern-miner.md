@@ -4,7 +4,6 @@ Status: **OPEN** (waits for "start phase C"). Rules: `TRACKER.md`. Ref files: `P
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| C11f | C7, C8, C11b | S | `run.js` part 5: `runTemporal` and `runRates` (pre/post change, event rate) with injected summaries and each kind's cell rule; tests | TODO |  | §5.2 | anchor and window from params |
 | C11g | C9, C10, C11d | S | `run.js` part 6: `runAnomaly`: `rankUnexpected`, `rareCombinations`, `patientOutliers` from the association counts, masked by default; tests | TODO |  | §5.2 | needs investigation, never a finding |
 | C11h | C11c, C11d, C11e, C11f, C11g | S | `run.js` part 7 and `--selftest`: `runDiscovery` as a job (chunks, progress n of N, cancel, owner-only masked result), run record start to finish, total test count | TODO |  | §5.2, rule 10 | uses `jobs.js`, `chunked.js` |
 | C12 | C11 | M | Routes `POST /api/discover`, `GET /api/runs`, `/api/runs/:id`; permission, audit, test | TODO |  | §10 | one endpoint family |
