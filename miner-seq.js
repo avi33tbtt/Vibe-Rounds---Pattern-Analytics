@@ -10,11 +10,18 @@
 // { n (patients in the batch), both_present, a_then_b, b_then_a, same_day, neither, no_time, kind_mismatch, too_coarse } and the seven classes add up to both_present. The SQL is parameterised (the batch name is checked by validSuffix,
 // codes and the window travel as $1 to $5), SELECT only; no patient id, date or record leaves the database. Run it with the read-only pool (getReadonly). Rows without a patient (blank or 'unknown') are not patients.
 // A and B are plain elements (system and code): value rules, episode counts and a pair window are refused here, so a count never silently ignores part of the definition. Unlike candidates(), the pair is ordered: A is the one that should come first.
-// Row C5c adds the small-cell rule, C6 the direction ratio and sign test.
+// Row C5c: applyOrderCellRule(counts, params, opts) is the small-cell rule (PD-10) on the counts of ONE pair (seqCountsOf shape). Two separate things:
+// STATUS: insufficient_data (cells null, so no statistics) when the KEY cell is small: ordered = a_then_b + b_then_a (the pairs the direction test works on) is under the minimum cell (reason small_key_cell),
+// or usable = a_then_b + b_then_a + same_day + neither is under params.min_exposed (reason too_few_usable). A direction that is 0 beside a large other direction is NOT a small key cell: the statistics may run.
+// DISPLAY: with opts.mask (the default) every class count under 5 shows as '<5' (a 0 too), and the totals both_present, usable and ordered are left out (null) whenever a class is hidden, because they would give it away;
+// so is the unusable share. n (patients in the batch) is not a sum of the classes and stays. Only the owner's own signed-in view may pass mask: false. A later row that works out a ratio or p from the cells must not show it in a masked view while a class is hidden.
+// The minimum cell is never lower than MIN_CELL (5, cascade-strength.js) whatever the parameter says. Unusable = no_time + kind_mismatch + too_coarse: patients with both elements that could not be put in order; their share of both_present is reported.
+// Row C6 adds the direction ratio and sign test.
 // Self-test: node miner-seq.js --selftest
 'use strict';
 
 const { validSuffix } = require('./fhir-tables');
+const { MIN_CELL, hide } = require('./cascade-strength');
 
 const CLASSES = ['a_then_b', 'b_then_a', 'same_day', 'neither', 'no_time', 'kind_mismatch', 'too_coarse'];
 const USABLE = ['a_then_b', 'b_then_a', 'same_day', 'neither'];
@@ -113,7 +120,25 @@ async function seqCounts(db, batch, pair, params) {
   return seqCountsOf(r.rows[0]);
 }
 
-module.exports = { classifyOrder, tallyOrder, dayNumber, seqCountsQuery, seqCountsOf, seqCounts, CLASSES, USABLE };
+function applyOrderCellRule(counts, params, opts) {
+  const c = seqCountsOf(counts), p = isObj(params) ? params : {}, o = isObj(opts) ? opts : {};
+  if (!whole(p.min_exposed, 1)) bad('params.min_exposed must be a whole number, 1 or more');
+  if (p.min_cell !== undefined && !whole(p.min_cell, 1)) bad('params.min_cell must be a whole number, 1 or more');
+  const minCell = Math.max(MIN_CELL, p.min_cell === undefined ? MIN_CELL : p.min_cell), mask = o.mask !== false;
+  const ordered = c.a_then_b + c.b_then_a, usable = USABLE.reduce((sum, k) => sum + c[k], 0), unusable = c.no_time + c.kind_mismatch + c.too_coarse;
+  const reasons = [];
+  if (usable < p.min_exposed) reasons.push('too_few_usable');
+  if (ordered < minCell) reasons.push('small_key_cell');
+  const hidden = mask && CLASSES.some((k) => c[k] < MIN_CELL);   // only a count under 5 is hidden in the display (PD-10); a higher minimum cell still blocks the statistics
+  const table = Object.fromEntries(CLASSES.map((k) => [k, mask ? hide(c[k]) : c[k]]));
+  const ok = reasons.length === 0;
+  return { ok, status: ok ? null : 'insufficient_data', reasons, min_exposed: p.min_exposed, min_cell: minCell, table, n: c.n,
+    both_present: hidden ? null : c.both_present, usable: hidden ? null : usable, ordered: hidden ? null : ordered,
+    unusable_share: hidden || c.both_present === 0 ? null : unusable / c.both_present,
+    cells: ok ? { a_then_b: c.a_then_b, b_then_a: c.b_then_a, same_day: c.same_day, neither: c.neither } : null };
+}
+
+module.exports = { classifyOrder, tallyOrder, dayNumber, seqCountsQuery, seqCountsOf, seqCounts, applyOrderCellRule, CLASSES, USABLE };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -134,5 +159,10 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.ok(q.text.includes('FROM cce_demo') && q.values.length === 5 && !/INSERT|UPDATE|DELETE|DROP/i.test(q.text) && q.values[4] === 30);
   assert.deepStrictEqual(seqCountsOf({ n: 10, both_present: 3, a_then_b: 1, b_then_a: 1, same_day: 0, neither: 0, no_time: 1, kind_mismatch: 0, too_coarse: 0 }).both_present, 3);
   assert.throws(() => seqCountsOf({ n: 10, both_present: 3, a_then_b: 1, b_then_a: 1, same_day: 0, neither: 0, no_time: 0, kind_mismatch: 0, too_coarse: 0 }), /add up/);
+  const base = { n: 100, both_present: 66, a_then_b: 30, b_then_a: 10, same_day: 5, neither: 5, no_time: 6, kind_mismatch: 5, too_coarse: 5 };
+  const r0 = applyOrderCellRule(base, { min_exposed: 20 });
+  assert.deepStrictEqual([r0.ok, r0.status, r0.cells.a_then_b, r0.ordered, r0.unusable_share], [true, null, 30, 40, 16 / 66]);
+  const r1 = applyOrderCellRule({ ...base, a_then_b: 2, b_then_a: 1, both_present: 29, same_day: 5, neither: 5, no_time: 6, kind_mismatch: 5, too_coarse: 5 }, { min_exposed: 20 });
+  assert.deepStrictEqual([r1.ok, r1.status, r1.reasons, r1.table.a_then_b, r1.both_present, r1.cells], [false, 'insufficient_data', ['too_few_usable', 'small_key_cell'], '<5', null, null]);
   console.log('miner-seq self-test ok');
 }

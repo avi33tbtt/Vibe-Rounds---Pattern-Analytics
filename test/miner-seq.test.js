@@ -1,11 +1,12 @@
-// Rows C5a and C5b tests: the order classifier and the tally (pure), the planted fixture's obesity then HTN order, and the count SQL (fake pool; PostgreSQL part needs SMOKE_DATABASE_URL).
+// Rows C5a, C5b and C5c tests: the order classifier and the tally (pure), the planted fixture's obesity then HTN order, the count SQL (fake pool; PostgreSQL part needs SMOKE_DATABASE_URL) and the small-cell rule on the ordered counts.
 // Run: node --test test/miner-seq.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { classifyOrder, tallyOrder, dayNumber, seqCountsQuery, seqCountsOf, seqCounts, CLASSES } = require('../miner-seq');
+const { classifyOrder, tallyOrder, dayNumber, seqCountsQuery, seqCountsOf, seqCounts, applyOrderCellRule, CLASSES } = require('../miner-seq');
+const { MIN_CELL } = require('../cascade-strength');
 
 const at = (t, kind = 'onset', precision = 'day') => ({ t, kind, precision });
 const inst = (t, kind = 'onset') => at(t, kind, 'instant');
@@ -195,4 +196,77 @@ test('C5b on PostgreSQL: the counts equal classifyOrder over the first A and fir
     for (const k of CLASSES) assert.strictEqual(got[k], want[k], k);
     assert.deepStrictEqual(CLASSES.map((k) => got[k]), [2, 2, 1, 2, 1, 1, 1]);   // a_then_b (p01, p08), b_then_a (p02, p12), same_day (p03), neither (p04, p13), no_time (p05), kind_mismatch (p06), too_coarse (p07)
   } finally { await pool.query('DROP TABLE IF EXISTS cce_c5btest').catch(() => {}); await pool.end(); }
+});
+
+// ---- C5c: small-cell rule on the ordered counts ----
+const OP = { min_exposed: 20, min_cell: 5 };
+const mk = (o = {}) => { const r = { n: 200, a_then_b: 30, b_then_a: 10, same_day: 8, neither: 12, no_time: 6, kind_mismatch: 5, too_coarse: 5, ...o }; r.both_present = CLASSES.reduce((s, k) => s + r[k], 0); return r; };
+
+test('C5c: enough usable patients, a large key cell, no hidden class: ready, everything shown, cells handed on', () => {
+  const r = applyOrderCellRule(mk(), OP);
+  assert.deepStrictEqual([r.ok, r.status, r.reasons], [true, null, []]);
+  assert.deepStrictEqual(r.table, { a_then_b: 30, b_then_a: 10, same_day: 8, neither: 12, no_time: 6, kind_mismatch: 5, too_coarse: 5 });
+  assert.deepStrictEqual([r.n, r.both_present, r.usable, r.ordered], [200, 76, 60, 40]);
+  assert.deepStrictEqual(r.cells, { a_then_b: 30, b_then_a: 10, same_day: 8, neither: 12 });
+  assert.ok(Math.abs(r.unusable_share - 16 / 76) < 1e-12);
+});
+
+test('C5c: key cell (A then B plus B then A) under the minimum gives insufficient_data and no cells, with the hidden counts masked', () => {
+  const r = applyOrderCellRule(mk({ a_then_b: 3, b_then_a: 1, same_day: 20, neither: 20 }), OP);
+  assert.deepStrictEqual([r.ok, r.status, r.reasons, r.cells], [false, 'insufficient_data', ['small_key_cell'], null]);
+  assert.deepStrictEqual([r.table.a_then_b, r.table.b_then_a], ['<5', '<5']);
+  assert.deepStrictEqual([r.both_present, r.usable, r.ordered, r.unusable_share], [null, null, null, null]);
+  assert.strictEqual(applyOrderCellRule(mk({ a_then_b: 2, b_then_a: 2, same_day: 20, neither: 20 }), OP).ok, false);   // 4 in all
+  assert.strictEqual(applyOrderCellRule(mk({ a_then_b: 3, b_then_a: 2, same_day: 20, neither: 20 }), OP).ok, true);    // 5 in all: not under the minimum
+});
+
+test('C5c: a direction of 0 beside a large other one is not a small key cell (planted order 12 against 0): statistics may run, the 0 is masked in display', () => {
+  const r = applyOrderCellRule(mk({ a_then_b: 12, b_then_a: 0, same_day: 4, neither: 8, no_time: 0, kind_mismatch: 0, too_coarse: 0 }), { min_exposed: 20 });
+  assert.deepStrictEqual([r.ok, r.status, r.cells], [true, null, { a_then_b: 12, b_then_a: 0, same_day: 4, neither: 8 }]);
+  assert.deepStrictEqual([r.table.a_then_b, r.table.b_then_a, r.table.same_day, r.table.no_time], [12, '<5', '<5', '<5']);
+  assert.deepStrictEqual([r.both_present, r.usable, r.ordered, r.unusable_share], [null, null, null, null]);
+  const own = applyOrderCellRule(mk({ a_then_b: 12, b_then_a: 0, same_day: 4, neither: 8, no_time: 0, kind_mismatch: 0, too_coarse: 0 }), { min_exposed: 20 }, { mask: false });
+  assert.deepStrictEqual([own.table.b_then_a, own.both_present, own.usable, own.ordered, own.unusable_share], [0, 24, 24, 12, 0]);
+});
+
+test('C5c: too few usable patients gives insufficient_data; both reasons can show together', () => {
+  const r = applyOrderCellRule(mk({ a_then_b: 6, b_then_a: 5, same_day: 3, neither: 4 }), OP);   // usable 18 < 20
+  assert.deepStrictEqual([r.ok, r.status, r.reasons], [false, 'insufficient_data', ['too_few_usable']]);
+  assert.deepStrictEqual(applyOrderCellRule(mk({ a_then_b: 2, b_then_a: 1, same_day: 3, neither: 4 }), OP).reasons, ['too_few_usable', 'small_key_cell']);
+  assert.strictEqual(applyOrderCellRule(mk({ a_then_b: 6, b_then_a: 5, same_day: 3, neither: 6 }), OP).ok, true);   // usable exactly 20
+});
+
+test('C5c: the minimum cell is never under 5; a higher one still blocks the statistics but only counts under 5 are hidden', () => {
+  const lowered = applyOrderCellRule(mk({ a_then_b: 3, b_then_a: 1, same_day: 20, neither: 20 }), { min_exposed: 20, min_cell: 1 });
+  assert.deepStrictEqual([lowered.min_cell, lowered.ok], [MIN_CELL, false]);
+  const raised = applyOrderCellRule(mk({ a_then_b: 6, b_then_a: 1, same_day: 20, neither: 20 }), { min_exposed: 20, min_cell: 10 });
+  assert.deepStrictEqual([raised.min_cell, raised.ok, raised.reasons, raised.table.a_then_b, raised.table.b_then_a], [10, false, ['small_key_cell'], 6, '<5']);
+  assert.strictEqual(applyOrderCellRule(mk(), { min_exposed: 20 }).min_cell, MIN_CELL);
+});
+
+test('C5c: the unusable share is no_time + kind_mismatch + too_coarse over patients with both; none when nobody has both', () => {
+  const r = applyOrderCellRule(mk({ no_time: 30, kind_mismatch: 5, too_coarse: 5, a_then_b: 30, b_then_a: 10, same_day: 5, neither: 5 }), { min_exposed: 20 });
+  assert.deepStrictEqual([r.both_present, r.unusable_share], [90, 40 / 90]);
+  const none = applyOrderCellRule(mk({ a_then_b: 0, b_then_a: 0, same_day: 0, neither: 0, no_time: 0, kind_mismatch: 0, too_coarse: 0 }), { min_exposed: 20 }, { mask: false });
+  assert.deepStrictEqual([none.ok, none.reasons, none.unusable_share], [false, ['too_few_usable', 'small_key_cell'], null]);
+});
+
+test('C5c: with mask on, no hidden count can be worked out from what is returned', () => {
+  const r = applyOrderCellRule(mk({ no_time: 2, a_then_b: 30, b_then_a: 10 }), OP);   // no_time 2 is hidden
+  assert.strictEqual(r.table.no_time, '<5');
+  for (const k of ['both_present', 'usable', 'ordered', 'unusable_share']) assert.strictEqual(r[k], null, k);
+  const shown = CLASSES.filter((k) => Number.isInteger(r.table[k]));
+  assert.ok(shown.length < CLASSES.length && r.n === 200);   // n is the batch size, not a sum of the classes
+});
+
+test('C5c: bad counts or parameters are refused, and the input is not changed', () => {
+  for (const [c, p] of [[null, OP], [mk({ a_then_b: 99 }, 1) && { ...mk(), a_then_b: 99 }, OP], [mk(), {}], [mk(), { min_exposed: 0 }], [mk(), { min_exposed: '20' }], [mk(), { min_exposed: 20, min_cell: 0 }], [mk(), { min_exposed: 20, min_cell: 2.5 }], [mk(), undefined]])
+    assert.throws(() => applyOrderCellRule(c, p), (e) => e.code === 'invalid');
+  const c = mk(), copy = JSON.stringify(c); applyOrderCellRule(c, OP); assert.strictEqual(JSON.stringify(c), copy);
+});
+
+test('C5c: works on seqCounts output end to end (fake pool)', async () => {
+  const db = { query: async () => ({ rows: [mk({ a_then_b: 12, b_then_a: 0, same_day: 6, neither: 6 })] }) };
+  const r = applyOrderCellRule(await seqCounts(db, 'demo', PAIR, RUN), { min_exposed: 20 });
+  assert.deepStrictEqual([r.ok, r.table.b_then_a, r.cells.a_then_b], [true, '<5', 12]);
 });

@@ -4,7 +4,6 @@ Status: **OPEN** (waits for "start phase C"). Rules: `TRACKER.md`. Ref files: `P
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| C5c | C5b | S | `miner-seq.js` part 1c: `applyOrderCellRule(counts, params, opts)`: small-cell rule (PD-10) on the ordered counts, masked table, no total when a cell is hidden, `insufficient_data`; reports `no_time` share; test | TODO |  | §5.2, PD-10 | min cell never under 5; same masking as `applyCellRule` |
 | C6 | C5, C1 | S | `miner-seq.js` part 2: direction ratio, sign test, status; planted test incl. day-precision ties | TODO |  | §5.2 |  |
 | C7 | C2, C0 | M | `miner-temporal.js` part 1: pre/post windows around an anchor event for a lab series | TODO |  | §5.2 |  |
 | C8 | C7 | S | `miner-temporal.js` part 2: event-rate before vs after, usable-time check (70% rule), status | TODO |  | §5.2 |  |
