@@ -1,1 +1,2 @@
 | C3 | C2, C0 | M | `miner-assoc.js` part 1: candidate generation from a chosen code scope; SQL for patient-level 2x2 counts with small-cell rule | SPLIT |  | §5.2 |  |
+| C3a | C2, C0 | S | `miner-assoc.js` part 1a: pure candidate generation from a chosen code scope (all pairs or within code groups), ordered and capped, with the minimum-exposed pre-filter parameter; selftest and test | DONE | 2026-12-18 | §5.2 | miner-assoc.js candidates(): pairs from dictionary by scope (all or groups), min_exposed pre-filter, ordered, capped; pure; selftest and 8 tests |
