@@ -4,7 +4,6 @@ Status: **OPEN** (waits for "start phase C"). Rules: `TRACKER.md`. Ref files: `P
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| C11a | C0 | S | `run-schema.js`: `pa_run` table (§6 columns; insert at start, one update that sets `n_tests` and `finished_at` once, no delete); FK from `pa_evidence.run_id`; schema step; selftest, test | TODO |  | §6 | like `registry-schema.js` |
 | C11b | C0 | S | `run.js` part 1: `DEMO_PARAMS` (§5.2 demo values) and pure `readRunParams(kinds, params)`: kinds association, sequence, temporal, rate, unexpected, rare, outlier; stored params list every threshold and `demo_values` | TODO |  | §5.2 | no defaults hidden in miners; tests |
 | C11c | C11a, C11b | S | `run.js` part 2: `startRun` (dataset version per batch via `cce-quality.js` `datasetVersion`), `finishRun(n_tests)`, `getRun`; fake-pool tests, PG test | TODO |  | §5.2, §6 | parameterised SQL; owner is `run_by` |
 | C11d | C4, C11b | S | `run.js` part 3: `runAssociation(source, params)`: candidates, counts from an injected `source`, `applyCellRule`, `assocStats`, `adjustRun`, `assignStatus`; returns items and `tests`; planted-fixture test | TODO |  | §5.2 | no database in the runner; counts only |

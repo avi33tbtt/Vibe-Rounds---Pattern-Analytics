@@ -14,6 +14,7 @@ const { schema } = require('./schema');
 require('./registry-schema').register(schema);   // pattern registry tables (row D1)
 require('./human-review').register(schema);      // append-only human review decisions (row F1); after the registry: it needs pa_append_only()
 require('./ai-review').register(schema);         // append-only AI reviews (row E2a); after the registry: it needs pa_append_only()
+require('./run-schema').register(schema);       // pa_run, the run record (row C11a); after the registry: it needs pa_evidence
 require('./batch-summary').register(schema);     // stored batch summaries (row PF6)
 require('./population-delete').register(schema); // deleted-population tombstones (row PP4)
 
