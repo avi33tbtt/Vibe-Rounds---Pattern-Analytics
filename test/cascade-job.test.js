@@ -243,3 +243,27 @@ test('a failed job logs the error name and where it happened, never the message'
   assert.ok(line && /TypeError/.test(line) && /cascade-test\.js:\d+:\d+/.test(line), line);
   assert.ok(!/secret-patient-value/.test(line), 'the message is not logged');
 });
+
+test('report/start: 202, a cascade-report job, HTML of the same masked answer, no ids or codes, only reads (row N9b)', async () => {
+  const db = fakeDb('A');
+  await withApp(db, async (call, until) => {
+    const r = await call('POST', '/api/cascade/report/start', { batch: 'demo', hypothesis: HYP });
+    assert.strictEqual(r.status, 202);
+    assert.deepStrictEqual(Object.keys(r.json).sort(), ['job_id', 'success']);
+    const job = await until(r.json.job_id, (j) => j.state !== 'running');
+    assert.strictEqual(job.kind, 'cascade-report'); assert.strictEqual(job.state, 'done');
+    assert.strictEqual(job.result.batch, 'demo');
+    assert.match(job.result.html, /^<!doctype html>/); assert.match(job.result.html, /Tested question: report/);
+    assert.ok(!/\b[ab]0\d\d\b/.test(job.result.html), 'no patient id');   // the definition's own codes are shown
+    assert.ok(db.seen.every((c) => /^\s*SELECT/i.test(c.sql)));
+  });
+});
+
+test('report/start refuses like the test route: bad batch 400, bad hypothesis 400, no user 403, no database 503', async () => {
+  await withApp(fakeDb('A'), async (call) => {
+    assert.strictEqual((await call('POST', '/api/cascade/report/start', { batch: 'x;drop', hypothesis: HYP })).json.code, 'BAD_BATCH');
+    assert.strictEqual((await call('POST', '/api/cascade/report/start', { batch: 'demo', hypothesis: { steps: [] } })).json.code, 'BAD_HYPOTHESIS');
+  });
+  await withApp(fakeDb('A'), async (call) => assert.strictEqual((await call('POST', '/api/cascade/report/start', { batch: 'demo', hypothesis: HYP })).json.code, 'NO_USER'), { email: null });
+  await withApp(null, async (call) => assert.strictEqual((await call('POST', '/api/cascade/report/start', { batch: 'demo', hypothesis: HYP })).status, 503));
+});

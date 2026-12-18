@@ -5,6 +5,7 @@
 // The audit entry keeps the batch, the hypothesis hash and counts only, never the hypothesis body.
 // POST /api/cascade/test/start (row PJ6): the same test as a job. It answers 202 with a job id at once; the batch is read bucket by bucket with progress and
 // cancel (chunked.js), then analysed; the masked answer is fetched with GET /api/jobs/:id. Audited with counts only.
+// POST /api/cascade/report/start (row N9b): the same job; the result is the HTML report (masked counts only).
 // POST /api/cascade/save/start (row PJ12d): the same job, plus a last step that saves the masked answer as a Draft pattern (owner pool, signed-in user). The client never sends statistics.
 'use strict';
 const express = require('express');
@@ -17,6 +18,7 @@ const { createJobs, JobError } = require('./jobs');
 const { answerState } = require('./cascade-state');
 const { stratify } = require('./cascade-strata');
 const { saveDraft } = require('./registry');
+const { datasetVersion, missingness } = require('./cce-quality');
 const { strength, compareOrders, hide, MIN_CELL, LIMITS } = require('./cascade-strength');
 
 const hideAll = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, hide(v)]));
@@ -71,6 +73,15 @@ function candidateOf(body, out, hypothesis) {
   return c;
 }
 
+// Row N9b: the report job. The same masked answer, then the dataset version and missingness (counts only), rendered as one HTML string.
+// cascade-report.js requires this file (for answer), so it is loaded when the job runs, not at load time.
+async function report(events, patients, hypothesis, { db, batch }) {
+  const out = answer(events, patients, hypothesis);
+  const [dataset, miss] = await Promise.all([datasetVersion(db, batch), missingness(db, batch)]);
+  const html = require('./cascade-report').renderReport(out, { batch, dataset, missingness: miss });
+  return { label: out.label, answer_state: out.answer_state, hypothesis_hash: out.hypothesis_hash, html };
+}
+
 // The job: read the batch one patient bucket at a time (progress n of N, cancel between buckets), then run the same answer() as the sync route.
 // Only the read is chunked here: the alternative orders and strata still need every event, so they run in the last step on what was read.
 // The code locations of an error (file:line:column of each frame, never the message), so a failure can be found without logging record values.
@@ -90,7 +101,7 @@ async function runTestJob({ registry, id, db, batch, hypothesis, busy, logger, b
     registry.progress(id, { done: buckets, step: 'analyze' });
     await new Promise((resolve) => setImmediate(resolve));
     if (registry.shouldStop(id)) return;
-    const out = compute(events, patients, hypothesis);
+    const out = await compute(events, patients, hypothesis, { db, batch });   // compute may be async (the report reads the dataset version and missingness)
     if (!save) { registry.finish(id, { batch, ...out }); return; }
     registry.progress(id, { done: buckets + 1, step: 'save' });
     if (registry.shouldStop(id)) return;               // the write below cannot be cancelled once it starts
@@ -157,6 +168,7 @@ function register(app, { getReadonly = () => null, getPool = () => null, logger 
   startJob('/api/cascade/test/start', 'cascade-test', answer);
   startJob('/api/cascade/examples/start', 'cascade-examples', examples);
   startJob('/api/cascade/save/start', 'cascade-save', answer, true);
+  startJob('/api/cascade/report/start', 'cascade-report', report);
 }
 
-module.exports = { EXAMPLE_CAP, JOB_STEPS, SAVE_STEPS, whereOf, answer, examples, runTestJob, register };
+module.exports = { EXAMPLE_CAP, JOB_STEPS, SAVE_STEPS, whereOf, answer, examples, report, runTestJob, register };

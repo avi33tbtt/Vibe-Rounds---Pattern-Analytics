@@ -32,6 +32,9 @@ const TABLE = [
   ['POST', '/api/cascade/save/start/', 'patterns:run'],
   ['POST', '/api/cascade/save', 'app:access'],              // the sync route is gone (PJ12d)
   ['POST', '/api/cascade/examples', 'app:access'],              // the sync route is gone (PJ12c)
+  ['POST', '/api/cascade/report/start', 'patterns:run'],
+  ['POST', '/api/cascade/report/start/', 'patterns:run'],
+  ['POST', '/api/cascade/report', 'app:access'],              // no sync report route (N9b)
   ['POST', '/api/cascade/examples/start', 'patterns:examples'],
   ['POST', '/api/cascade/examples/start/', 'patterns:examples'],
   ['POST', '/api/cascade/test/start/', 'patterns:run'],
