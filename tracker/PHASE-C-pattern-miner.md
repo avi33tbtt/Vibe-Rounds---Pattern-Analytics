@@ -4,7 +4,6 @@ Status: **OPEN** (waits for "start phase C"). Rules: `TRACKER.md`. Ref files: `P
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| C11h | C11c, C11d, C11e, C11f, C11g | S | `run.js` part 7 and `--selftest`: `runDiscovery` as a job (chunks, progress n of N, cancel, owner-only masked result), run record start to finish, total test count | TODO |  | §5.2, rule 10 | uses `jobs.js`, `chunked.js` |
 | C12 | C11 | M | Routes `POST /api/discover`, `GET /api/runs`, `/api/runs/:id`; permission, audit, test | TODO |  | §10 | one endpoint family |
 | C13 | C12 | S | Discover tab part 1: batch, kind, scope, parameters with demo-value banner, run and progress | TODO |  | §8 |  |
 | C14 | C13 | M | Discover tab part 2: candidates list, evidence card with counts, drill-down to source records, small-cell display | TODO |  | §8 |  |

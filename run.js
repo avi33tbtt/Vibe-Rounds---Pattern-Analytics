@@ -31,6 +31,12 @@
 // source: { dictionary, pairCounts(pair) } as for runAssociation, and outlierItems(outlierParams) => [{ id, value, unit }] (one per patient; only when the outlier block is given). Pairs: candidates() at the lowest min_exposed of the unexpected and rare blocks (opts.max_candidates caps, opts.scope narrows); each pair is counted once for both lists.
 // unexpected: applyCellRule (PD-10) then rankUnexpected (Fisher p, BH q over all tested pairs, residual and q cuts, cap); its tests is the m for finishRun. rare: rareCombinations on the raw counts (no p, no q). outlier: patientOutliers. Each kept item then goes through applyAnomalyCellRule / patientOutliers masking (default mask true; false is the owner's view).
 // Nothing here is a finding: result is always 'needs_investigation' (PD-9), and no kind has a supported or unsupported status. Returns { kind: 'anomaly', result, tests, unexpected, rare, outliers, candidates } with a list present only when its block was run (null otherwise).
+// Row C11h: runDiscovery(job) is the whole run as ONE job (TRACKER rule 10; the caller makes it with registry.create({ owner, kind: 'discovery', steps: JOB_STEPS, total: discoveryTotal(params) }) and does not await it).
+// job: { registry (jobs.js), id, db (owner pool: writes pa_run), readDb (read-only pool for the dataset version, default db), run: { batches, algorithm, algo_version, run_by, kind? }, params (the readRunParams result), source (one object with everything the kinds ask for), targets: { temporal, rate }, scope, version (a cached dataset version, or a test), logger }.
+// Steps: start (the run record: startRun reads the dataset version, the heavy part), discover (one chunk per kind group, through chunked.js runChunked: progress n of N, a yield between chunks, cancel between chunks and between pairs), finish (finishRun sets n_tests once).
+// Kind groups, in this order: association, sequence, temporal, rate, anomaly (unexpected, rare and outlier share one pass of counts). n_tests is the sum of the tests of the groups: the m of each group's own multiple-testing step, stored with the run.
+// The result is MASKED always (small cells '<5', no ids, no raw counts, no patient values): { run_id, batches, kinds, demo_values, changed, n_tests, results: { <group>: runner result } }. The owner's unmasked detail is a later row, behind its own permission. The partial holds counts only: groups done of N and tests so far.
+// A run that is cancelled or fails stays unfinished in pa_run (append-only: no n_tests, no finished_at) and the job says cancelled or failed with a plain code (BAD_RUN for refused input, DISCOVERY_FAILED otherwise); the log gets the code, never the message (it can quote record values).
 // Self-test: node run.js --selftest
 'use strict';
 
@@ -283,7 +289,55 @@ async function runAnomaly(source, params, opts) {
   return { kind: 'anomaly', result: 'needs_investigation', tests: unexpected ? unexpected.tests : 0, unexpected, rare, outliers, candidates };
 }
 
-module.exports = { KINDS, DEMO_PARAMS, DATA_SPECIFIC, readRunParams, startRun, finishRun, getRun, runOf, RUN_KINDS, runAssociation, runSequence, runTemporal, runRates, runAnomaly };
+const JOB_STEPS = Object.freeze(['start', 'discover', 'finish']);
+const GROUPS = Object.freeze({ association: ['association'], sequence: ['sequence'], temporal: ['temporal'], rate: ['rate'], anomaly: ['unexpected', 'rare', 'outlier'] });
+const groupsOf = (kinds) => Object.keys(GROUPS).filter((g) => GROUPS[g].some((k) => kinds.includes(k)));
+const discoveryTotal = (params) => groupsOf(isObj(params) && Array.isArray(params.kinds) ? params.kinds : []).length + 2;   // start, one per group, finish
+
+async function runDiscovery(job) {
+  const { registry, id, db, run, params, source, targets, scope, logger = console } = isObj(job) ? job : {};
+  const { runChunked } = require('./chunked');
+  try {
+    if (!isObj(params) || !Array.isArray(params.kinds) || !isObj(params.params)) bad('params must be the result of readRunParams');
+    const groups = groupsOf(params.kinds), total = groups.length + 2, stop = () => registry.shouldStop(id);
+    if (!registry.progress(id, { done: 0, total, step: 'start' })) return;
+    const record = await startRun(db, { kind: 'discovery', ...run, params }, { readDb: job.readDb, version: job.version });
+    if (stop()) return;
+    if (!registry.progress(id, { done: 1, step: 'discover' })) return;
+    const mask = true, o = (extra) => ({ mask, scope, isCancelled: stop, ...extra });
+    const P = params.params, T = isObj(targets) ? targets : {};
+    const RUNNERS = {
+      association: () => runAssociation(source, P.association, o()),
+      sequence: () => runSequence(source, P.sequence, o()),
+      temporal: () => runTemporal(source, P.temporal, o({ targets: T.temporal })),
+      rate: () => runRates(source, P.rate, o({ targets: T.rate })),
+      anomaly: () => runAnomaly(source, Object.fromEntries(GROUPS.anomaly.filter((k) => P[k]).map((k) => [k, P[k]])), o())
+    };
+    let doneGroups = 0, tests = 0;
+    const r = await runChunked({
+      buckets: groups.length, shouldStop: stop, merge: (acc, x) => ({ ...(acc || {}), ...x }),
+      onProgress: (p) => { registry.progress(id, { done: 1 + p.done, step: 'discover' }); },
+      work: async (b) => {
+        const g = groups[b], out = await RUNNERS[g]();
+        doneGroups += 1; tests += out.tests || 0;
+        registry.partial(id, { groups_done: doneGroups, groups_total: groups.length, tests });
+        return { [g]: out };
+      }
+    });
+    if (r.stopped) return;                                   // cancelled or stalled: the registry already holds the state
+    registry.progress(id, { done: total - 1, step: 'finish' });
+    if (stop()) return;
+    const results = r.result || {}, n = Object.values(results).reduce((sum, x) => sum + (x.tests || 0), 0);
+    await finishRun(db, record.id, n);
+    registry.finish(id, { run_id: record.id, batches: record.batches, kinds: params.kinds, demo_values: params.demo_values, changed: params.changed, n_tests: n, results });
+  } catch (e) {
+    if (e && e.code === 'cancelled') return;                 // a runner saw the cancel between pairs
+    logger.error('Discovery job failed:', (e && e.code) || (e && e.name));
+    registry.fail(id, e && e.code === 'invalid' ? 'BAD_RUN' : 'DISCOVERY_FAILED');
+  }
+}
+
+module.exports = { KINDS, DEMO_PARAMS, DATA_SPECIFIC, readRunParams, startRun, finishRun, getRun, runOf, RUN_KINDS, runAssociation, runSequence, runTemporal, runRates, runAnomaly, runDiscovery, discoveryTotal, JOB_STEPS };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -313,6 +367,15 @@ if (require.main === module && process.argv.includes('--selftest')) {
     const an = await runAnomaly({ dictionary: async () => dict, pairCounts: async () => cnt.x }, readRunParams(['unexpected', 'rare'], {}).params);
     assert.deepStrictEqual([an.kind, an.result, an.tests, an.unexpected.items.length, an.rare.listed, an.outliers], ['anomaly', 'needs_investigation', 3, 3, 0, null]);
     await assert.rejects(runAnomaly({ dictionary: async () => dict, pairCounts: async () => cnt.x }, {}), /at least one/);
+    const { createJobs } = require('./jobs'), reg = createJobs(), calls = [];
+    const pp = readRunParams(['association', 'sequence'], {});
+    const jdb = { query: async (sql, v) => { calls.push(sql.split(' ')[0]); return sql.startsWith('INSERT') ? { rows: [{ id: '9', kind: v[0], batches: JSON.parse(v[1]), dataset_version: JSON.parse(v[2]), algorithm: v[3], algo_version: v[4], params: JSON.parse(v[5]), n_tests: null, started_at: new Date(0), finished_at: null, run_by: v[6] }] } : { rows: [{ id: '9', kind: 'discovery', batches: ['demo'], dataset_version: [], algorithm: 'm', algo_version: '1', params: {}, n_tests: v[1], started_at: new Date(0), finished_at: new Date(1), run_by: 'sita' }] }; } };
+    const jid = reg.create({ owner: 'sita', kind: 'discovery', steps: JOB_STEPS, total: discoveryTotal(pp) });
+    const seqRow = { n: 100, both_present: 40, a_then_b: 30, b_then_a: 6, same_day: 2, neither: 2, no_time: 0, kind_mismatch: 0, too_coarse: 0 };
+    await runDiscovery({ registry: reg, id: jid, db: jdb, run: { batches: ['demo'], algorithm: 'm', algo_version: '1', run_by: 'sita' }, params: pp, version: async (d, b) => ({ batch: b, counts: {}, hash: 'h' }), logger: { error() {} },
+      source: { dictionary: async () => dict, pairCounts: async () => cnt.x, seqCounts: async () => seqRow } });
+    const jr = reg.get(jid, 'sita');
+    assert.deepStrictEqual([jr.state, jr.done, jr.total, jr.result.n_tests, jr.result.run_id, calls, reg.get(jid, 'other')], ['done', 4, 4, 6, '9', ['INSERT', 'UPDATE'], null]);
     console.log('run.js self-test ok');
   })().catch((e) => { console.error(e); process.exitCode = 1; });
 }
