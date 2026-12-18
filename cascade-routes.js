@@ -10,6 +10,7 @@ const { BATCHES_SQL } = require('./elements-routes');
 const { validateHypothesis, hypothesisHash, describe, LABELS } = require('./cascade-def');
 const { loadBatch, runCascade } = require('./cascade-test');
 const { answerState } = require('./cascade-state');
+const { stratify } = require('./cascade-strata');
 const { strength, compareOrders, hide, MIN_CELL, LIMITS } = require('./cascade-strength');
 
 const hideAll = (o) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, hide(v)]));
@@ -36,6 +37,7 @@ function answer(events, patients, hypothesis) {
     intervals: { patients: hide(run.intervals.patients), gaps: run.intervals.gaps.map(maskGap), span: maskGap(run.intervals.span) },
     strength: strength(run, { mask: true }),
     alternative_orders: compareOrders(events, patients, hypothesis, { mask: true }),
+    strata: stratify(events, patients, hypothesis, { mask: true }),   // crude beside strata (PD-33, row N12)
     limitations: [...LIMITS, 'Finding the sequence shows neither cause nor clinical usefulness.', 'Changing the definition after seeing results makes a new version.']
   };
 }
