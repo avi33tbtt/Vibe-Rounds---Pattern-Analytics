@@ -1,10 +1,11 @@
-// Row C5a tests: the order classifier and the tally (pure), plus the planted fixture's obesity then HTN order. Run: node --test test/miner-seq.test.js
+// Rows C5a and C5b tests: the order classifier and the tally (pure), the planted fixture's obesity then HTN order, and the count SQL (fake pool; PostgreSQL part needs SMOKE_DATABASE_URL).
+// Run: node --test test/miner-seq.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { classifyOrder, tallyOrder, dayNumber, CLASSES } = require('../miner-seq');
+const { classifyOrder, tallyOrder, dayNumber, seqCountsQuery, seqCountsOf, seqCounts, CLASSES } = require('../miner-seq');
 
 const at = (t, kind = 'onset', precision = 'day') => ({ t, kind, precision });
 const inst = (t, kind = 'onset') => at(t, kind, 'instant');
@@ -100,4 +101,98 @@ test('planted fixture: obesity then HTN within 10 years is A then B in all 12 pa
   assert.strictEqual(t.b_then_a, X.order_obesity_before_htn.htn_first);
   assert.strictEqual(t.same_day, X.order_obesity_before_htn.same_time);
   assert.strictEqual(classifyOrder(ob.get('pp38') || null, ht.get(X.missing_date.patient), { window_days: 3650 }), 'no_time');
+});
+
+// ---- C5b: count SQL ----
+const PAIR = { a: { system: 'S', code: 'a' }, b: { system: 'T', code: 'b' } };
+const RUN = { window_days: 30 };
+const row = (o = {}) => ({ n: 10, both_present: 6, a_then_b: 2, b_then_a: 1, same_day: 1, neither: 1, no_time: 1, kind_mismatch: 0, too_coarse: 0, ...o });
+
+test('C5b: one parameterised SELECT on the batch table; codes and window are values, never text in the SQL', () => {
+  const q = seqCountsQuery('demo_1', { a: { system: 'http://x.org/s', code: "a'; DROP TABLE y;--" }, b: PAIR.b }, RUN);
+  assert.deepStrictEqual(q.values, ['http://x.org/s', "a'; DROP TABLE y;--", 'T', 'b', 30]);
+  assert.ok(q.text.includes('FROM cce_demo_1') && /\$1/.test(q.text) && /\$5::int/.test(q.text));
+  assert.ok(!/INSERT|UPDATE|DELETE|DROP|TRUNCATE|ALTER|CREATE/i.test(q.text) && !q.text.includes('DROP TABLE') && !q.text.includes('http://x.org'));
+  assert.ok(q.text.trimStart().startsWith('WITH') && !q.text.includes(';'));
+});
+
+test('C5b: only counts leave the database: the answer columns are the nine counts, no patient, date or code', () => {
+  const q = seqCountsQuery('demo', PAIR, RUN);
+  const last = q.text.slice(q.text.lastIndexOf('SELECT (SELECT count(*)'));
+  const cols = [...last.matchAll(/ AS (\w+)/g)].map((m) => m[1]);
+  assert.deepStrictEqual(cols, ['n', 'both_present', ...CLASSES]);
+});
+
+test('C5b: same rules as C5a in the SQL: order of checks, day precision, inclusive window', () => {
+  const t = seqCountsQuery('demo', PAIR, RUN).text;
+  const at = (w) => t.indexOf(w);
+  assert.ok(at("'no_time'") < at("'kind_mismatch'") && at("'kind_mismatch'") < at("'too_coarse'") && at("'too_coarse'") < at("'same_day'") && at("'same_day'") < at("'neither'"));
+  assert.ok(t.includes('left(tb, 10)::date') && t.includes('> $5::int') && !t.includes('>= $5'));
+});
+
+test('C5b: bad batch, pair, value rule, pair window or window_days are refused', () => {
+  const bads = [() => seqCountsQuery('x; DROP TABLE y', PAIR, RUN), () => seqCountsQuery('', PAIR, RUN), () => seqCountsQuery('demo', null, RUN), () => seqCountsQuery('demo', { a: PAIR.a }, RUN),
+    () => seqCountsQuery('demo', { a: PAIR.a, b: PAIR.a }, RUN), () => seqCountsQuery('demo', { ...PAIR, window: { days: 30 } }, RUN),
+    () => seqCountsQuery('demo', { a: { ...PAIR.a, value_rule: { op: '>=', value: 1 } }, b: PAIR.b }, RUN), () => seqCountsQuery('demo', { a: PAIR.a, b: { ...PAIR.b, min_episodes: 2 } }, RUN),
+    () => seqCountsQuery('demo', PAIR), () => seqCountsQuery('demo', PAIR, {}), () => seqCountsQuery('demo', PAIR, { window_days: 0 }), () => seqCountsQuery('demo', PAIR, { window_days: '30' })];
+  for (const f of bads) assert.throws(f, (e) => e.code === 'invalid');
+});
+
+test('C5b: seqCountsOf checks whole numbers, that the classes add up, and that both_present is not above n', () => {
+  assert.deepStrictEqual(seqCountsOf(row()), row());
+  assert.strictEqual(seqCountsOf(row({ n: '10', a_then_b: '2' })).a_then_b, 2);   // pg may hand back text
+  for (const x of [null, row({ a_then_b: 3 }), row({ n: 5 }), row({ n: -1 }), row({ same_day: 1.5 }), row({ no_time: undefined }), row({ too_coarse: 'x' })]) assert.throws(() => seqCountsOf(x), (e) => e.code === 'invalid');
+});
+
+test('C5b: seqCounts runs the query on the pool it is given and returns only the counts', async () => {
+  const calls = [], db = { query: async (text, values) => { calls.push({ text, values }); return { rows: [{ ...row(), patient: 'p1', t: '2018-01-01' }] }; } };
+  const r = await seqCounts(db, 'demo', PAIR, RUN);
+  assert.deepStrictEqual(r, row());
+  assert.strictEqual(calls.length, 1); assert.deepStrictEqual(calls[0].values, ['S', 'a', 'T', 'b', 30]);
+});
+
+test('C5b: the module opens no connection, file or network by itself (the pool is passed in)', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'miner-seq.js'), 'utf8').split('\n').filter((l) => !l.startsWith('//')).join('\n');
+  assert.ok(!/require\('(pg|fs|http|https|child_process)'\)|fetch\(/.test(src));
+});
+
+// PostgreSQL: needs SMOKE_DATABASE_URL (a throwaway database). The same rows go to the SQL and to classifyOrder; the two must agree class by class.
+const url = process.env.SMOKE_DATABASE_URL;
+if (!url) console.log('SKIP miner-seq PG: SMOKE_DATABASE_URL is not set, the sequence count SQL was not checked on PostgreSQL.');
+test('C5b on PostgreSQL: the counts equal classifyOrder over the first A and first B of every patient that has both', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+  const { Pool } = require('pg');
+  const pool = new Pool({ connectionString: url });
+  const A = { system: 'S', code: 'a' }, B = { system: 'T', code: 'b' };
+  // [patient, element, t, kind, precision]; t null = no time
+  const R = (p, e, t, kind = 'onset', prec = 'day') => [p, e, t, kind, t === null ? null : prec];
+  const rows = [
+    R('p01', 'a', '2018-01-01'), R('p01', 'b', '2018-01-10'),                                                  // a_then_b
+    R('p02', 'a', '2018-01-10'), R('p02', 'b', '2018-01-01'),                                                  // b_then_a
+    R('p03', 'a', '2018-03-05'), R('p03', 'b', '2018-03-05T23:00:00.000Z', 'onset', 'instant'),                // same_day
+    R('p04', 'a', '2018-01-01'), R('p04', 'b', '2018-06-01'),                                                  // neither (too far)
+    R('p05', 'a', null), R('p05', 'b', '2018-01-01'),                                                          // no_time
+    R('p06', 'a', '2018-01-01', 'onset'), R('p06', 'b', '2018-01-02', 'effective'),                            // kind_mismatch
+    R('p07', 'a', '2018-01-01', 'onset', 'month'), R('p07', 'b', '2018-01-20'),                                // too_coarse
+    R('p08', 'a', '2018-05-01'), R('p08', 'a', '2018-01-01'), R('p08', 'a', null), R('p08', 'b', '2018-01-31'), R('p08', 'b', '2019-01-01'), // first A is Jan 1 (earlier row wins), exactly 30 days: a_then_b
+    R('p09', 'a', '2018-01-01'),                                                                               // only A: not classified
+    R('p10', 'b', '2018-01-01'),                                                                               // only B: not classified
+    R('p11', 'z', '2018-01-01'),                                                                               // neither element
+    R('unknown', 'a', '2018-01-01'), R('unknown', 'b', '2018-01-02'), ['', 'a', '2018-01-01', 'onset', 'day'], [null, 'b', '2018-01-01', 'onset', 'day'], // not patients
+    R('p12', 'a', '2018-02-01'), R('p12', 'b', '2018-01-02'),                                                  // 30 days back: b_then_a
+    R('p13', 'a', '2018-02-01'), R('p13', 'b', '2018-01-01')                                                   // 31 days back: neither
+  ];
+  const by = (p, e) => rows.filter((r) => r[0] === p && r[1] === e && r[0] !== null);
+  const firstOf = (list) => { const d = list.filter((r) => r[2] !== null).sort((x, y) => (x[2].slice(0, 10) < y[2].slice(0, 10) ? -1 : x[2].slice(0, 10) > y[2].slice(0, 10) ? 1 : x[2] < y[2] ? -1 : x[2] > y[2] ? 1 : 0)); const r = d[0] || list[0]; return { t: r[2], kind: r[3], precision: r[4] }; };
+  try {
+    await pool.query('DROP TABLE IF EXISTS cce_c5btest');
+    await pool.query('CREATE TABLE cce_c5btest (patient text, system text, code text, t text, t_kind text, t_precision text)');
+    for (const [p, e, t, k, pr] of rows) await pool.query('INSERT INTO cce_c5btest VALUES ($1, $2, $3, $4, $5, $6)', [p, e === 'b' ? 'T' : 'S', e, t, k, pr]);
+    const got = await seqCounts(pool, 'c5btest', { a: A, b: B }, RUN);
+    const patients = [...new Set(rows.map((r) => r[0]).filter((p) => p && p !== 'unknown'))];
+    const want = tallyOrder(patients.filter((p) => by(p, 'a').length && by(p, 'b').length).map((p) => classifyOrder(firstOf(by(p, 'a')), firstOf(by(p, 'b')), RUN)));
+    assert.strictEqual(got.n, patients.length);
+    assert.strictEqual(got.both_present, want.n);
+    for (const k of CLASSES) assert.strictEqual(got[k], want[k], k);
+    assert.deepStrictEqual(CLASSES.map((k) => got[k]), [2, 2, 1, 2, 1, 1, 1]);   // a_then_b (p01, p08), b_then_a (p02, p12), same_day (p03), neither (p04, p13), no_time (p05), kind_mismatch (p06), too_coarse (p07)
+  } finally { await pool.query('DROP TABLE IF EXISTS cce_c5btest').catch(() => {}); await pool.end(); }
 });
