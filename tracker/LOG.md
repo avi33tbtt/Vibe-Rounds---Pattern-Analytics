@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-18 | PP4 | pushed direct | population-delete.js: plan() dry run (masked counts, runs not recorded) + append-only population_deleted tombstone; 4 tests incl. PostgreSQL pass. Next: PP5. |
 | 2026-12-18 | PP0 | pushed direct | Owner accepted PD-35 (delete keeps patterns, evidence, tombstone). DECISIONS.md updated; PP4 to PP8 unblocked. Next: PP4. |
 | 2026-12-18 | PP3 | pushed direct | index.html: Populations tab with list and detail panel (masked counts, text only); import clears the element cache and details; 6 UI tests pass. Next: PJ4 (PP4 to PP8 wait for PP0). |
 | 2026-12-18 | PP2 | pushed direct | GET /api/populations/:key: masked counts per code system, time kinds, stored hash; used_by says not recorded (C11). Fixed COLLATE bug found on PostgreSQL. Next: PP3. |
@@ -12,4 +13,3 @@
 | 2026-12-18 | PJ3 | pushed direct | jobs-routes.js: GET /api/jobs/:id and POST cancel, owner only (404 for others), audited job.view/job.cancel with counts only; 6 tests pass. Next: PJ4. |
 | 2026-12-18 | PJ2 | pushed direct | chunked.js: patient-bucket chunks with yield, progress, stop and merged counts; JS and SQL bucket split; equals unchunked incl. distinct patients; 8 tests pass incl. PostgreSQL. Next: PJ3. |
 | 2026-12-18 | PJ1 | pushed direct | jobs.js: in-memory registry: n of N with declared steps (no free text), masked partials, cancel, TTL, stall, owner only, caps, lost after restart; 7 tests pass. Next: PJ2. |
-| 2026-12-18 | PF9 | pushed direct | Elements routes serve from the stored summary only when its hash is current, else live; reply has cached and computed_at; unreadable summary falls back. PostgreSQL test pass. PF done. |
