@@ -43,3 +43,53 @@ test('a pair that failed the small-cell rule, or anything else, is refused: no c
   assert.throws(() => pairExpected(null), /small-cell/);
   assert.throws(() => pairExpected({ ok: true, cells: { a: 5, b: -1, c: 5, d: 5 } }), /whole numbers/);
 });
+
+// ---- Row C9b: rankUnexpected ----
+const { rankUnexpected } = require('../miner-anomaly');
+const { fisherExact, bhFdr } = require('../stats');
+const mk = (k, ...c) => ({ pair: k, rule: ready(...c) });
+const P = { min_residual: 2, q_max: 0.05, max_items: 10 };
+const set = () => [mk('w', 10, 20, 20, 40), mk('lo', 5, 5, 5, 200), mk('less', 5, 35, 35, 25), mk('more', 30, 10, 10, 50), mk('small', 2, 28, 5, 45)];
+
+test('rank: abs residual high to low, low_expected listed after the others even with a larger residual; weak and untested pairs left out', () => {
+  const r = rankUnexpected(set(), P);
+  assert.deepStrictEqual(r.items.map((i) => i.key), ['more', 'less', 'lo']);
+  assert.deepStrictEqual(r.items.map((i) => i.low_expected), [false, false, true]);
+  assert.ok(Math.abs(r.items[0].residual - 3.5) < 1e-12 && Math.abs(r.items[1].residual + 2.75) < 1e-12);
+  assert.deepStrictEqual([r.items[0].direction, r.items[1].direction, r.kept, r.truncated], ['more', 'less', 3, false]);
+});
+
+test('tests counts only pairs that passed the small-cell rule; the untested are listed with reasons and do not change q', () => {
+  const r = rankUnexpected(set(), P), without = rankUnexpected(set().slice(0, 4), P);
+  assert.strictEqual(r.tests, 4);
+  assert.deepStrictEqual([r.untested.length, r.untested[0].key, r.untested[0].reasons.includes('small_cell')], [1, 'small', true]);
+  assert.deepStrictEqual(r.items.map((i) => i.q), without.items.map((i) => i.q));
+});
+
+test('p is Fisher exact and q is Benjamini-Hochberg over every tested pair, kept or not', () => {
+  const r = rankUnexpected(set(), { min_residual: 0, q_max: 1, max_items: 10 });
+  const tables = [[10, 20, 20, 40], [5, 5, 5, 200], [5, 35, 35, 25], [30, 10, 10, 50]];
+  const ps = tables.map((t) => fisherExact(...t)), qs = bhFdr(ps), byKey = { w: 0, lo: 1, less: 2, more: 3 };
+  for (const i of r.items) { assert.strictEqual(i.p, ps[byKey[i.key]]); assert.strictEqual(i.q, qs[byKey[i.key]]); }
+  assert.ok(rankUnexpected([mk('more', 30, 10, 10, 50)], P).items[0].q === ps[3]);   // one test: q equals p
+});
+
+test('thresholds: min_residual and q_max both cut; ties in residual go by key; the cap says it truncated', () => {
+  assert.deepStrictEqual(rankUnexpected(set(), { ...P, min_residual: 3 }).items.map((i) => i.key), ['more', 'lo']);
+  assert.strictEqual(rankUnexpected(set(), { ...P, q_max: 1e-300 }).items.length, 0);
+  const twin = rankUnexpected([mk('b2', 30, 10, 10, 50), mk('b1', 30, 10, 10, 50)], P);
+  assert.deepStrictEqual(twin.items.map((i) => i.key), ['b1', 'b2']);
+  const cap = rankUnexpected(set(), { ...P, max_items: 2 });
+  assert.deepStrictEqual([cap.items.length, cap.kept, cap.truncated], [2, 3, true]);
+});
+
+test('pairs as { a, b } objects get an order-free key; bad params and bad items are refused; input is not changed', () => {
+  const pair = { a: { system: 'S', code: 'z' }, b: { system: 'S', code: 'a' } };
+  assert.strictEqual(rankUnexpected([{ pair, rule: ready(30, 10, 10, 50) }], P).items[0].key, 'S|a~S|z');
+  const input = set(), copy = JSON.parse(JSON.stringify(input));
+  rankUnexpected(input, P); assert.deepStrictEqual(input, copy);
+  assert.throws(() => rankUnexpected(input, { ...P, q_max: 0 }), /q_max/);
+  assert.throws(() => rankUnexpected(input, { ...P, max_items: 0 }), /max_items/);
+  assert.throws(() => rankUnexpected(input, { q_max: 0.05, max_items: 5 }), /min_residual/);
+  assert.throws(() => rankUnexpected([{ pair: 'x' }], P), /rule/);
+});
