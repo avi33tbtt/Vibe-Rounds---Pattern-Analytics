@@ -11,6 +11,8 @@ const panel = html.slice(html.indexOf('<!-- BEGIN:cascade -->'), html.indexOf('<
 const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes("'tc-batch'"));
 const S = 'http://snomed.info/sct';
 
+const elementDataBlock = html.slice(html.indexOf('/* BEGIN:element-data */'), html.indexOf('/* END:element-data */'));
+
 // A very small stand-in for the DOM: only what the tab's script uses.
 class Node {
   constructor() { this.children = []; this.on = {}; this.value = ''; this.text = ''; this.hidden = false; this.disabled = false; }
@@ -22,20 +24,23 @@ class Node {
 }
 const tick = () => new Promise((r) => setImmediate(r));
 function page(reply) {
-  const ids = {}, sent = [];
+  const ids = {}, sent = [], urls = [];
   const document = { getElementById: (id) => ids[id] || (ids[id] = new Node()), createElement: () => new Node() };
   const fetch = async (url, opts) => {
     if (url === '/api/elements/batches') return { ok: true, json: async () => ({ batches: ['demo'] }) };
-    if (url.startsWith('/api/elements?')) return { ok: true, json: async () => ({ elements: ['1', '2', '3'].map((code) => ({ system: S, code, display: `c${code}` })), missingness: [{ resource: 'Condition', total: 30, no_time: 2, no_code: 0, numeric_values: 0, no_unit: 0 }] }) };
+    if (url.startsWith('/api/elements/missingness?')) { urls.push(url); return { ok: true, json: async () => ({ missingness: [{ resource: 'Condition', total: 30, no_time: 2, no_code: 0, numeric_values: 0, no_unit: 0 }] }) }; }
+    if (url.startsWith('/api/elements?')) { urls.push(url); return { ok: true, json: async () => ({ elements: ['1', '2', '3'].map((code) => ({ system: S, code, display: `c${code}` })) }) }; }
     sent.push({ url, body: JSON.parse(opts.body) });
     return reply();
   };
-  vm.runInNewContext(script, { document, fetch });
+  const ctx = vm.createContext({ document, fetch, Promise, Date, JSON, Object, encodeURIComponent, window: {} });
+  vm.runInContext(elementDataBlock, ctx);   // the shared cache the tab reads through (PF5a)
+  vm.runInContext(script, ctx);
   const $ = document.getElementById;
   // row n of a list: [title, code label, op label, value label, unit label, episodes label, remove]
   const set = (list, n, i, v) => { const c = $(list).children[n].children[i].children[0]; c.value = v; c.on.input(); };
   const open = async () => { $('tab-cascade').on.click(); for (let i = 0; i < 4; i++) await tick(); };
-  return { $, sent, set, open };
+  return { $, sent, urls, set, open };
 }
 const key = (code) => JSON.stringify([S, code]);
 
@@ -159,4 +164,13 @@ test('a refused examples request says so in plain words', async () => {
   const p = await shown(403, { success: false, error: 'Your role is not allowed to do this.' });
   assert.match(p.$('tc-ex-status').textContent, /Only an administrator/);
   assert.strictEqual(p.$('tc-examples').children.length, 0);
+});
+
+test('PF5b: the tab asks for the dictionary and missingness parts, never the whole answer, and quality rows still show', async () => {
+  const p = page();
+  await p.open();
+  assert.deepStrictEqual(p.urls.slice().sort(), ['/api/elements/missingness?batch=demo', '/api/elements?batch=demo&parts=dictionary']);
+  assert.strictEqual(p.$('tc-steps').children.length, 2);
+  assert.match(p.$('tc-steps').children[0].textContent, /c1 \(sct 1\)/);
+  assert.ok(!/fetch\('\/api\/elements/.test(script));
 });

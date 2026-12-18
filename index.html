@@ -675,15 +675,17 @@ window.ElementData = (function () {
     buttons();
   }
   function refill() { rows.cohort.concat(rows.steps).forEach(function (r) { fillElements(r.code); }); changed(); }
-  function read(r) { return r.ok ? r.json() : Promise.reject(r); }
   function loadElements() {
     var mine = ++latest;
     elements = []; missingness = []; refill();
     if (!pick.value) return;
     status.textContent = 'Loading codes...';
-    fetch('/api/elements?batch=' + encodeURIComponent(pick.value), { credentials: 'same-origin' }).then(read).then(function (j) {
+    // PF5b: codes come from the shared dictionary part, quality rows from the missingness part (own request, never the whole answer)
+    window.ElementData.missingness(pick.value).then(function (j) {
+      if (mine === latest) missingness = j.missingness || [];
+    }).catch(function () {});
+    window.ElementData.dictionary(pick.value).then(function (j) {
       if (mine !== latest) return;
-      missingness = j.missingness || [];
       var seen = {};
       j.elements.forEach(function (e) {
         if (!e.system || !e.code) return;
@@ -698,7 +700,7 @@ window.ElementData = (function () {
   }
   function load() {
     var keep = pick.value;
-    fetch('/api/elements/batches', { credentials: 'same-origin' }).then(read).then(function (j) {
+    window.ElementData.batches().then(function (j) {
       pick.textContent = '';
       j.batches.forEach(function (b) { option(pick, b, b); });
       pick.value = j.batches.indexOf(keep) >= 0 ? keep : j.batches[0] || '';
