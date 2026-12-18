@@ -179,3 +179,4 @@
 | 2026-12-19 | C7d | pushed direct | applyTemporalCellRule: insufficient_data under min pairs (min 5); counts under 5 masked, totals and statistics hidden with them. 6 tests. C7 done. Next: C8. |
 | 2026-12-19 | C8b | pushed direct | rateQuery: one SELECT, aggregates only; rateSummaryOf (shared rateStats), rates. Fake-pool tests; PG test equals eventWindows+eventRates (PG16). Next: C8c. |
 | 2026-12-19 | C8c | pushed direct | applyRateCellRule: insufficient_data (unusable dates, too few usable); counts under 5 masked, totals and statistics hidden. 7 tests. Next: C9 (M, split). |
+| 2026-12-19 | C9 split | pushed direct | Tracker only: C9 (M) split into C9a expected and residual, C9b ranking, C9c rare combinations, C9d small-cell rule, C9e planted test (all S). Next: C9a. |

@@ -4,7 +4,6 @@ Status: **OPEN** (waits for "start phase C"). Rules: `TRACKER.md`. Ref files: `P
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| C11d | C4, C11b | S | `run.js` part 3: `runAssociation(source, params)`: candidates, counts from an injected `source`, `applyCellRule`, `assocStats`, `adjustRun`, `assignStatus`; returns items and `tests`; planted-fixture test | TODO |  | §5.2 | no database in the runner; counts only |
 | C11e | C6, C11b | S | `run.js` part 4: `runSequence(source, params)` on the same pattern (order counts, cell rule, `seqStats`, q across tested pairs, `seqStatus`); tests | TODO |  | §5.2 | planted order test |
 | C11f | C7, C8, C11b | S | `run.js` part 5: `runTemporal` and `runRates` (pre/post change, event rate) with injected summaries and each kind's cell rule; tests | TODO |  | §5.2 | anchor and window from params |
 | C11g | C9, C10, C11d | S | `run.js` part 6: `runAnomaly`: `rankUnexpected`, `rareCombinations`, `patientOutliers` from the association counts, masked by default; tests | TODO |  | §5.2 | needs investigation, never a finding |

@@ -11,6 +11,12 @@
 // startRun stores dataset_version = one { batch, counts, hash } per batch, from cce-quality.js datasetVersion. That reads every stored resource of the batch: HEAVY (TRACKER rule 10), so it belongs inside the run's job, never inside a request.
 // opts.readDb is the read-only pool for it (default: db), opts.version replaces the function (a cached version, or a test). All SQL is parameterised; jsonb values travel as JSON text. No patient data is stored: counts, hashes and parameters.
 // finishRun works once: a run that is already finished, or unknown, is refused (error code 'not_found'). Permission and audit belong to the routes (row C12); a run's owner is its run_by.
+// Row C11d: runAssociation(source, params, opts) is the association kind of a run. No database in the runner: it only asks an injected source for counts.
+// source: { dictionary: async () => element rows (as /api/elements gives them), pairCounts: async (pair) => { n, both, a_only, b_only, neither } } (the caller binds the batch and the read-only pool).
+// params: the association block of readRunParams (min_exposed, min_cell, q_max, lift_min, lift_max, max_candidates). opts: { scope (default all pairs), mask (default true), isCancelled(), onProgress(done, total) }.
+// Steps, in order: candidates, counts per pair, applyCellRule (PD-10), assocStats for pairs that passed, adjustRun (BH over the tested pairs), assignStatus. Returns { kind, items, tests, untested, candidates (totals, truncated flags) }.
+// tests is the number of pairs that passed the small-cell rule: the m that finishRun stores. Each item: { pair, rule, stats, q, status, reasons }. Raw counts are added only when opts.mask is false (the owner's own view); with the default, small cells show '<5' and no total is given.
+// A cancelled run (isCancelled() true between pairs) throws an error with code 'cancelled' and returns nothing partial.
 // Self-test: node run.js --selftest
 'use strict';
 
@@ -127,7 +133,30 @@ async function getRun(db, id) {
   return q.rows.length ? runOf(q.rows[0]) : null;
 }
 
-module.exports = { KINDS, DEMO_PARAMS, DATA_SPECIFIC, readRunParams, startRun, finishRun, getRun, runOf, RUN_KINDS };
+async function runAssociation(source, params, opts) {
+  const A = require('./miner-assoc'), o = isObj(opts) ? opts : {};
+  if (!isObj(source) || typeof source.dictionary !== 'function' || typeof source.pairCounts !== 'function') bad('source needs dictionary() and pairCounts(pair)');
+  if (!isObj(params)) bad('params must be the association block of readRunParams');
+  const mask = o.mask !== false;
+  const cand = A.candidates(await source.dictionary(), o.scope, params, { max_candidates: params.max_candidates });
+  const raw = [], total = cand.candidates.length;
+  for (const pair of cand.candidates) {
+    if (typeof o.isCancelled === 'function' && o.isCancelled()) { const e = new Error('run cancelled'); e.code = 'cancelled'; throw e; }
+    const counts = A.countsOf(await source.pairCounts(pair)), rule = A.applyCellRule(counts, params, { mask });
+    raw.push({ pair, counts, rule, stats: rule.ok ? A.assocStats(rule) : null });
+    if (typeof o.onProgress === 'function') o.onProgress(raw.length, total);
+  }
+  const adj = A.adjustRun(raw);
+  const items = adj.items.map((it) => {
+    const st = A.assignStatus(it, params), out = { pair: it.pair, rule: it.rule, stats: it.stats, q: it.q, status: st.status, reasons: st.reasons };
+    if (!mask) out.counts = it.counts;
+    return out;
+  });
+  const { candidates: _list, ...totals } = cand;
+  return { kind: 'association', items, tests: adj.tests, untested: adj.untested, candidates: totals };
+}
+
+module.exports = { KINDS, DEMO_PARAMS, DATA_SPECIFIC, readRunParams, startRun, finishRun, getRun, runOf, RUN_KINDS, runAssociation };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -144,6 +173,10 @@ if (require.main === module && process.argv.includes('--selftest')) {
     const run = await startRun(fake, { batches: ['demo'], algorithm: 'miner', algo_version: '1', params: r, run_by: 'sita' }, { version: async (d, b) => ({ batch: b, counts: {}, hash: 'h' }) });
     assert.deepStrictEqual([run.id, run.kind, run.finished, run.n_tests, run.dataset_version], ['7', 'discovery', false, null, [{ batch: 'demo', counts: {}, hash: 'h' }]]);
     assert.strictEqual(await getRun({ query: async () => ({ rows: [] }) }, 7), null);
+    const cnt = { x: { n: 100, both: 30, a_only: 10, b_only: 10, neither: 50 }, y: { n: 100, both: 2, a_only: 18, b_only: 10, neither: 70 } };
+    const dict = [['a', 40], ['b', 40], ['c', 20]].map(([code, patients]) => ({ resource: 'Any', system: 'S', code, display: code, count: patients, patients }));
+    const ra = await runAssociation({ dictionary: async () => dict, pairCounts: async (p) => (p.a.code === 'a' && p.b.code === 'b' ? cnt.x : cnt.y) }, DEMO_PARAMS.association);
+    assert.deepStrictEqual([ra.kind, ra.items.length, ra.tests, ra.untested.length, ra.items[0].status, ra.items[0].counts], ['association', 3, 1, 2, 'supported', undefined]);
     console.log('run.js self-test ok');
   })().catch((e) => { console.error(e); process.exitCode = 1; });
 }
