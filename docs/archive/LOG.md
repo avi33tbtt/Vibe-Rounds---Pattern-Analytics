@@ -168,3 +168,5 @@
 | 2026-12-19 | C4d | pushed direct | Planted-fixture test of the miner. Planted DM2/HbA1c has cells of 4, under min cell 5: insufficient_data. No-effect pair unsupported. 11 tests. Next: C5 (M, split first). |
 | 2026-12-19 | C5 split | pushed direct | Tracker only: C5 (M) split into C5a order classifier, C5b count SQL, C5c small-cell rule on ordered counts (all S). Next: C5a. |
 | 2026-12-19 | C5a | pushed direct | miner-seq.js classifyOrder (day precision, inclusive window, kinds never merged, coarse and missing times counted) and tallyOrder. Selftest, 11 tests. Next: C5b. |
+| 2026-12-19 | C5c | pushed direct | applyOrderCellRule: insufficient_data on small key cell or few usable; classes under 5 masked, totals hidden; unusable share. 9 tests. C5 done. Next: C6. |
+| 2026-12-19 | C5b | pushed direct | Sequence count SQL: parameterised, patients not events, nine counts only. Fake-pool tests pass; PG test ran on PostgreSQL 16 and agrees with classifyOrder. Next: C5c. |
