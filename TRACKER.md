@@ -33,9 +33,9 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 
 ## SNAPSHOT
 
-- Last delivered: PF8 (2026-12-18).
-- **Next row: PF9** (`tracker/PHASE-PF-speed-elements.md`), size S. PF and PJ run before N (owner, 2026-12-18); N9b waits.
-- A, B, M done; PF, PJ, N, D open (D4 on stays LOCKED rows); rest LOCKED.
+- Last delivered: PF9 (2026-12-18).
+- **Next row: PJ1** (`tracker/PHASE-PJ-jobs-progress.md`), size S. PJ runs before N (owner, 2026-12-18); N9b waits.
+- A, B, M, PF done; PJ, N, D open (D4 on stays LOCKED rows); rest LOCKED.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16. Phase I-cases needs its own "start phase I-cases".
 - PD-23, PD-25, PD-31 to PD-34 proposed.
 
@@ -46,7 +46,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 | A | Foundation | `tracker/PHASE-A-foundation.md` | DONE | 0 | 0 |
 | B | Data in, contextual elements | `tracker/PHASE-B-data-in-contextual-elements.md` | DONE | 0 | 0 |
 | M | Cascade event foundation | `tracker/PHASE-M-cascade-foundation.md` | DONE | 0 | 0 |
-| PF | Speed, elements and summaries | `tracker/PHASE-PF-speed-elements.md` | OPEN | 1 | 0 |
+| PF | Speed, elements and summaries | `tracker/PHASE-PF-speed-elements.md` | DONE | 0 | 0 |
 | PJ | Jobs, chunks, progress | `tracker/PHASE-PJ-jobs-progress.md` | OPEN | 11 | 0 |
 | N | Test Your Cascade | `tracker/PHASE-N-test-your-cascade.md` | OPEN | 3 | 0 |
 | D | Pattern Registry | `tracker/PHASE-D-pattern-registry.md` | OPEN | 6 | 2 |

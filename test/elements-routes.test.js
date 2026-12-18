@@ -76,8 +76,8 @@ test('parts: dictionary alone sends one data query; labs and missingness are the
   await withApp(db, async (get) => assert.strictEqual((await get('/api/elements/missingness?batch=demo')).status, 401), {});
   await withApp(db, async (get) => {
     const r = await get('/api/elements?batch=demo&parts=dictionary');
-    assert.deepStrictEqual([r.status, r.json.parts, r.json.elements, r.json.truncated, 'missingness' in r.json, 'demo_range_note' in r.json], [200, ['dictionary'], [], false, false, false]);
-    assert.strictEqual(seen.filter((s) => !/pg_class/.test(s)).length, 1, 'only the dictionary query');
+    assert.deepStrictEqual([r.status, r.json.parts, r.json.elements, r.json.truncated, 'missingness' in r.json, 'demo_range_note' in r.json, r.json.cached, r.json.computed_at], [200, ['dictionary'], [], false, false, false, false, null]);
+    assert.strictEqual(seen.filter((s) => !/pg_class|md5\(|batch_summary/.test(s)).length, 1, 'only the dictionary query (besides the hash and summary lookups)');
     seen.length = 0;
     assert.strictEqual((await get('/api/elements?batch=demo&parts=labs')).json.code, 'BAD_PARTS');
     assert.strictEqual((await get('/api/elements?batch=demo&parts=dictionary&parts=labs')).json.code, 'BAD_PARTS');
@@ -134,5 +134,95 @@ test('the parts carry the right values on PostgreSQL', { skip: !url && 'no SMOKE
     const t = await db.query('SELECT tablename FROM pg_tables WHERE tablename LIKE $1', [`%${batch}`]);
     for (const r of t.rows) await db.query(`DROP TABLE ${r.tablename} CASCADE`);
     await db.end();
+  }
+});
+
+// Row PF9: a part comes from its stored summary only when the summary's hash is the current one; else live.
+function summaryDb({ storedHash, h = 'aa', live }) {
+  const log = { live: [], summaryReads: 0 };
+  return { log, db: { query: async (sql, p) => {
+    if (/pg_class/.test(sql)) return { rows: [{ batch: 'demo' }] };
+    if (/md5\(/.test(sql)) return { rows: [{ id: 'r1', h }] };
+    if (/FROM batch_summary/.test(sql)) {
+      log.summaryReads++;
+      const payload = { dictionary: { elements: [{ resource: 'Condition', system: 's', code: 'S', display: 'from summary', count: 1, patients: 1, time_kinds: [], precisions: [] }], truncated: false },
+        lab_flags: { labs: [{ resource: 'Observation', system: 's', code: 'L', flags: { high: 1 }, range_sources: { 'demo default': 1 } }] }, missingness: { missingness: [{ resource: 'Condition', total: 9, no_time: 0, no_code: 0, numeric_values: 0, no_unit: 0 }] } }[p[1]];
+      return { rows: [{ batch: 'demo', kind: p[1], dataset_hash: storedHash, payload, computed_at: new Date('2026-12-18T00:00:00Z') }] };
+    }
+    log.live.push(sql); return { rows: live || [] };
+  } } };
+}
+
+test('PF9: a current summary answers all three parts with no data query, and says cached and computed_at', async () => {
+  const { datasetVersion } = require('../cce-quality');
+  const { hash } = await datasetVersion(summaryDb({ h: 'aa' }).db, 'demo');
+  const { db, log } = summaryDb({ storedHash: hash, h: 'aa' });
+  await withApp(db, async (get) => {
+    const d = (await get('/api/elements?batch=demo&parts=dictionary')).json, l = (await get('/api/elements/labs?batch=demo')).json, m = (await get('/api/elements/missingness?batch=demo')).json;
+    assert.deepStrictEqual([d.elements[0].display, l.labs[0].code, m.missingness[0].total], ['from summary', 'L', 9]);
+    for (const r of [d, l, m]) assert.deepStrictEqual([r.cached, r.computed_at], [true, '2026-12-18T00:00:00.000Z']);
+    assert.strictEqual(typeof l.demo_range_note, 'string');
+    assert.strictEqual(d.truncated, false);
+  });
+  assert.ok(!log.live.some((s) => /GROUP BY|jsonb_build_object/.test(s)), 'no data query ran');
+});
+
+test('PF9: a summary for another dataset hash is never served: the live query answers', async () => {
+  const { db, log } = summaryDb({ storedHash: 'f'.repeat(64), h: 'aa', live: [] });
+  await withApp(db, async (get) => {
+    for (const p of ['/api/elements?batch=demo&parts=dictionary', '/api/elements/labs?batch=demo', '/api/elements/missingness?batch=demo']) {
+      const r = (await get(p)).json;
+      assert.deepStrictEqual([r.success, r.cached, r.computed_at], [true, false, null], p);
+      assert.ok(!JSON.stringify(r).includes('from summary') && !JSON.stringify(r).includes('"L"'), p);
+    }
+  });
+  assert.ok(log.live.some((s) => /GROUP BY resource, system, code/.test(s)) && log.live.some((s) => /GROUP BY resource ORDER/.test(s)) && log.live.some((s) => /jsonb_build_object/.test(s)));
+});
+
+test('PF9: a summary that cannot be read falls back to the live answer', async () => {
+  const warned = [];
+  const app = createApp({ env: { AUTH_DISABLED: 'true' }, auditStore, logger: { log() {}, warn: (...a) => warned.push(a.join(' ')), error() {} } });
+  app.locals.readonly = { query: async (sql) => { if (/pg_class/.test(sql)) return { rows: [{ batch: 'demo' }] }; if (/FROM batch_summary/.test(sql)) throw Object.assign(new Error('relation "batch_summary" does not exist with SECRET'), { code: '42P01' }); return { rows: [] }; } };
+  const srv = app.listen(0, '127.0.0.1'); await new Promise((r) => srv.once('listening', r));
+  try {
+    const r = await (await fetch(`http://127.0.0.1:${srv.address().port}/api/elements/missingness?batch=demo`)).json();
+    assert.deepStrictEqual([r.success, r.cached, r.missingness], [true, false, []]);
+  } finally { srv.close(); }
+  assert.ok(warned.some((w) => /42P01/.test(w)) && !warned.join().includes('SECRET'), 'only the error code is logged');
+});
+
+test('PF9: PostgreSQL: the routes answer the same cached and live; a change makes the summary stale at once', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+  const { Pool } = require('pg');
+  const { createSchema } = require('../schema');
+  const B = require('../batch-summary');
+  const batch = `pf9_${process.pid}`, pool = new Pool({ connectionString: url });
+  try {
+    await pool.query('DROP TABLE IF EXISTS batch_summary');
+    await B.register(createSchema()).run(pool);
+    for (const sql of ddlFor(batch)) await pool.query(sql);
+    await pool.query(`INSERT INTO fhir_patient_${batch} (fhir_resource_id, patient_id, gender, birth_date) VALUES ('p1', 'p1', 'male', '1980-01-01')`);
+    const obs = (value) => JSON.stringify({ code: { coding: [{ system: LOINC, code: '718-7', display: 'Hb' }] }, valueQuantity: { value, unit: 'g/dL' }, effectiveDateTime: '2020-01-01' });
+    await pool.query(`INSERT INTO fhir_observation_${batch} (fhir_resource_id, patient_id, json_content) VALUES ('o1', 'p1', $1)`, [obs(12.5)]);
+    await pool.query(viewSql(batch));
+    await withApp(pool, async (get) => {
+      const paths = [`/api/elements?batch=${batch}&parts=dictionary`, `/api/elements/labs?batch=${batch}`, `/api/elements/missingness?batch=${batch}`];
+      const live = []; for (const p of paths) live.push((await get(p)).json);
+      assert.ok(live.every((r) => r.cached === false && r.computed_at === null));
+      await B.refresh(pool, pool, batch);
+      const cached = []; for (const p of paths) cached.push((await get(p)).json);
+      assert.ok(cached.every((r) => r.cached === true && typeof r.computed_at === 'string'));
+      const strip = ({ cached: c, computed_at: t, ...rest }) => rest;
+      assert.deepStrictEqual(cached.map(strip), live.map(strip));                   // same answer, cached or live
+      await pool.query(`INSERT INTO fhir_observation_${batch} (fhir_resource_id, patient_id, json_content) VALUES ('o2', 'p1', $1)`, [obs(20)]);
+      const after = (await get(paths[0])).json;
+      assert.strictEqual(after.cached, false);                                       // the summary is stale: live
+      assert.strictEqual(after.elements[0].count, 2);
+    });
+  } finally {
+    await pool.query(`DROP VIEW IF EXISTS cce_${batch}`);
+    const t = await pool.query('SELECT tablename FROM pg_tables WHERE tablename LIKE $1', [`%${batch}`]);
+    for (const r of t.rows) await pool.query(`DROP TABLE ${r.tablename} CASCADE`);
+    await pool.query('DROP TABLE IF EXISTS batch_summary');
+    await pool.end();
   }
 });

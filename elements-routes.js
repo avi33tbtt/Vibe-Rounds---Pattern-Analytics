@@ -1,10 +1,13 @@
 // VibeRounds Pattern Analytics: the element dictionary of one batch (row B8b, plan 8 and 10).
 // GET /api/elements/batches and GET /api/elements?batch=. Sign-in and audit come from security.js.
 // Read-only pool only. Counts and code labels only, never a patient id, a value or a source reference.
+// Row PF9: each part is served from its stored summary (batch-summary.js) when the summary was calculated from the current dataset
+// hash; otherwise, or if the summary cannot be read, the live query answers. Every answer says `cached` and `computed_at`.
 'use strict';
 
 const { validSuffix } = require('./fhir-tables');
-const { missingness } = require('./cce-quality');
+const { missingness, datasetVersion } = require('./cce-quality');
+const { fresh } = require('./batch-summary');
 const { labFlags, SEED_NOTE } = require('./cce-flags');
 const { attach } = require('./perf');
 
@@ -44,6 +47,18 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
     res.json({ success: true, batches: await batchesOf(db, res.locals.timed) });
   });
 
+  // The stored summary of one kind, only when its dataset hash is the current one (never a stale one); null means: answer live.
+  const stored = async (res, db, batch, kind) => {
+    try {
+      const { hash } = await res.locals.timed('dataset_hash', () => datasetVersion(db, batch));
+      return await res.locals.timed('summary', () => fresh(db, batch, kind, hash));
+    } catch (e) {
+      logger.warn('Stored summary not used:', [e.code || e.name, e.routine, e.table].filter(Boolean).join(' '));
+      return null;
+    }
+  };
+  const when = (row) => ({ cached: !!row, computed_at: row ? row.computed_at : null });
+
   // The batch must be a checked suffix and exist; answers the error itself and returns null otherwise. Nothing reaches SQL text before this passes.
   const checked = async (req, res, db) => {
     const batch = req.query.batch;
@@ -60,21 +75,27 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
     if (parts !== 'dictionary') return res.status(400).json({ success: false, code: 'BAD_PARTS', error: 'Ask for parts=dictionary. Lab flags and missingness are separate routes.' });
     const batch = await checked(req, res, db);
     if (!batch) return;
+    const row = await stored(res, db, batch, 'dictionary');
+    if (row) return res.json({ success: true, batch, parts: ['dictionary'], elements: row.payload.elements, truncated: row.payload.truncated, ...when(row) });
     const { rows } = await timed('dictionary', () => db.query(dictionarySql(batch)));
-    res.json({ success: true, batch, parts: ['dictionary'], elements: rows.slice(0, LIMIT), truncated: rows.length > LIMIT });
+    res.json({ success: true, batch, parts: ['dictionary'], elements: rows.slice(0, LIMIT), truncated: rows.length > LIMIT, ...when(null) });
   });
 
   // One entry per lab element: its flag counts and where each range came from. A screen joins it to the dictionary by system and code.
   route('/api/elements/labs', async (req, res, db) => {
     const batch = await checked(req, res, db);
     if (!batch) return;
-    res.json({ success: true, batch, demo_range_note: SEED_NOTE, labs: labList(await res.locals.timed('lab_flags', () => labFlags(db, batch))) });
+    const row = await stored(res, db, batch, 'lab_flags');
+    if (row) return res.json({ success: true, batch, demo_range_note: SEED_NOTE, labs: row.payload.labs, ...when(row) });
+    res.json({ success: true, batch, demo_range_note: SEED_NOTE, labs: labList(await res.locals.timed('lab_flags', () => labFlags(db, batch))), ...when(null) });
   });
 
   route('/api/elements/missingness', async (req, res, db) => {
     const batch = await checked(req, res, db);
     if (!batch) return;
-    res.json({ success: true, batch, missingness: await res.locals.timed('missingness', () => missingness(db, batch)) });
+    const row = await stored(res, db, batch, 'missingness');
+    if (row) return res.json({ success: true, batch, missingness: row.payload.missingness, ...when(row) });
+    res.json({ success: true, batch, missingness: await res.locals.timed('missingness', () => missingness(db, batch)), ...when(null) });
   });
 }
 

@@ -19,7 +19,7 @@ const fakeDb = (seen) => ({ query: async (sql) => { seen.push(sql); return { row
 test('the elements routes name each step in Server-Timing and log one line each without record values', async () => {
   const lines = [], logger = { log: (l) => lines.push(l), warn() {}, error() {} }, seen = [];
   await withApp(fakeDb(seen), logger, async (get) => {
-    for (const [path, steps] of [['/api/elements?batch=demo&parts=dictionary', ['batches', 'dictionary', 'total']], ['/api/elements/labs?batch=demo', ['batches', 'lab_flags', 'total']], ['/api/elements/missingness?batch=demo', ['batches', 'missingness', 'total']]]) {
+    for (const [path, steps] of [['/api/elements?batch=demo&parts=dictionary', ['batches', 'dataset_hash', 'summary', 'dictionary', 'total']], ['/api/elements/labs?batch=demo', ['batches', 'dataset_hash', 'summary', 'lab_flags', 'total']], ['/api/elements/missingness?batch=demo', ['batches', 'dataset_hash', 'summary', 'missingness', 'total']]]) {
       const r = await get(path);
       assert.strictEqual(r.status, 200, path);
       const h = r.headers.get('server-timing');
@@ -30,9 +30,9 @@ test('the elements routes name each step in Server-Timing and log one line each 
   await new Promise((r) => setTimeout(r, 20));
   const l = lines.filter((x) => x.startsWith('perf '));
   assert.strictEqual(l.length, 3);
-  assert.match(l[0], /^perf _api_elements status=200 batches=[\d.]+ms dictionary=[\d.]+ms total=[\d.]+ms$/);
-  assert.match(l[1], /^perf _api_elements_labs status=200 batches=[\d.]+ms lab_flags=[\d.]+ms total=[\d.]+ms$/);
-  assert.match(l[2], /^perf _api_elements_missingness status=200 batches=[\d.]+ms missingness=[\d.]+ms total=[\d.]+ms$/);
+  assert.match(l[0], /^perf _api_elements status=200 batches=[\d.]+ms dataset_hash=[\d.]+ms summary=[\d.]+ms dictionary=[\d.]+ms total=[\d.]+ms$/);
+  assert.match(l[1], /^perf _api_elements_labs status=200 batches=[\d.]+ms dataset_hash=[\d.]+ms summary=[\d.]+ms lab_flags=[\d.]+ms total=[\d.]+ms$/);
+  assert.match(l[2], /^perf _api_elements_missingness status=200 batches=[\d.]+ms dataset_hash=[\d.]+ms summary=[\d.]+ms missingness=[\d.]+ms total=[\d.]+ms$/);
   assert.ok(!l.some((x) => /demo|SELECT|cce_/.test(x)), 'no batch name or SQL in the log');
 });
 
