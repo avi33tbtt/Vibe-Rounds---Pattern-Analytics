@@ -32,11 +32,11 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 
 ## SNAPSHOT
 
-- Last delivered: PP7 (2026-12-18).
-- **Next row: PP8** (`tracker/PHASE-PP-populations.md`), size S. PP before PJ, PJ before N (owner).
-- A, B, M, PF done; PP, PJ, N, D open (D4 on stays LOCKED rows); rest LOCKED.
+- Last delivered: PP8 (2026-12-18).
+- **Next row: PJ4** (`tracker/PHASE-PJ-jobs-progress.md`), size S. PJ before N (owner).
+- A, B, M, PF, PP done; PJ, N, D open (D4 on stays LOCKED rows); rest LOCKED.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16. Phase I-cases needs "start phase I-cases".
-- PD-23, 25, 31 to 34 proposed; PD-35 accepted 2026-12-18.
+- PD-23, 25, 31 to 34 proposed; PD-35 accepted.
 
 ## PHASES (release order, §17; "do next" follows this table)
 
@@ -46,7 +46,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 | B | Data in, contextual elements | `tracker/PHASE-B-data-in-contextual-elements.md` | DONE | 0 | 0 |
 | M | Cascade event foundation | `tracker/PHASE-M-cascade-foundation.md` | DONE | 0 | 0 |
 | PF | Speed, elements and summaries | `tracker/PHASE-PF-speed-elements.md` | DONE | 0 | 0 |
-| PP | Populations: list, details, delete | `tracker/PHASE-PP-populations.md` | OPEN | 4 | 0 |
+| PP | Populations: list, details, delete | `tracker/PHASE-PP-populations.md` | DONE | 0 | 0 |
 | PJ | Jobs, chunks, progress | `tracker/PHASE-PJ-jobs-progress.md` | OPEN | 8 | 0 |
 | N | Test Your Cascade | `tracker/PHASE-N-test-your-cascade.md` | OPEN | 3 | 0 |
 | D | Pattern Registry | `tracker/PHASE-D-pattern-registry.md` | OPEN | 6 | 2 |
@@ -73,7 +73,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 | K | Links to other apps | `tracker/PHASE-K-links-to-other-apps.md` | LOCKED | 3 | 2 |
 | I-cases | De-identified case sharing | `tracker/PHASE-I-cases-de-identified-case-sharing.md` | LOCKED | 4 | 2 |
 
-Total 123 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
+Total 119 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
 
 ## Logs
 

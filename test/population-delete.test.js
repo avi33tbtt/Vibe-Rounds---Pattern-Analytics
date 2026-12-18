@@ -126,7 +126,8 @@ test('remove: refuses emr, unknown and bad keys and a running job, changing noth
     const p = mk(), r = await D.remove(p, k, 'a@b.c', { busy: () => busy });
     assert.deepStrictEqual([r.ok, r.refused.code], [false, code], k);
     assert.ok(!p.log.some((l) => /^(DROP|DELETE|INSERT)/.test(l)), `${k}: nothing changed`);
-    assert.ok(p.log.includes('ROLLBACK') && !p.log.includes('COMMIT'));
+    assert.ok(code === 'BAD_KEY' ? !p.log.length : p.log.includes('ROLLBACK'), `${k}: a bad key opens nothing, the others roll back`);
+    assert.ok(!p.log.includes('COMMIT'));
   }
 });
 

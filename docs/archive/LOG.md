@@ -102,3 +102,4 @@
 | 2026-12-18 | PJ1 | pushed direct | jobs.js: in-memory registry: n of N with declared steps (no free text), masked partials, cancel, TTL, stall, owner only, caps, lost after restart; 7 tests pass. Next: PJ2. |
 | 2026-12-18 | PJ2 | pushed direct | chunked.js: patient-bucket chunks with yield, progress, stop and merged counts; JS and SQL bucket split; equals unchunked incl. distinct patients; 8 tests pass incl. PostgreSQL. Next: PJ3. |
 | 2026-12-18 | PJ3 | pushed direct | jobs-routes.js: GET /api/jobs/:id and POST cancel, owner only (404 for others), audited job.view/job.cancel with counts only; 6 tests pass. Next: PJ4. |
+| 2026-12-18 | PERF1 | pushed direct | Fix: date regex ran ~30x per row in cce view (OFFSET 0) and JIT off per connection. 2000 patients: over 25 s to 0.6 s; 10000: 3 s. Tests added. Next: PJ4. |

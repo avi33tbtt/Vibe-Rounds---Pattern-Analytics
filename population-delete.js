@@ -100,6 +100,7 @@ async function remove(pool, key, who, opts = {}) {
   if (typeof opts.busy !== 'function') throw new Error('remove needs a busy(batches) check for running jobs');
   const by = typeof who === 'string' ? who.trim().slice(0, WHO_MAX) : '';
   if (!by) throw new Error('A delete needs the name of who deleted');
+  if (!parse(key)) return refuse(key, 'BAD_KEY', 'This is not a valid population key.');   // a malformed key never opens a transaction
   const client = await pool.connect();
   let open = false;
   try {
