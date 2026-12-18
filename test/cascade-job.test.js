@@ -34,10 +34,10 @@ function fakeDb(name, { gate } = {}) {
     return { rows: /cce_/.test(sql) ? d.events.filter((e) => keep(e.patient)) : d.patients.filter((p) => keep(p.id)) };
   } };
 }
-async function withApp(db, fn, { email = 'a@example.org' } = {}) {
+async function withApp(db, fn, { email = 'a@example.org', pool = null } = {}) {
   const app = express();
   app.use((req, res, next) => { if (email) req.user = { email, role: 'user' }; next(); });
-  C.register(app, { getReadonly: () => db, logger: quiet });
+  C.register(app, { getReadonly: () => db, getPool: () => pool, logger: quiet });
   J.register(app, { logger: quiet });
   P.register(app, { logger: quiet });
   const srv = app.listen(0, '127.0.0.1');
@@ -162,4 +162,63 @@ test('examples/start: refuses like the test route: no user 403, bad batch 400, b
 test('examples/start needs patterns:examples (admin only), like the examples route', () => {
   assert.strictEqual(requiredPermission('POST', '/api/cascade/examples/start'), 'patterns:examples');
   assert.strictEqual(requiredPermission('POST', '/api/cascade/examples/start/'), 'patterns:examples');
+});
+
+// Row PJ12d: Save as Draft as a job: the test is rerun, then saveDraft runs in the last step with the owner pool and the signed-in user.
+function fakePool() {
+  const log = [];
+  const client = { query: async (sql, params) => { log.push({ sql, params }); return { rows: /^SELECT current_version/.test(sql) ? [] : [{ id: /INSERT INTO pa_pattern \(/.test(sql) ? 'PAT-000001' : 7 }] }; }, release() {} };
+  return { log, pool: { connect: async () => client } };
+}
+
+test('save/start: 202, a cascade-save job with a save step, the saved ids in the result, the user from the session, statistics never taken from the client', async () => {
+  const fp = fakePool(), db = fakeDb('A');
+  await withApp(db, async (call, until) => {
+    const r = await call('POST', '/api/cascade/save/start', { batch: 'demo', hypothesis: HYP, title: 'My draft', stats: { fake: true } });
+    assert.strictEqual(r.status, 202);
+    assert.deepStrictEqual(Object.keys(r.json).sort(), ['job_id', 'success']);
+    const job = await until(r.json.job_id, (j) => j.state !== 'running');
+    assert.strictEqual(job.kind, 'cascade-save'); assert.strictEqual(job.state, 'done');
+    assert.deepStrictEqual(job.result.saved, { id: 'PAT-000001', version: 1, new_version: true, evidence_id: '7' });
+    assert.strictEqual(job.result.answer_state.state, 'found');
+    assert.deepStrictEqual(C.SAVE_STEPS, ['load', 'analyze', 'save']);
+    const sent = fp.log.map((c) => c.sql.split(' ').slice(0, 3).join(' '));
+    assert.deepStrictEqual(sent, ['BEGIN', 'INSERT INTO pa_pattern', 'INSERT INTO pa_pattern_version', 'INSERT INTO pa_evidence', 'COMMIT']);
+    assert.ok(fp.log.some((c) => (c.params || []).includes('a@example.org')), 'the signed-in user is the author');
+    assert.ok(!JSON.stringify(fp.log).includes('fake'), 'the client statistics are not stored');
+    assert.ok(db.seen.every((c) => /^\s*SELECT/i.test(c.sql)), 'the read-only connection only read');
+  }, { pool: fp.pool });
+});
+
+test('save/start refuses without a user (403) or without the owner pool (503), and writes nothing', async () => {
+  const fp = fakePool();
+  await withApp(fakeDb('A'), async (call) => assert.strictEqual((await call('POST', '/api/cascade/save/start', { batch: 'demo', hypothesis: HYP })).json.code, 'NO_USER'), { email: null, pool: fp.pool });
+  await withApp(fakeDb('A'), async (call) => assert.strictEqual((await call('POST', '/api/cascade/save/start', { batch: 'demo', hypothesis: HYP })).status, 503));
+  await withApp(fakeDb('A'), async (call) => assert.strictEqual((await call('POST', '/api/cascade/save/start', { batch: 'x;drop', hypothesis: HYP })).json.code, 'BAD_BATCH'), { pool: fp.pool });
+  assert.deepStrictEqual(fp.log, []);
+});
+
+test('save/start: an unknown pattern or a bad candidate ends the job with a plain code and commits nothing; a database error is CASCADE_FAILED without its message', async () => {
+  const fp = fakePool();
+  await withApp(fakeDb('A'), async (call, until) => {
+    const a = await call('POST', '/api/cascade/save/start', { batch: 'demo', hypothesis: HYP, pattern_id: 'PAT-000099' });
+    const ja = await until(a.json.job_id, (j) => j.state !== 'running');
+    assert.deepStrictEqual([ja.state, ja.error], ['failed', 'NO_PATTERN']);
+    const b = await call('POST', '/api/cascade/save/start', { batch: 'demo', hypothesis: HYP, title: '   ' });
+    const jb = await until(b.json.job_id, (j) => j.state !== 'running');
+    assert.deepStrictEqual([jb.state, jb.error], ['failed', 'BAD_SAVE']);
+    assert.ok(!fp.log.some((c) => c.sql === 'COMMIT'));
+  }, { pool: fp.pool });
+  const down = { connect: async () => { throw new Error('db down: secret-host'); } };
+  await withApp(fakeDb('A'), async (call, until) => {
+    const r = await call('POST', '/api/cascade/save/start', { batch: 'demo', hypothesis: HYP });
+    const j = await until(r.json.job_id, (x) => x.state !== 'running');
+    assert.deepStrictEqual([j.state, j.error], ['failed', 'CASCADE_FAILED']);
+    assert.ok(!JSON.stringify(j).includes('secret-host'));
+  }, { pool: down });
+});
+
+test('save/start needs patterns:run, and the sync save route is gone', () => {
+  assert.strictEqual(requiredPermission('POST', '/api/cascade/save/start'), 'patterns:run');
+  assert.notStrictEqual(requiredPermission('POST', '/api/cascade/save'), 'patterns:run');
 });

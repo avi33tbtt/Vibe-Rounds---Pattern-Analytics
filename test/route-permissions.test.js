@@ -28,7 +28,9 @@ const TABLE = [
   ['POST', '/api/revalidate', 'patterns:run'],
   // Test Your Cascade (N4)
   ['POST', '/api/cascade/test/start', 'patterns:run'],
-  ['POST', '/api/cascade/save', 'patterns:run'],
+  ['POST', '/api/cascade/save/start', 'patterns:run'],
+  ['POST', '/api/cascade/save/start/', 'patterns:run'],
+  ['POST', '/api/cascade/save', 'app:access'],              // the sync route is gone (PJ12d)
   ['POST', '/api/cascade/examples', 'app:access'],              // the sync route is gone (PJ12c)
   ['POST', '/api/cascade/examples/start', 'patterns:examples'],
   ['POST', '/api/cascade/examples/start/', 'patterns:examples'],

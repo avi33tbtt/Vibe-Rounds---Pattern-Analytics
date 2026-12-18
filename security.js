@@ -213,7 +213,7 @@ const ROUTE_PERMISSIONS = [
   ['*', /^\/api\/populations\/[^/]+\/delete-plan\/?$/, 'data:delete'],              // row PP6: the delete plan and the delete itself are admin only
   ['DELETE', /^\/api\/populations\/[^/]+\/?$/, 'data:delete'],
   ['POST', /^\/api\/cascade\/test\/start\/?$/, 'patterns:run'],                           // Test Your Cascade: run a hypothesis over one batch (counts only)
-  ['POST', /^\/api\/cascade\/save\/?$/, 'patterns:run'],                               // save a tested cascade as a Draft pattern (row N7)
+  ['POST', /^\/api\/cascade\/save\/start\/?$/, 'patterns:run'],                               // save a tested cascade as a Draft pattern (row N7)
   ['POST', /^\/api\/cascade\/examples\/start\/?$/, 'patterns:examples'],                    // example patients with step dates: no role lists it, so admin ('*') only
   ['*', /^\/api\/(discover|revalidate)(\/|$)/, 'patterns:run'],                      // start a discovery run; revalidate with new evidence
   ['POST', /^\/api\/patterns\/?$/, 'patterns:run'],                                 // save a candidate as a Draft pattern (new PAT or new version)
@@ -678,7 +678,7 @@ const RULES = [
   ['POST',   /^\/api\/import(?:\/([^/]+))?(?:\/.*)?$/, 'data.import', 'data', { entries: true }],
   // pattern discovery and the registry: ids and counts only; a route adds more through req.auditDetails
   ['POST',   /^\/api\/cascade\/test\/start\/?$/, 'cascade.test.start', 'pattern'],              // row PJ6: batch, hypothesis hash and counts only
-  ['POST',   /^\/api\/cascade\/save\/?$/, 'cascade.save', 'pattern'],                         // batch, hypothesis hash, pattern id and version only
+  ['POST',   /^\/api\/cascade\/save\/start\/?$/, 'cascade.save.start', 'pattern'],                   // row PJ12d: batch, hypothesis hash and counts only (the saved id is in the job result)
   ['POST',   /^\/api\/cascade\/examples\/start\/?$/, 'cascade.examples.start', 'pattern'],             // row PJ12b: batch, hypothesis hash and step count only
   // heavy-work jobs (row PJ3): job id, kind, state and counts only (req.auditDetails); polling is throttled per job
   ['GET',    /^\/api\/jobs\/([^/]+)$/, 'job.view', 'pattern', { throttle: 30000 }],

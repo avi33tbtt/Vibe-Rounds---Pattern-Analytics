@@ -12,9 +12,7 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..');
 const HEAVY = ['loadBatch', 'testBatch', 'buildReport'];
 // file -> { call: removing row }
-const LEGACY = {
-  'cascade-routes.js': { loadBatch: 'PJ12d' },
-};
+const LEGACY = {};   // PJ12d removed the last entry; a new entry needs the owner's OK
 
 const code = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map((l) => l.replace(/\/\/.*$/, '')).join('\n');
 const routeFiles = () => fs.readdirSync(ROOT).filter((n) => /-routes\.js$/.test(n) || n === 'server.js');

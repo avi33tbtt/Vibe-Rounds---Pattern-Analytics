@@ -1,4 +1,4 @@
-// Row N7 tests: POST /api/cascade/save. Route checks always run; the PostgreSQL part needs SMOKE_DATABASE_URL (a throwaway database).
+// Row N7 tests, read through POST /api/cascade/save/start (PJ12d). Route checks always run; the PostgreSQL part needs SMOKE_DATABASE_URL (a throwaway database).
 // Run: node --test test/cascade-save.test.js
 'use strict';
 const test = require('node:test');
@@ -41,7 +41,21 @@ async function withApp({ pool = null, db = fakeDb() } = {}, fn) {
   const srv = app.listen(0, '127.0.0.1');
   await new Promise((r) => srv.once('listening', r));
   const base = `http://127.0.0.1:${srv.address().port}`;
-  const save = async (body, tok = 'tok-rev') => { const r = await fetch(`${base}/api/cascade/save`, { method: 'POST', headers: { 'content-type': 'application/json', origin: base, ...(tok ? { cookie: `vr_session=${tok}` } : {}) }, body: JSON.stringify(body) }); return { status: r.status, json: await r.json() }; };
+  // Start the job, wait for it, and hand back what the old sync route sent: 200 and the answer with `saved`, or the refusal as it came.
+  // A job that fails ends as 500 with its code, except NO_PATTERN, which was a 404.
+  const save = async (body, tok = 'tok-rev') => {
+    const h = { 'content-type': 'application/json', origin: base, ...(tok ? { cookie: `vr_session=${tok}` } : {}) };
+    const r = await fetch(`${base}/api/cascade/save/start`, { method: 'POST', headers: h, body: JSON.stringify(body) });
+    const json = await r.json();
+    if (r.status !== 202) return { status: r.status, json };
+    for (let n = 0; n < 600; n++) {
+      const j = (await (await fetch(`${base}/api/jobs/${json.job_id}`, { headers: h })).json()).job;
+      if (j.state === 'done') return { status: 200, json: { success: true, ...j.result } };
+      if (j.state !== 'running' && j.state !== 'queued') return { status: j.error === 'NO_PATTERN' ? 404 : 500, json: { success: false, code: j.error, state: j.state } };
+      await new Promise((x) => setTimeout(x, 5));
+    }
+    throw new Error('the job did not finish');
+  };
   try { await fn(save, audit, db); } finally { srv.close(); }
 }
 
@@ -52,7 +66,7 @@ test('signed out 401, plain user 403, no database 503; bad input is 400 and noth
     assert.strictEqual((await save({ batch: 'demo', hypothesis: HYP })).json.code, 'NO_DATABASE');
     assert.strictEqual((await save({ batch: 'x;drop', hypothesis: HYP })).json.code, 'BAD_BATCH');
     assert.strictEqual((await save({ batch: 'demo', hypothesis: { steps: [] } })).json.code, 'BAD_HYPOTHESIS');
-    assert.ok(audit.some((e) => e.action === 'cascade.save') || audit.some((e) => /denied/.test(e.action)), 'attempts are audited');
+    assert.ok(audit.some((e) => e.action === 'cascade.save.start') || audit.some((e) => /denied/.test(e.action)), 'attempts are audited');
   });
 });
 
@@ -84,8 +98,8 @@ test('PostgreSQL: saved as a pre-specified Draft with masked evidence; same defi
       assert.ok(!('fake' in e.stats), 'statistics are computed on the server, never taken from the request');
       assert.ok(!/"a0\d\d"|"b0\d\d"/.test(JSON.stringify(e)) && !JSON.stringify(e).includes('patients":['), 'no patient id or list in the stored evidence');
       assert.ok(db.seen.every((s) => /^\s*SELECT/i.test(s)), 'the read-only connection only read');
-      const a = audit.find((x) => x.action === 'cascade.save');
-      assert.deepStrictEqual([a.details.pattern_id, a.details.version, a.details.new_version], ['PAT-000001', 1, true]);
+      const a = audit.find((x) => x.action === 'cascade.save.start');   // written when the job starts: counts only, the saved id is in the job result
+      assert.ok(a && a.details.hypothesis_hash === hypothesisHash(HYP) && a.details.pattern_id === undefined);
       assert.ok(!JSON.stringify(a).includes('38341003'), 'no codes in the audit entry');
       // same definition on the pattern: evidence only
       const again = await save({ batch: 'demo', hypothesis: HYP, pattern_id: 'PAT-000001' }, 'tok-admin');
