@@ -89,3 +89,4 @@
 | 2026-12-18 | PF, PJ | pushed direct | Tracker only: phases PF (9 rows, speed) and PJ (11 rows, jobs and progress), rule 10 for all heavy work, two-letter phase codes in tracker.js. Next: PF1. |
 | 2026-12-18 | PF1 | pushed direct | perf.js: step timings in Server-Timing and one log line (names and ms only); elements routes timed; 3 tests pass, PostgreSQL test skipped (no database). Next: PF2. |
 | 2026-12-18 | PF2 | pushed direct | cce-flags.js: slim lab query (matching component picked in SQL); PostgreSQL test: same flags as old query, unused fields not sent, under a third of the bytes. Next: PF3. |
+| 2026-12-18 | PF3 | pushed direct | Elements in parts: parts=dictionary, /labs, /missingness (audited, permissioned); default still whole until PF4; PostgreSQL test: parts add up to whole. Next: PF4. |

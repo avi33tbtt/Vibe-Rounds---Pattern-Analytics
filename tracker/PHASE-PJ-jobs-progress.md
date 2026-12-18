@@ -4,7 +4,6 @@ Status: **OPEN**. Any task that scans a whole batch runs as a job with progress,
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| PJ2 |  | S | `chunked.js`: run work in patient-bucket chunks, yield to the event loop between chunks, report progress, stop on cancel, merge counts | TODO |  | §4 | Test: chunked result equals unchunked, distinct patients too |
 | PJ3 | PJ1 | S | `jobs-routes.js` + `security.js`: GET `/api/jobs/:id`, POST cancel; owner only; audit with counts only | TODO |  | §4 | Mounted in `server.js` (1 line) |
 | PJ4 | PJ3 | S | `index.html`: `watchJob(id, onDone)` shared widget: progress bar, "n of N", cancel, error and lost states | TODO |  | §4 | One UI section. Used by all later job screens |
 | PJ5 | PJ2 | S | `cascade-test.js` + `cce-events.js`: load and classify one patient bucket at a time, merge; same answer as `loadBatch` | TODO |  | §4 | Peak memory drops. Same masked answer |
