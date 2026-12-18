@@ -1,10 +1,10 @@
-// Rows C7a, C7b, C7c, C7d, C8, C8b tests: patientWindows (windows around an anchor) and changeSummary (pre to post change, sign test), both pure; temporalQuery (aggregate SQL, fake pool; PostgreSQL part needs SMOKE_DATABASE_URL); applyTemporalCellRule (small-cell rule, PD-10). Run: node --test test/miner-temporal.test.js
+// Rows C7a, C7b, C7c, C7d, C8, C8b, C8c tests: patientWindows (windows around an anchor) and changeSummary (pre to post change, sign test), both pure; temporalQuery (aggregate SQL, fake pool; PostgreSQL part needs SMOKE_DATABASE_URL); applyTemporalCellRule (small-cell rule, PD-10). Run: node --test test/miner-temporal.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, applyTemporalCellRule, eventWindows, eventRates, rateStatus, rateQuery, rateSummaryOf, rates, CLASSES } = require('../miner-temporal');
+const { patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, applyTemporalCellRule, eventWindows, eventRates, rateStatus, rateQuery, rateSummaryOf, rates, applyRateCellRule, CLASSES } = require('../miner-temporal');
 
 const ev = (t, kind = 'onset', precision = 'day') => ({ t, kind, precision });
 const lab = (t, value, kind = 'onset', precision = 'day', unit = '%') => ({ t, kind, precision, value, unit });
@@ -536,4 +536,68 @@ test('C8b on PostgreSQL: the aggregates equal eventWindows plus eventRates over 
     // not a vacuous match, hand count of the first run: 14 patients, p05 and p14 without an anchor, 12 exposed; unusable p07 p08 p09 p10 p11 leaves 7 usable (p01 p02 p03 p04 p06 p12 p13)
     assert.deepStrictEqual(seen[0], [14, 2, 12, 7, 6, 9, 2, 3, 1, 3]);   // events before 6 (p01 2, p02 2, p03 1, p13 1), after 9, on the anchor day 2 (p06); up p01 p06 p12; down p02; tied p03 p04 p13
   } finally { await pool.query('DROP TABLE IF EXISTS cce_c8btest').catch(() => {}); await pool.end(); }
+});
+
+// ---- Row C8c: applyRateCellRule ----
+const RR = { min_usable: 20 };
+const rr = (o = {}) => rateSummaryOf({ n_patients: 70, no_anchor: 10, exposed: 60, usable: 50, events_pre: 40, events_post: 120, at_anchor_events: 9, up: 30, down: 8, tied: 12, ...o }, RP);
+
+test('C8c: enough usable patients, usable dates, no count under 5: ready, everything shown, cells handed on', () => {
+  const r = applyRateCellRule(rr(), RR);
+  assert.deepStrictEqual([r.ok, r.status, r.reasons, r.min_usable, r.time_ok], [true, null, [], 20, true]);
+  assert.deepStrictEqual(r.table, { no_anchor: 10, exposed: 60, usable: 50, up: 30, down: 8, tied: 12, events_pre: 40, events_post: 120, at_anchor_events: 9 });
+  assert.deepStrictEqual([r.n_patients, r.n_tested, r.direction], [70, 38, 'up']); assert.ok(Math.abs(r.ratio - 3) < 1e-12);
+  assert.ok(r.p > 0 && r.p < 0.01 && Math.abs(r.usable_share - 50 / 60) < 1e-12 && r.rate_pre > 0 && r.rate_post > r.rate_pre);
+  assert.deepStrictEqual(r.cells, { usable: 50, up: 30, down: 8, tied: 12, events_pre: 40, events_post: 120 });
+});
+
+test('C8c: usable patients under the minimum give insufficient_data and no cells or statistics; small counts are masked', () => {
+  const r = applyRateCellRule(rr({ n_patients: 20, no_anchor: 8, exposed: 12, usable: 11, up: 3, down: 2, tied: 6, events_pre: 4, events_post: 6, at_anchor_events: 0 }), RR);
+  assert.deepStrictEqual([r.ok, r.status, r.reasons, r.cells], [false, 'insufficient_data', ['too_few_usable'], null]);
+  assert.deepStrictEqual([r.table.usable, r.table.up, r.table.down, r.table.events_pre, r.table.at_anchor_events], [11, '<5', '<5', '<5', '<5']);
+  assert.deepStrictEqual([r.n_patients, r.usable_share, r.n_tested, r.rate_pre, r.rate_post, r.ratio, r.p, r.direction], [null, null, null, null, null, null, null, null]);
+  const own = applyRateCellRule(rr({ n_patients: 20, no_anchor: 8, exposed: 12, usable: 11, up: 3, down: 2, tied: 6, events_pre: 4, events_post: 6, at_anchor_events: 0 }), RR, { mask: false });
+  assert.deepStrictEqual([own.table.up, own.n_patients, own.n_tested, own.status, own.ratio, own.p, own.cells], [3, 20, 5, 'insufficient_data', null, null, null]);   // owner sees counts, still no statistics
+});
+
+test('C8c: unusable dates (the 70% rule) are a reason of their own, beside or instead of too few patients', () => {
+  const low = rr({ exposed: 60, usable: 30, up: 20, down: 5, tied: 5 });   // 0.5 of exposed
+  const r = applyRateCellRule(low, RR);
+  assert.deepStrictEqual([r.ok, r.status, r.reasons, r.time_ok, r.cells, r.ratio], [false, 'insufficient_data', ['unusable_dates'], false, null, null]);
+  assert.deepStrictEqual(applyRateCellRule(rr({ exposed: 60, usable: 6, up: 4, down: 1, tied: 1, events_pre: 6, events_post: 9 }), RR, { mask: false }).reasons, ['unusable_dates', 'too_few_usable']);
+});
+
+test('C8c: the minimum is never under 5, whatever the parameter says; exactly 5 usable patients is not under it', () => {
+  const five = { n_patients: 30, no_anchor: 20, exposed: 10, usable: 8, up: 5, down: 0, tied: 3, events_pre: 5, events_post: 9, at_anchor_events: 5 };
+  assert.strictEqual(applyRateCellRule(rr({ ...five, usable: 4, up: 4, down: 0, tied: 0 }), { min_usable: 1 }).ok, false);
+  assert.strictEqual(applyRateCellRule(rr({ ...five, exposed: 5, usable: 5, no_anchor: 25, up: 5, tied: 0 }), { min_usable: 1 }).ok, true);
+  assert.strictEqual(applyRateCellRule(rr(five), { min_usable: 9 }).ok, false);
+  assert.strictEqual(applyRateCellRule(rr(five), { min_usable: 5 }).min_usable, 5);
+});
+
+test('C8c: a direction of 0 beside a large other one is not a small cell: statistics run, a masked view hides them with the 0', () => {
+  const s = rr({ up: 38, down: 0, tied: 12 });
+  const m = applyRateCellRule(s, RR);
+  assert.deepStrictEqual([m.ok, m.table.down, m.table.up], [true, '<5', 38]);
+  assert.deepStrictEqual(m.cells, { usable: 50, up: 38, down: 0, tied: 12, events_pre: 40, events_post: 120 });   // the statistics may run on the cells
+  assert.deepStrictEqual([m.n_patients, m.usable_share, m.n_tested, m.rate_pre, m.rate_post, m.ratio, m.p, m.direction], [null, null, null, null, null, null, null, null]);
+  const own = applyRateCellRule(s, RR, { mask: false });
+  assert.deepStrictEqual([own.table.down, own.n_patients, own.direction], [0, 70, 'up']); assert.ok(Math.abs(own.ratio - 3) < 1e-12);
+});
+
+test('C8c: a small event count or left-out patient count also hides the totals and statistics in a masked view', () => {
+  const m = applyRateCellRule(rr({ no_anchor: 2, n_patients: 62 }), RR);
+  assert.deepStrictEqual([m.ok, m.table.no_anchor, m.n_patients, m.ratio, m.p], [true, '<5', null, null, null]);
+  const e = applyRateCellRule(rr({ at_anchor_events: 3 }), RR);
+  assert.deepStrictEqual([e.table.at_anchor_events, e.n_patients, e.direction], ['<5', null, null]);
+});
+
+test('C8c: works on an eventRates result, refuses bad parameters and bad results', () => {
+  const res = eventRates([...Array(25).fill(0).map(() => pt(2, 5)), ...Array(5).fill(0).map(() => pt(1, 1))], RP);
+  const r = applyRateCellRule(res, RR, { mask: false });
+  assert.deepStrictEqual([r.ok, r.cells.usable, r.cells.up, r.cells.tied, r.direction], [true, 30, 25, 5, 'up']);
+  assert.deepStrictEqual([applyRateCellRule(res, RR).direction, applyRateCellRule(res, RR).table.down], [null, '<5']);   // down is 0: hidden, and so is what rests on it
+  const base = rr();
+  for (const f of [() => applyRateCellRule(base, {}), () => applyRateCellRule(base, { min_usable: 0 }), () => applyRateCellRule(null, RR), () => applyRateCellRule({ ...base, up: 31 }, RR),
+    () => applyRateCellRule({ ...base, time_ok: 'yes' }, RR), () => applyRateCellRule({ ...base, ratio: 'x' }, RR), () => applyRateCellRule({ n_pairs: 3 }, RR)]) assert.throws(f, { code: 'invalid' });
 });

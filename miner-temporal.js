@@ -30,6 +30,10 @@
 // anchor-day events out of both rates, usable patient = usable anchor and no no_time, kind_mismatch or too_coarse event; a usable patient with no event at all counts, tied). One answer row of aggregates only:
 // { n_patients, no_anchor, exposed, usable, events_pre, events_post, at_anchor_events, up, down, tied }. No patient id, date or value leaves the database; SELECT only; read-only pool. params: window_days, allow_kind_pairs (no unit: events have no value).
 // rateSummaryOf(row, params) checks that row and gives the eventRates shape (same derived numbers, shared code); rates(db, ...) runs both.
+// Row C8c: applyRateCellRule(result, params, opts) is the small-cell rule (PD-10) on an eventRates / rateSummaryOf result. STATUS: insufficient_data (cells and every statistic null) with the reasons unusable_dates (time_ok is false, the 70% rule) and/or
+// too_few_usable (usable patients under params.min_usable, a whole number, 1 or more, passed in, never lower than MIN_CELL, 5). A direction of 0 beside a large other one is NOT a small cell. DISPLAY: with opts.mask (the default) every count under 5 shows as '<5' (a 0 too):
+// no_anchor, exposed, usable, up, down, tied, events_pre, events_post, at_anchor_events. Whenever one is hidden, n_patients, usable_share, n_tested, the rates, ratio, p and direction are null (they are sums or rest on a hidden count). Only the owner's own signed-in view may pass mask: false.
+// cells (usable, up, down, tied, events_pre, events_post, whole numbers) are given when the status is ok, for the statistics rows that follow. Counts only.
 // rateStatus(result, params) with result = eventRates output plus q (adjustRun): insufficient_data when the dates are unusable or no patient changed; else supported (q below q_max AND ratio at least lift_min or at most lift_max), weak (one of the two) or unsupported. A ratio that cannot be worked out never counts as an effect.
 // changeSummary(pairs, params) (row C7b): pairs = one { pre, post } per patient, each side null or { value, unit } (the pre and post that patientWindows gives). params: unit (text, every value must be in it, units never converted);
 //   tolerance: optional, 0 or more, default 0: a change whose size is at most the tolerance counts as unchanged. Change = post minus pre, rounded to 10 decimals so float noise cannot make a change.
@@ -364,7 +368,31 @@ async function rates(db, batch, anchor, event, params) {
   return rateSummaryOf(r.rows[0], params);
 }
 
-module.exports = { patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, applyTemporalCellRule, eventWindows, eventRates, rateStatus, rateQuery, rateSummaryOf, rates, CLASSES, EVENT_CLASSES };
+const RATE_SHOWN = ['no_anchor', 'exposed', 'usable', 'up', 'down', 'tied', 'events_pre', 'events_post', 'at_anchor_events'];
+function applyRateCellRule(result, params, opts) {
+  const p = isObj(params) ? params : {}, o = isObj(opts) ? opts : {};
+  if (!isObj(result)) bad('result must be an eventRates output');
+  const c = {};
+  for (const k of ['n_patients', ...RATE_SHOWN]) { if (!whole(result[k], 0)) bad(`result.${k} must be a whole number, 0 or more`); c[k] = result[k]; }
+  if (typeof result.time_ok !== 'boolean') bad('result.time_ok must be true or false');
+  if (c.no_anchor + c.exposed !== c.n_patients || c.usable > c.exposed || c.up + c.down + c.tied !== c.usable) bad('the counts of the result do not add up');
+  const num = (k) => { const x = result[k]; if (x === null || x === undefined) return null; if (typeof x !== 'number' || !Number.isFinite(x)) bad(`result.${k} must be a number or null`); return x; };
+  if (!whole(p.min_usable, 1)) bad('params.min_usable must be a whole number, 1 or more');
+  const minUsable = Math.max(MIN_CELL, p.min_usable), mask = o.mask !== false;
+  const reasons = [];
+  if (!result.time_ok) reasons.push('unusable_dates');
+  if (c.usable < minUsable) reasons.push('too_few_usable');
+  const ok = reasons.length === 0, hidden = mask && RATE_SHOWN.some((k) => c[k] < MIN_CELL), stats = ok && !hidden;
+  const table = Object.fromEntries(RATE_SHOWN.map((k) => [k, mask ? hide(c[k]) : c[k]]));
+  const show = (k) => (hidden ? null : num(k));
+  return { ok, status: ok ? null : 'insufficient_data', reasons, min_usable: minUsable, time_ok: result.time_ok, table,
+    n_patients: hidden ? null : c.n_patients, usable_share: show('usable_share'), n_tested: show('n_tested'),
+    rate_pre: stats ? num('rate_pre') : null, rate_post: stats ? num('rate_post') : null, ratio: stats ? num('ratio') : null,
+    p: stats ? num('p') : null, p_method: 'sign_test_exact', direction: stats ? (result.direction ?? null) : null,
+    cells: ok ? { usable: c.usable, up: c.up, down: c.down, tied: c.tied, events_pre: c.events_pre, events_post: c.events_post } : null };
+}
+
+module.exports = { applyRateCellRule, patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, applyTemporalCellRule, eventWindows, eventRates, rateStatus, rateQuery, rateSummaryOf, rates, CLASSES, EVENT_CLASSES };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');

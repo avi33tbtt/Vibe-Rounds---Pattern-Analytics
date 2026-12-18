@@ -4,7 +4,6 @@ Status: **OPEN** (waits for "start phase C"). Rules: `TRACKER.md`. Ref files: `P
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| C8c | C8b | S | `miner-temporal.js` part 2c: `applyRateCellRule(result, params, opts)`: small-cell rule (PD-10) on exposed, usable, up, down, tied and event counts; `insufficient_data` under the minimum usable patients; masked view hides the totals, rates, ratio and p with any hidden count | TODO |  | §5.2, PD-10 | same idea as `applyTemporalCellRule`; min cell never under 5 |
 | C9 | C3, C0 | M | `miner-anomaly.js` part 1: observed vs expected pairs, rare combinations | TODO |  | §5.2 |  |
 | C10 | C9 | S | `miner-anomaly.js` part 2: patient-level outliers (value, interval) on median/MAD; output is "needs investigation", never a finding | TODO |  | §5.2 |  |
 | C11 | C4, C6, C8, C10 | M | `run.js` + `pa_run` table: run orchestration, parameters, dataset version, test count, run record; selftest | TODO |  | §5.2, §6 |  |
