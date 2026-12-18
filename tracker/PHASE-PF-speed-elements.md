@@ -4,7 +4,6 @@ Status: **OPEN**. Read paths over a batch that never changes after import: measu
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| PF1 |  | S | `perf.js` `timed(name, fn)`: logs name and milliseconds only, adds a `Server-Timing` header; used in `elements-routes.js` for each query | TODO |  | §4 | First: numbers before changes. No record values in logs |
 | PF2 |  | S | `cce-flags.js`: the lab query selects only the JSON fields flagOf uses (range, interpretation, category, component), not the whole resource | TODO |  | §4 | Same flags as before: test against current output |
 | PF3 | PF1 | S | `elements-routes.js` + `security.js`: `/api/elements` returns the dictionary only; new `/api/elements/labs` and `/api/elements/missingness` | TODO |  | §4 | Permission and audit as for elements. Old fields keep their names |
 | PF4 | PF3 | S | `index.html` Elements tab: table shows at once, flag and missingness parts fill in with a "calculating" note and an error note each | TODO |  | §4 | One UI section |

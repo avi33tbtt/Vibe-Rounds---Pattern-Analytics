@@ -1,0 +1,1 @@
+| PF1 |  | S | `perf.js` `timed(name, fn)`: logs name and milliseconds only, adds a `Server-Timing` header; used in `elements-routes.js` for each query | DONE | 2026-12-18 | §4 | perf.js attach(): per-step Server-Timing header and one log line (names and ms only); used for batches, dictionary, lab_flags, missingness in elements-routes.js |

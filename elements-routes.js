@@ -6,6 +6,7 @@
 const { validSuffix } = require('./fhir-tables');
 const { missingness } = require('./cce-quality');
 const { labFlags, SEED_NOTE } = require('./cce-flags');
+const { attach } = require('./perf');
 
 const LIMIT = 2000;   // dictionary rows per answer; `truncated` says when there are more
 
@@ -25,6 +26,7 @@ ORDER BY count DESC, resource COLLATE "C", system COLLATE "C", code COLLATE "C" 
 function register(app, { getReadonly = () => null, logger = console } = {}) {
   const route = (path, handler) => app.get(path, async (req, res) => {
     res.set('Cache-Control', 'no-store');
+    res.locals.timed = attach(res, { logger, route: path });   // PF1: step times in Server-Timing and the log, never record values
     const db = getReadonly();
     if (!db) return res.status(503).json({ success: false, code: 'NO_DATABASE', error: 'The database is not available.' });
     try {
@@ -36,20 +38,20 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
       res.status(500).json({ success: false, code: 'ELEMENTS_FAILED', error: 'Could not read the elements.', db_code: String(e.code || e.name || '').slice(0, 20) });
     }
   });
-  const batchesOf = async (db) => (await db.query(BATCHES_SQL)).rows.map((r) => r.batch).filter(validSuffix);
+  const batchesOf = async (db, timed) => (await timed('batches', () => db.query(BATCHES_SQL))).rows.map((r) => r.batch).filter(validSuffix);
 
   route('/api/elements/batches', async (req, res, db) => {
-    res.json({ success: true, batches: await batchesOf(db) });
+    res.json({ success: true, batches: await batchesOf(db, res.locals.timed) });
   });
 
   route('/api/elements', async (req, res, db) => {
-    const batch = req.query.batch;
+    const batch = req.query.batch, timed = res.locals.timed;
     if (!validSuffix(batch)) return res.status(400).json({ success: false, code: 'BAD_BATCH', error: 'Choose a valid batch.' });
-    if (!(await batchesOf(db)).includes(batch)) return res.status(404).json({ success: false, code: 'NO_BATCH', error: 'This batch has no elements.' });
-    const { rows } = await db.query(dictionarySql(batch));
-    const labs = await labFlags(db, batch);
+    if (!(await batchesOf(db, timed)).includes(batch)) return res.status(404).json({ success: false, code: 'NO_BATCH', error: 'This batch has no elements.' });
+    const { rows } = await timed('dictionary', () => db.query(dictionarySql(batch)));
+    const labs = await timed('lab_flags', () => labFlags(db, batch));
     const elements = rows.slice(0, LIMIT).map((e) => ({ ...e, ...(e.resource === 'Observation' && labs.get(`${e.system}\n${e.code}`)) }));
-    res.json({ success: true, batch, demo_range_note: SEED_NOTE, elements, truncated: rows.length > LIMIT, missingness: await missingness(db, batch) });
+    res.json({ success: true, batch, demo_range_note: SEED_NOTE, elements, truncated: rows.length > LIMIT, missingness: await timed('missingness', () => missingness(db, batch)) });
   });
 }
 
