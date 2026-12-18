@@ -26,6 +26,10 @@
 // usable_share = usable / exposed; under params.min_usable_time_share (plan 5.2, demo value 0.7, passed in) the result is unusable_dates and time_ok is false. Rates are worked out over usable patients only, with equal windows on both sides:
 // rate = events / (usable * window_days) * 365 (events per patient-year; the windows are full windows, follow-up is NOT checked, so it is crude); ratio = rate_post / rate_pre (null when no event before). Events on the anchor day are counted in at_anchor and left out of both rates.
 // Test: per patient, more events after than before (up), fewer (down) or equal (tied, left out); exact two-sided sign test (stats.js) on up against down: the patient is the unit, so many events in one patient count once. Crude, unadjusted: no cause is implied (PD-9).
+// Row C8b: rateQuery(batch, anchor, event, params) gives { text, values }: ONE parameterised SELECT over cce_<batch> doing eventWindows + eventRates inside the database (same rules: first dated anchor row, day or instant precision, equal kinds or listed pairs,
+// anchor-day events out of both rates, usable patient = usable anchor and no no_time, kind_mismatch or too_coarse event; a usable patient with no event at all counts, tied). One answer row of aggregates only:
+// { n_patients, no_anchor, exposed, usable, events_pre, events_post, at_anchor_events, up, down, tied }. No patient id, date or value leaves the database; SELECT only; read-only pool. params: window_days, allow_kind_pairs (no unit: events have no value).
+// rateSummaryOf(row, params) checks that row and gives the eventRates shape (same derived numbers, shared code); rates(db, ...) runs both.
 // rateStatus(result, params) with result = eventRates output plus q (adjustRun): insufficient_data when the dates are unusable or no patient changed; else supported (q below q_max AND ratio at least lift_min or at most lift_max), weak (one of the two) or unsupported. A ratio that cannot be worked out never counts as an effect.
 // changeSummary(pairs, params) (row C7b): pairs = one { pre, post } per patient, each side null or { value, unit } (the pre and post that patientWindows gives). params: unit (text, every value must be in it, units never converted);
 //   tolerance: optional, 0 or more, default 0: a change whose size is at most the tolerance counts as unchanged. Change = post minus pre, rounded to 10 decimals so float noise cannot make a change.
@@ -250,6 +254,21 @@ function eventWindows(anchor, events, params) {
   return { anchor_status: 'ok', counts, unplaced: 0 };
 }
 
+function rateStats(out, q) {
+  out.usable_share = out.exposed === 0 ? null : out.usable / out.exposed;
+  out.time_ok = out.exposed > 0 && out.usable_share >= q.min_usable_time_share;
+  out.status = out.time_ok ? null : 'unusable_dates';
+  const days = out.usable * q.window_days;
+  out.rate_pre = days === 0 ? null : out.events_pre / days * 365;
+  out.rate_post = days === 0 ? null : out.events_post / days * 365;
+  out.ratio = out.rate_pre === null || out.events_pre === 0 ? null : out.rate_post / out.rate_pre;
+  out.n_tested = out.up + out.down;
+  out.p = out.n_tested === 0 ? null : Math.min(1, signTest(out.up, out.down));
+  out.p_method = 'sign_test_exact';
+  out.direction = out.n_tested === 0 ? null : out.up > out.down ? 'up' : out.up < out.down ? 'down' : 'balanced';
+  return out;
+}
+
 function eventRates(windows, params) {
   const q = isObj(params) ? params : {};
   if (!whole(q.window_days, 1)) bad('params.window_days must be a whole number, 1 or more');
@@ -265,18 +284,7 @@ function eventRates(windows, params) {
     out.usable += 1; out.events_pre += c.pre; out.events_post += c.post; out.at_anchor_events += c.at_anchor;
     if (c.post > c.pre) out.up += 1; else if (c.post < c.pre) out.down += 1; else out.tied += 1;
   });
-  out.usable_share = out.exposed === 0 ? null : out.usable / out.exposed;
-  out.time_ok = out.exposed > 0 && out.usable_share >= q.min_usable_time_share;
-  out.status = out.time_ok ? null : 'unusable_dates';
-  const days = out.usable * q.window_days;
-  out.rate_pre = days === 0 ? null : out.events_pre / days * 365;
-  out.rate_post = days === 0 ? null : out.events_post / days * 365;
-  out.ratio = out.rate_pre === null || out.events_pre === 0 ? null : out.rate_post / out.rate_pre;
-  out.n_tested = out.up + out.down;
-  out.p = out.n_tested === 0 ? null : Math.min(1, signTest(out.up, out.down));
-  out.p_method = 'sign_test_exact';
-  out.direction = out.n_tested === 0 ? null : out.up > out.down ? 'up' : out.up < out.down ? 'down' : 'balanced';
-  return out;
+  return rateStats(out, q);
 }
 
 function rateStatus(result, params) {
@@ -296,7 +304,67 @@ function rateStatus(result, params) {
   return { status: q_ok && effect_ok ? 'supported' : q_ok || effect_ok ? 'weak' : 'unsupported', q_ok, effect_ok, reasons };
 }
 
-module.exports = { patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, applyTemporalCellRule, eventWindows, eventRates, rateStatus, CLASSES, EVENT_CLASSES };
+function rateQuery(batch, anchor, event, params) {
+  if (!validSuffix(batch)) bad('Invalid batch id');
+  for (const [who, e] of [['anchor', anchor], ['event', event]]) {
+    if (!isObj(e) || !isStr(e.system) || !isStr(e.code)) bad(`${who} needs a system and a code`);
+    if (e.value_rule !== undefined || e.min_episodes !== undefined || e.window !== undefined) bad(`${who}: value rules, episode counts and windows are not supported for counts yet`);
+  }
+  const p = readParams(params, false), pairs = [...p.allowed].map((x) => x.split('|'));
+  const real = (c) => `NULLIF(btrim(${c}), '') IS NOT NULL AND ${c} <> 'unknown'`;
+  const text = `WITH pt AS (SELECT patient FROM cce_${batch} WHERE ${real('patient')} GROUP BY patient),
+an AS (SELECT DISTINCT ON (patient) patient, t, t_kind, t_precision FROM cce_${batch}
+  WHERE ${real('patient')} AND system = $1 AND code = $2
+  ORDER BY patient, (t IS NULL), left(t, 10), t, t_kind, t_precision),
+ok AS (SELECT patient, left(t, 10)::date AS d, t_kind AS k FROM an WHERE t IS NOT NULL AND t_precision IN ('day', 'instant')),
+ev AS (SELECT e.patient, CASE
+    WHEN e.t IS NULL THEN 'no_time'
+    WHEN e.t_kind IS DISTINCT FROM ok.k AND NOT EXISTS (SELECT 1 FROM unnest($6::text[], $7::text[]) AS k2(ak, vk) WHERE k2.ak = ok.k AND k2.vk = e.t_kind) THEN 'kind_mismatch'
+    WHEN e.t_precision IN ('year', 'month') THEN 'too_coarse'
+    WHEN left(e.t, 10)::date = ok.d THEN 'at_anchor'
+    WHEN abs(left(e.t, 10)::date - ok.d) > $5::int THEN 'outside'
+    WHEN left(e.t, 10)::date < ok.d THEN 'pre'
+    ELSE 'post' END AS cls
+  FROM cce_${batch} e JOIN ok ON ok.patient = e.patient WHERE ${real('e.patient')} AND e.system = $3 AND e.code = $4),
+pp AS (SELECT ok.patient,
+    count(*) FILTER (WHERE cls = 'pre') AS pre, count(*) FILTER (WHERE cls = 'post') AS post, count(*) FILTER (WHERE cls = 'at_anchor') AS at_anchor,
+    count(*) FILTER (WHERE cls IN ('no_time', 'kind_mismatch', 'too_coarse')) AS unusable
+  FROM ok LEFT JOIN ev ON ev.patient = ok.patient GROUP BY ok.patient),
+us AS (SELECT * FROM pp WHERE unusable = 0)
+SELECT (SELECT count(*) FROM pt)::int AS n_patients,
+  ((SELECT count(*) FROM pt) - (SELECT count(*) FROM an))::int AS no_anchor,
+  (SELECT count(*) FROM an)::int AS exposed,
+  (SELECT count(*) FROM us)::int AS usable,
+  (SELECT coalesce(sum(pre), 0) FROM us)::int AS events_pre,
+  (SELECT coalesce(sum(post), 0) FROM us)::int AS events_post,
+  (SELECT coalesce(sum(at_anchor), 0) FROM us)::int AS at_anchor_events,
+  (SELECT count(*) FROM us WHERE post > pre)::int AS up,
+  (SELECT count(*) FROM us WHERE post < pre)::int AS down,
+  (SELECT count(*) FROM us WHERE post = pre)::int AS tied`;
+  return { text, values: [anchor.system, anchor.code, event.system, event.code, p.window, pairs.map((x) => x[0]), pairs.map((x) => x[1])] };
+}
+
+const RATE_KEYS = ['n_patients', 'no_anchor', 'exposed', 'usable', 'events_pre', 'events_post', 'at_anchor_events', 'up', 'down', 'tied'];
+function rateSummaryOf(row, params) {
+  const q = isObj(params) ? params : {};
+  if (!whole(q.window_days, 1)) bad('params.window_days must be a whole number, 1 or more');
+  if (!(typeof q.min_usable_time_share === 'number' && q.min_usable_time_share > 0 && q.min_usable_time_share <= 1)) bad('params.min_usable_time_share must be above 0 and at most 1');
+  if (!isObj(row)) bad('the rate query gave no row');
+  const out = {};
+  for (const k of RATE_KEYS) { const v = Number(row[k]); if (!whole(v, 0)) bad(`count ${k} is not a whole number`); out[k] = v; }
+  if (out.no_anchor + out.exposed !== out.n_patients) bad('patients with and without an anchor do not add up to the patients');
+  if (out.usable > out.exposed) bad('more usable patients than exposed patients');
+  if (out.up + out.down + out.tied !== out.usable) bad('up, down and tied do not add up to the usable patients');
+  return rateStats({ n_patients: out.n_patients, no_anchor: out.no_anchor, exposed: out.exposed, usable: out.usable, up: out.up, down: out.down, tied: out.tied, events_pre: out.events_pre, events_post: out.events_post, at_anchor_events: out.at_anchor_events }, q);
+}
+
+async function rates(db, batch, anchor, event, params) {
+  const q = rateQuery(batch, anchor, event, params);
+  const r = await db.query(q.text, q.values);
+  return rateSummaryOf(r.rows[0], params);
+}
+
+module.exports = { patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, applyTemporalCellRule, eventWindows, eventRates, rateStatus, rateQuery, rateSummaryOf, rates, CLASSES, EVENT_CLASSES };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');

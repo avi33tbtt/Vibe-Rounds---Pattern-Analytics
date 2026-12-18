@@ -1,10 +1,10 @@
-// Rows C7a, C7b, C7c, C7d, C8 tests: patientWindows (windows around an anchor) and changeSummary (pre to post change, sign test), both pure; temporalQuery (aggregate SQL, fake pool; PostgreSQL part needs SMOKE_DATABASE_URL); applyTemporalCellRule (small-cell rule, PD-10). Run: node --test test/miner-temporal.test.js
+// Rows C7a, C7b, C7c, C7d, C8, C8b tests: patientWindows (windows around an anchor) and changeSummary (pre to post change, sign test), both pure; temporalQuery (aggregate SQL, fake pool; PostgreSQL part needs SMOKE_DATABASE_URL); applyTemporalCellRule (small-cell rule, PD-10). Run: node --test test/miner-temporal.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, applyTemporalCellRule, eventWindows, eventRates, rateStatus, CLASSES } = require('../miner-temporal');
+const { patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, applyTemporalCellRule, eventWindows, eventRates, rateStatus, rateQuery, rateSummaryOf, rates, CLASSES } = require('../miner-temporal');
 
 const ev = (t, kind = 'onset', precision = 'day') => ({ t, kind, precision });
 const lab = (t, value, kind = 'onset', precision = 'day', unit = '%') => ({ t, kind, precision, value, unit });
@@ -442,4 +442,98 @@ test('C8: rateStatus: supported, weak, unsupported, insufficient_data; the thres
 test('C8: eventRates refuses bad parameters and things that are not eventWindows results', () => {
   for (const f of [() => eventRates([], {}), () => eventRates([], { window_days: 30 }), () => eventRates([], { window_days: 30, min_usable_time_share: 0 }), () => eventRates([], { window_days: 30, min_usable_time_share: 1.1 }),
     () => eventRates('x', RP), () => eventRates([{}], RP), () => eventRates([{ anchor_status: 'ok', counts: { pre: 1 }, unplaced: 0 }], RP)]) assert.throws(f, { code: 'invalid' });
+});
+
+// ---- Row C8b: rateQuery ----
+const EV = { system: 'T', code: 'e' };
+const rrow = (o = {}) => ({ n_patients: 20, no_anchor: 4, exposed: 16, usable: 14, events_pre: 10, events_post: 30, at_anchor_events: 2, up: 11, down: 2, tied: 1, ...o });
+
+test('C8b: one parameterised SELECT on the batch table; codes, window and kinds are values, never text in the SQL', () => {
+  const q = rateQuery('demo_1', { system: 'http://x.org/s', code: "a'; DROP TABLE y;--" }, EV, { ...EP, allow_kind_pairs: [['onset', 'effective']] });
+  assert.deepStrictEqual(q.values, ['http://x.org/s', "a'; DROP TABLE y;--", 'T', 'e', 30, ['onset'], ['effective']]);
+  assert.ok(q.text.includes('FROM cce_demo_1') && /\$1/.test(q.text) && /\$5::int/.test(q.text));
+  assert.ok(!/INSERT|UPDATE|DELETE|DROP|TRUNCATE|ALTER|CREATE/i.test(q.text) && !q.text.includes('http://x.org'));
+  assert.ok(q.text.trimStart().startsWith('WITH') && !q.text.includes(';'));
+  assert.deepStrictEqual(rateQuery('demo', AN, EV, EP).values.slice(5), [[], []]);
+});
+
+test('C8b: only aggregates leave the database: the answer columns are the ten counts, nothing about a patient', () => {
+  const t = rateQuery('demo', AN, EV, EP).text;
+  const last = t.slice(t.lastIndexOf('SELECT (SELECT count(*) FROM pt)'));
+  assert.deepStrictEqual([...last.matchAll(/ AS (\w+)/g)].map((m) => m[1]), ['n_patients', 'no_anchor', 'exposed', 'usable', 'events_pre', 'events_post', 'at_anchor_events', 'up', 'down', 'tied']);
+});
+
+test('C8b: bad batch, elements or parameters are refused before any SQL', () => {
+  const bads = [() => rateQuery('x; DROP TABLE y', AN, EV, EP), () => rateQuery('', AN, EV, EP), () => rateQuery('demo', null, EV, EP), () => rateQuery('demo', AN, { system: 'T' }, EP),
+    () => rateQuery('demo', { ...AN, value_rule: { op: '>=', value: 1 } }, EV, EP), () => rateQuery('demo', AN, { ...EV, window: { days: 3 } }, EP), () => rateQuery('demo', AN, EV),
+    () => rateQuery('demo', AN, EV, {}), () => rateQuery('demo', AN, EV, { window_days: 0 }), () => rateQuery('demo', AN, EV, { ...EP, allow_kind_pairs: [['onset', 'nope']] })];
+  bads.forEach((f, i) => assert.throws(f, { code: 'invalid' }, `bad case ${i}`));
+});
+
+test('C8b: rateSummaryOf gives the eventRates shape (shared numbers), text counts from pg are read, bad rows are refused', () => {
+  const r = rateSummaryOf(rrow({ usable: '14' }), RP);
+  assert.deepStrictEqual([r.n_patients, r.no_anchor, r.exposed, r.usable, r.up, r.down, r.tied, r.events_pre, r.events_post, r.at_anchor_events], [20, 4, 16, 14, 11, 2, 1, 10, 30, 2]);
+  assert.ok(Math.abs(r.usable_share - 14 / 16) < 1e-12 && r.time_ok && r.status === null);
+  assert.ok(Math.abs(r.rate_pre - 10 / (14 * 30) * 365) < 1e-9 && Math.abs(r.ratio - 3) < 1e-12);
+  assert.deepStrictEqual([r.n_tested, r.direction, r.p_method], [13, 'up', 'sign_test_exact']);
+  assert.strictEqual(rateSummaryOf(rrow({ usable: 8, up: 5, down: 2, tied: 1 }), RP).status, 'unusable_dates');   // 8 of 16 is under 0.7
+  for (const o of [{ up: 12 }, { no_anchor: 5 }, { usable: 17, up: 14 }, { events_pre: -1 }, { tied: '1.5' }]) assert.throws(() => rateSummaryOf(rrow(o), RP), { code: 'invalid' });
+  assert.throws(() => rateSummaryOf(undefined, RP), { code: 'invalid' });
+  assert.throws(() => rateSummaryOf(rrow(), {}), { code: 'invalid' });
+});
+
+test('C8b: rates() sends the query with its values to the pool and checks the one row', async () => {
+  let seen = null;
+  const db = { query: async (text, values) => { seen = { text, values }; return { rows: [rrow()] }; } };
+  const r = await rates(db, 'demo', AN, EV, { ...RP });
+  assert.strictEqual(r.usable, 14); assert.strictEqual(seen.values[0], 'S'); assert.strictEqual(seen.values[4], 30);
+});
+
+test('C8b on PostgreSQL: the aggregates equal eventWindows plus eventRates over every patient', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+  const { Pool } = require('pg');
+  const pool = new Pool({ connectionString: url });
+  // [patient, element, t, kind, precision]
+  const A = (p, t, kind = 'onset', prec = 'day') => [p, 'a', t, kind, t === null ? null : prec];
+  const E = (p, t, kind = 'onset', prec = 'day') => [p, 'e', t, kind, t === null ? null : prec];
+  const rows = [
+    A('p01', '2018-06-01'), E('p01', '2018-05-20'), E('p01', '2018-05-25'), E('p01', '2018-06-10'), E('p01', '2018-06-12'), E('p01', '2018-06-20'),   // 2 before, 3 after: up
+    A('p02', '2018-06-01'), E('p02', '2018-05-20'), E('p02', '2018-05-21'), E('p02', '2018-06-10'),                                                  // 2 before, 1 after: down
+    A('p03', '2018-06-01'), E('p03', '2018-05-20'), E('p03', '2018-06-10'),                                                                          // tied
+    A('p04', '2018-06-01'),                                                                                                                          // no events: usable, tied
+    E('p05', '2018-05-20'), E('p05', '2018-06-10'),                                                                                                  // no anchor: not exposed
+    A('p06', '2018-06-01'), E('p06', '2018-06-01'), E('p06', '2018-06-01T23:00:00.000Z', 'onset', 'instant'), E('p06', '2018-06-09'),               // anchor-day events out of both rates
+    A('p07', '2018-06-01'), E('p07', '2018-06-10'), E('p07', null),                                                                                  // an undated event: patient unusable
+    A('p08', '2018-06-01'), E('p08', '2018-06-10', 'effective'),                                                                                     // kind mismatch unless the run lists the pair
+    A('p09', '2018-06-01'), E('p09', '2018-06-10', 'onset', 'month'),                                                                                // too coarse: unusable
+    A('p10', '2018-06-01', 'onset', 'year'), E('p10', '2018-06-10'),                                                                                 // anchor too coarse
+    A('p11', null), E('p11', '2018-06-10'),                                                                                                          // anchor with no time: exposed, unusable
+    A('p12', '2018-06-10'), A('p12', '2018-06-01'), A('p12', null), E('p12', '2018-06-09'), E('p12', '2018-06-02'), E('p12', '2018-04-01'), E('p12', '2018-08-01'), // first dated anchor 06-01; 2 after, 0 before
+    A('p13', '2018-06-01'), E('p13', '2018-05-02'), E('p13', '2018-05-01'), E('p13', '2018-07-01'), E('p13', '2018-07-02'),                          // window edges: 05-02 and 07-01 in, 05-01 and 07-02 out: tied
+    A('unknown', '2018-06-01'), E('unknown', '2018-06-10'), ['', 'e', '2018-06-10', 'onset', 'day'], [null, 'a', '2018-06-01', 'onset', 'day'],     // not patients
+    ['p14', 'z', '2018-06-01', 'onset', 'day']                                                                                                       // a patient with neither element
+  ];
+  const real = (p) => p && p !== 'unknown';
+  const patients = [...new Set(rows.map((r) => r[0]).filter(real))];
+  const dated = (list) => list.filter((r) => r[2] !== null).sort((x, y) => { const a = x[2].slice(0, 10), b = y[2].slice(0, 10); return a < b ? -1 : a > b ? 1 : x[2] < y[2] ? -1 : x[2] > y[2] ? 1 : 0; });
+  const anchorOf = (p) => { const l = rows.filter((r) => r[0] === p && r[1] === 'a'); if (!l.length) return null; const r = dated(l)[0] || l[0]; return { t: r[2], kind: r[3], precision: r[4] }; };
+  const eventsOf = (p) => rows.filter((r) => r[0] === p && r[1] === 'e').map((r) => ({ t: r[2], kind: r[3], precision: r[4] }));
+  try {
+    await pool.query('DROP TABLE IF EXISTS cce_c8btest');
+    await pool.query('CREATE TABLE cce_c8btest (patient text, system text, code text, t text, t_kind text, t_precision text)');
+    for (const [p, e, t, k, pr] of rows) await pool.query('INSERT INTO cce_c8btest VALUES ($1, $2, $3, $4, $5, $6)', [p, e === 'e' ? 'T' : 'S', e, t, k, pr]);
+    const runs = [['same kinds only', EP], ['onset to effective allowed', { ...EP, allow_kind_pairs: [['onset', 'effective']] }], ['narrow window', { window_days: 5 }]];
+    const seen = [];
+    for (const [name, params] of runs) {
+      const rp = { ...params, min_usable_time_share: 0.7 };
+      const got = await rates(pool, 'c8btest', AN, EV, rp);
+      const want = eventRates(patients.map((p) => eventWindows(anchorOf(p), eventsOf(p), params)), rp);
+      for (const k of Object.keys(want)) {
+        if (typeof want[k] === 'number' && !Number.isInteger(want[k])) assert.ok(Math.abs(got[k] - want[k]) < 1e-9, `${name} ${k}: ${got[k]} vs ${want[k]}`);
+        else assert.deepStrictEqual(got[k], want[k], `${name} ${k}`);
+      }
+      seen.push([got.n_patients, got.no_anchor, got.exposed, got.usable, got.events_pre, got.events_post, got.at_anchor_events, got.up, got.down, got.tied]);
+    }
+    // not a vacuous match, hand count of the first run: 14 patients, p05 and p14 without an anchor, 12 exposed; unusable p07 p08 p09 p10 p11 leaves 7 usable (p01 p02 p03 p04 p06 p12 p13)
+    assert.deepStrictEqual(seen[0], [14, 2, 12, 7, 6, 9, 2, 3, 1, 3]);   // events before 6 (p01 2, p02 2, p03 1, p13 1), after 9, on the anchor day 2 (p06); up p01 p06 p12; down p02; tied p03 p04 p13
+  } finally { await pool.query('DROP TABLE IF EXISTS cce_c8btest').catch(() => {}); await pool.end(); }
 });
