@@ -50,7 +50,7 @@ function createApp({ auditStore, authStore, getPool = () => null, env = process.
   const auth = security.auth(app, getPool, { store: authStore, env, logger, audit });
   audit.routes();
   // Data routes come after the gate and the audit viewer. The import route reads its own body, after its password check.
-  require('./import-routes').register(app, { getPool, env, logger });
+  require('./import-routes').register(app, { getPool, getReadonly: () => app.locals.readonly, env, logger });
   require('./elements-routes').register(app, { getReadonly: () => app.locals.readonly, logger });
   require('./cascade-routes').register(app, { getReadonly: () => app.locals.readonly, getPool, logger });
   require('./jobs-routes').register(app, { logger });

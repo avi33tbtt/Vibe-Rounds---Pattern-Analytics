@@ -1,6 +1,10 @@
 // VibeRounds Pattern Analytics: POST /api/import/fhir (row B1d).
 // Order: sign-in gate and data:import permission (security.js), then the import password, and only then is the body read.
 // One request is one transaction. Error answers and logs never hold record content.
+// Row PJ8: the element view stays in that transaction (a batch is never stored without it, B11; it is a cheap CREATE VIEW). What is slow, the stored
+// batch summaries (dictionary, missingness, lab flags; batch-summary.js refresh), runs after COMMIT as a job, so the reply does not wait. The reply
+// carries summary_job (a job id, read with GET /api/jobs/:id; its step is the summary being calculated) or null when there is no signed-in user or
+// no read-only pool: the summaries are then calculated on first use, as before. The job never changes the stored data and a failure leaves the import intact.
 'use strict';
 
 const crypto = require('crypto');
@@ -8,6 +12,8 @@ const express = require('express');
 const t = require('./fhir-tables');
 const { DEFS, mapResource, safeJson, cleanStr } = require('./fhir-map');
 const { viewSql } = require('./cce');
+const { createJobs, JobError } = require('./jobs');
+const summaries = require('./batch-summary');
 
 const PATH = '/api/import/fhir';
 const ROWS = 500;   // rows per INSERT, far below the 65535 parameter limit
@@ -78,7 +84,29 @@ async function load(client, suffix, batchId, resources) {
   return counts;
 }
 
-function register(app, { getPool = () => null, env = process.env, logger = console } = {}) {
+// One summary kind at a time: progress between kinds, a cancel stops before the next one. The batch is marked busy (app.locals.busyBatches),
+// so a population delete is refused while this runs (PP6).
+async function runSummaryJob({ registry, id, readDb, pool, suffix, busy, logger }) {
+  busy.set(suffix, (busy.get(suffix) || 0) + 1);
+  try {
+    const kinds = summaries.COMPUTED;
+    for (let i = 0; i < kinds.length; i++) {
+      if (registry.shouldStop(id)) return;
+      registry.progress(id, { done: i, step: kinds[i] });
+      await summaries.refresh(readDb, pool, suffix, [kinds[i]]);
+      await new Promise((resolve) => setImmediate(resolve));   // let other requests in between
+    }
+    registry.finish(id, { batch: suffix, refreshed: kinds.length });
+  } catch (e) {
+    logger.error('Batch summary job failed:', e.code || e.name);   // the message can quote record values
+    registry.fail(id, 'SUMMARY_FAILED');
+  } finally {
+    const n = (busy.get(suffix) || 1) - 1;
+    if (n > 0) busy.set(suffix, n); else busy.delete(suffix);
+  }
+}
+
+function register(app, { getPool = () => null, getReadonly = () => null, env = process.env, logger = console } = {}) {
   const parse = express.json({ limit: env.IMPORT_MAX_BYTES || '16mb' });
   const body = (req, res, next) => parse(req, res, (err) => {
     if (!err) return next();
@@ -108,7 +136,20 @@ function register(app, { getPool = () => null, env = process.env, logger = conso
       // Same transaction: a batch is never stored without its element view (row B11).
       await client.query(viewSql(suffix));
       await client.query('COMMIT');
-      res.json({ success: true, batchSuffix: suffix, imported });
+      let summaryJob = null;   // after the COMMIT: nothing here can undo the import
+      try {
+        const owner = req.user && typeof req.user.email === 'string' ? req.user.email : null, readDb = getReadonly();
+        if (owner && readDb) {
+          const registry = app.locals.jobs || (app.locals.jobs = createJobs());
+          const busy = app.locals.busyBatches || (app.locals.busyBatches = new Map());
+          summaryJob = registry.create({ owner, kind: 'batch-summary', steps: summaries.COMPUTED, total: summaries.COMPUTED.length });
+          runSummaryJob({ registry, id: summaryJob, readDb, pool, suffix, busy, logger });   // not awaited
+        }
+      } catch (e) {
+        summaryJob = null;
+        if (!(e instanceof JobError)) logger.error('Batch summary job not started:', e.code || e.name);
+      }
+      res.json({ success: true, batchSuffix: suffix, imported, summary_job: summaryJob });
     } catch (e) {
       if (client) await client.query('ROLLBACK').catch(() => {});
       logger.error('Import failed:', e.code || e.name);   // the message can quote record values, so it is not logged
@@ -119,4 +160,4 @@ function register(app, { getPool = () => null, env = process.env, logger = conso
   });
 }
 
-module.exports = { PATH, register, resourcesOf, insertSql };
+module.exports = { PATH, register, resourcesOf, insertSql, runSummaryJob };
