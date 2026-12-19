@@ -4,4 +4,4 @@ Status: **OPEN** (waits for "start phase O"). Rules: `TRACKER.md`. Ref files: `P
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| O6 | C1, M3 | S | Numeric change relationships (Spearman, Pearson) with units checked | TODO |  | CS3 |  |
+| O6b | O6 | S | `miner-numeric.js` SQL aggregate for the two within-patient changes (one parameterised SELECT, ranks and corr in the database, aggregates only, read-only pool), `numericQuery` and `numericSummaryOf` checks, `run.js` numeric kind (units, min_pairs, BH q over tested pairs), tests | TODO |  | CS3 |  |
