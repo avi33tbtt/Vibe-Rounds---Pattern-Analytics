@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | Q3c | pushed direct | Q3c: miner-patient.js patientTrajectory (comparable group plus trajectory difference, patient scope, masked counts only, owner detail), 5 tests; phase Q done. Next: R1. |
 | 2026-12-19 | Q3b | pushed direct | Q3b: miner-patient.js trajectoryDifference (change from first reading at offsets vs reference median and MAD, no_spread, min_points never under 5), 6 tests. Next: Q3c. |
 | 2026-12-19 | Q3a | pushed direct | Q3a: miner-patient.js comparableGroup (same sex and age band, optional encounter band, min_reference never under 5, target_unknown, masked size), 6 tests. Next: Q3b. |
 | 2026-12-19 | Q3 | pushed direct | Tracker only: Q3 split into Q3a (comparable group), Q3b (trajectory difference), Q3c (patient-scope result and mask). Next: Q3a. |
@@ -12,4 +13,3 @@
 | 2026-12-19 | P1 | pushed direct | P1: miner-recur.js patientRecurrence (readings, diagnoses, episodes, repeats apart; once, one_episode, recurring), tallyRecurrence, selftest, 9 tests. Next: P2. |
 | 2026-12-19 | O6f | pushed direct | O6f: discover-routes targets.numeric, Discover tab numeric kind (units, pickers, summary line), 3 route and 2 UI tests; source.numeric returns the raw row. Next: P1. |
 | 2026-12-19 | O6e | pushed direct | O6e: run-source.js numeric (one checked aggregate SELECT), runDiscovery numeric group (targets.numeric, progress, cancel), 4 tests. Next: O6f. |
-| 2026-12-19 | O6d | pushed direct | O6d: run.js numeric kind (settings, units required), runNumeric (cell rule, BH q on Spearman p, status, mask), 6 tests; page demo block added. Next: O6e. |

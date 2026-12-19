@@ -16,6 +16,11 @@
 // nearest that day within params.tolerance_days (the first reading itself never counts). At an offset the target's change is set against the reference median and MAD (robust z, stats.js): status 'ok', 'target_no_reading', 'insufficient_reference'
 // (fewer reference patients with a reading there than params.min_points, never under MIN_CELL), or 'no_spread' (MAD 0). flagged: any offset with abs z at least params.z_min; largest: the offset with the largest abs z. No defaults here: demo values live in the run.
 // The detail (target change, median, MAD) is the owner's; patientTrajectory (Q3c) shapes the masked view. Scope 'patient', never a population finding (PD-26): no p, no q. Input is not changed.
+// Row Q3c: patientTrajectory(target, patients, params, opts) joins the two: comparableGroup (Q3a) picks the reference, trajectoryDifference (Q3b) compares. target and patients are { id, birth, gender, encounters, readings }.
+// params: those of both rows (as_of, min_reference, match_encounters, unit, offsets, tolerance_days, z_min, min_points). When the group is not 'ok' (target_unknown, insufficient_reference) nothing is compared and status says why.
+// Result: { scope 'patient', population_finding false, result 'needs_investigation', kind 'trajectory', status ('ok' or the group's status), stratum, reference_size, offsets_compared, flagged, items }. No p, no q, no reason why (PD-26).
+// With opts.mask (the default) only counts leave: reference_size and offsets_compared show '<5' when under 5, and flagged, stratum and items are null (a yes or no on one patient is patient detail). Only the owner's own signed-in view may pass mask: false: then flagged
+// and items (per offset: offset, status, target_change, median, mad, z, direction, reference_n) are given. Input is not changed.
 // Self-test: node miner-patient.js --selftest
 'use strict';
 
@@ -162,7 +167,21 @@ function trajectoryDifference(target, reference, params) {
   return { ...PATIENT, kind: 'trajectory_difference', unit: p.unit, min_points: minPts, offsets, compared: ok.length, flagged: ok.some((o) => Math.abs(o.z) >= p.z_min), largest };
 }
 
-module.exports = { patientRareCombinations, rapidLabChange, comparableGroup, trajectoryDifference };
+function patientTrajectory(target, patients, params, opts) {
+  const o = isObj(opts) ? opts : {}, mask = o.mask !== false;
+  if (!isObj(target) || !Array.isArray(patients)) bad('patientTrajectory needs a target and a list of patients');
+  const g = comparableGroup(target, patients, params, { mask: false });
+  let diff = null;
+  if (g.status === 'ok') {
+    const inGroup = new Set(g.ids);
+    diff = trajectoryDifference({ id: target.id, readings: Array.isArray(target.readings) ? target.readings : [] }, patients.filter((x) => inGroup.has(x.id)).map((x) => ({ id: x.id, readings: Array.isArray(x.readings) ? x.readings : [] })), params);
+  }
+  const base = { ...PATIENT, kind: 'trajectory', status: g.status, masked: mask, reference_size: mask ? hide(g.size) : g.size, offsets_compared: diff ? (mask ? hide(diff.compared) : diff.compared) : null };
+  if (mask) return { ...base, stratum: null, flagged: null, items: null };
+  return { ...base, stratum: g.stratum, flagged: diff ? diff.flagged : null, items: diff ? diff.offsets : null };
+}
+
+module.exports = { patientRareCombinations, rapidLabChange, comparableGroup, trajectoryDifference, patientTrajectory };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
