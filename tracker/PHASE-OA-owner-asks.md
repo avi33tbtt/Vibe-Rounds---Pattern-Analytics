@@ -5,7 +5,6 @@ Explorer model: the Clinical Analytics app's Patient data explorer (list, one pa
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| OA2 | OA1 | S | Same file: GET /api/explorer/patient?id=: one case's data points grouped (conditions, medications, labs with flag and range, procedures, encounters, allergies, other), counts, per-group cap with truncated, duplicates once as in the timeline; tests | TODO |  | §10 | reuse timelineSql |
 | OA3 | OA1 | S | Explorer tab, list: batch picker, search, element filter, sort, paging, total, tick case ids; hidden stays hidden; textContent only; UI tests | TODO |  | §8 | UI part 1 |
 | OA4 | OA2, OA3 | S | Open a case: counts, one table per group, flags, timeline drawn with the Elements timeline code; Open in explorer from Elements and Discover case lists; CSV and copy of the page's ids; UI tests | TODO |  | §8 | UI part 2 |
 | OA5 | | S | Pure `cascade-anyorder.js` (selftest): patients with all 2 to 4 steps inside the window in any order, the order each followed, tally per order (first occurrences), spread of the whole span; small cells masked (PD-10); tests | TODO |  | CS4 | new method, no cause |

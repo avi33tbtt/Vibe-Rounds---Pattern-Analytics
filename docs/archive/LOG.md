@@ -1,5 +1,6 @@
 # Old log lines (write only)
 
+| 2026-12-19 | EL-AI | pushed direct | Owner ask: browser-side AI provider presets (OpenRouter, Gemini, ChatGPT, Claude) and an Elements assistant suggesting 2 to 4 element combinations, case ids, send to cascade; 11 tests. Next: R2c. |
 | 2026-12-18 | M2 | pushed direct | CS2 fields added at the end of cce_<batch>; tests pass on PostgreSQL 16. Older batches get them on their next import. Next: M3. |
 | 2026-12-18 | M1 | pushed direct | docs/CASCADE-REUSE.md: what to adapt or build new, and which resources import; no code. |
 | 2026-12-18 | B9b | pushed direct | Elements tab: lab flag and range source columns, demo ranges labelled; tests pass. |
@@ -268,3 +269,4 @@
 | 2026-12-19 | R2a | pushed direct | R2a: pure graphOf in a marked block of the page script (layers by steps, stable order, edge strength child over parent, hidden stays null), vm-tested, 5 tests. Next: R2b. |
 | 2026-12-19 | EX-R | pushed direct | Owner ask: Show all patients (examples job all: true, up to 500 per group, totals); Try other examples on Test Your Cascade (random pair, skip last) and Discover (random anchor, lab, event); 9 tests. |
 | 2026-12-19 | EL-C | pushed direct | Owner ask, outside the rows: Elements tab Send to Test Your Cascade (2 to 4 ticked codes become the ordered steps, batch passed on, nothing runs by itself), 4 tests. Next: R2c. |
+| 2026-12-19 | DC-ID | pushed direct | Owner ask: Discover evidence card Show all case ids (patients with all of the lead's elements, via /api/elements/cases, 500 a page, Load more), says order and window are not applied; 3 tests. |

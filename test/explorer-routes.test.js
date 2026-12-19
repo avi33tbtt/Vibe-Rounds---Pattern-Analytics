@@ -97,3 +97,64 @@ test('explorer route is audited as explorer.view with its query string', async (
   assert.ok(e, 'an explorer.view event was recorded');
   assert.ok(JSON.stringify(e).includes('c1'), 'the query string is kept');
 });
+
+// ---------------------------------------------------------------- row OA2: one case
+const { GROUPS, GROUP_CAP, caseSql, groupCase, labOf } = require('../explorer-routes');
+const row = (o) => ({ case_id: 'c1', resource: 'Condition', system: 's', code: 'k', display: 'd', t: '2020-01-01', t_end: null, t_kind: 'recorded', t_precision: 'day', value_num: null, unit: null,
+  value_code: null, status: null, family: 'condition', ref_low: null, ref_high: null, ref_unit: null, source_flag: null, copies: 1, gender: 'male', birth_date: '1980-01-01', grp: 'conditions', rn: 1, grp_total: 1, total: 1, ...o });
+
+test('case SQL: fixed group words, parameterised, duplicates once, cap per group; bad batch never builds SQL', () => {
+  const sql = caseSql('demo');
+  assert.ok(/patient = \$1::text/.test(sql) && /rn <= \$2::int/.test(sql) && /PARTITION BY grp/.test(sql));
+  assert.ok(/CASE WHEN t IS NULL OR code IS NULL THEN source_ref END/.test(sql), 'a row with no time or code stays apart; others merge');
+  assert.throws(() => caseSql('x;drop'), /Invalid batch/);
+  assert.deepStrictEqual(GROUPS, ['conditions', 'medications', 'labs', 'procedures', 'encounters', 'allergies', 'other']);
+});
+
+test('groupCase: every group present, totals and truncated per group, lab flag and range only on numeric labs', () => {
+  const g = groupCase([
+    row({ grp: 'conditions', rn: 1, grp_total: 3 }), row({ grp: 'conditions', rn: 2, grp_total: 3, copies: 2 }),
+    row({ grp: 'labs', resource: 'Observation', family: 'observation', system: 'http://loinc.org', code: 'x', value_num: '5', unit: 'u', ref_low: '1', ref_high: '4', ref_unit: 'u', grp_total: 2 }),
+    row({ grp: 'labs', resource: 'Observation', family: 'observation', value_num: null, value_code: 'pos', rn: 2, grp_total: 2 }),
+    row({ grp: 'other', resource: 'Immunization', family: 'immunization' })
+  ]);
+  assert.deepStrictEqual(g.map((x) => x.group), GROUPS);
+  const by = Object.fromEntries(g.map((x) => [x.group, x]));
+  assert.deepStrictEqual([by.conditions.total, by.conditions.shown, by.conditions.truncated, by.conditions.items[1].copies], [3, 2, true, 2]);
+  assert.deepStrictEqual([by.labs.total, by.labs.shown, by.labs.truncated], [2, 2, false]);
+  assert.deepStrictEqual([by.labs.items[0].flag, by.labs.items[0].range], ['high', { low: 1, high: 4, unit: 'u', source: 'source range' }]);
+  assert.ok(!('flag' in by.labs.items[1]) && !('flag' in by.conditions.items[0]), 'only a numeric lab is flagged');
+  assert.deepStrictEqual([by.medications.total, by.medications.items.length, by.other.items.length], [0, 0, 1]);
+  assert.strictEqual(labOf(row({ system: 's', code: 'zz', value_num: '5', unit: 'u' })).flag, 'not judged');
+});
+
+test('case route: id and batch checked before any SQL, unknown case 404, a case answers with groups; id is a value', async () => {
+  const seen = [];
+  const rows = [row({ total: 2, grp_total: 1 }), row({ grp: 'procedures', resource: 'Procedure', family: 'procedure', rn: 1, grp_total: 1, total: 2 })];
+  const db = { query: async (sql, params) => { seen.push({ sql, params }); if (/pg_class/.test(sql)) return { rows: [{ batch: 'demo' }] }; return { rows: params[0] === "c'1; DROP" ? rows : [] }; } };
+  await withApp(db, async (get) => assert.strictEqual((await get(`/api/explorer/patient?${q({ batch: 'demo', id: 'c1' })}`)).status, 401), {});
+  await withApp(null, async (get) => assert.strictEqual((await get(`/api/explorer/patient?${q({ batch: 'demo', id: 'c1' })}`)).status, 503));
+  await withApp(db, async (get) => {
+    for (const b of [{ batch: 'demo' }, { batch: 'demo', id: '  ' }, { batch: 'demo', id: 'x'.repeat(256) }]) assert.strictEqual((await get(`/api/explorer/patient?${q(b)}`)).json.code, 'BAD_EXPLORER');
+    assert.strictEqual((await get('/api/explorer/patient?id=a&id=b&batch=demo')).json.code, 'BAD_EXPLORER');
+    assert.strictEqual(seen.length, 0, 'bad input never reaches the database');
+    assert.strictEqual((await get(`/api/explorer/patient?${q({ id: 'c1' })}`)).json.code, 'BAD_BATCH');
+    assert.strictEqual((await get(`/api/explorer/patient?${q({ batch: 'other', id: 'c1' })}`)).status, 404);
+    const none = await get(`/api/explorer/patient?${q({ batch: 'demo', id: 'nobody' })}`);
+    assert.deepStrictEqual([none.status, none.json.code], [404, 'NO_CASE']);
+    const r = await get(`/api/explorer/patient?${q({ batch: 'demo', id: "c'1; DROP" })}`);
+    assert.strictEqual(r.status, 200);
+    assert.deepStrictEqual([r.json.total, r.json.per_group_limit, r.json.groups.map((x) => x.group)], [2, GROUP_CAP, GROUPS]);
+    const call = seen.filter((s) => /FROM cce_demo/.test(s.sql)).pop();
+    assert.deepStrictEqual(call.params, ["c'1; DROP", GROUP_CAP]);
+    assert.ok(!/DROP/.test(call.sql), 'the id is a parameter, never SQL text');
+  });
+});
+
+test('case route: a database error answers 500 without quoting values; audited as explorer.view', async () => {
+  const db = { query: async (sql) => { if (/pg_class/.test(sql)) return { rows: [{ batch: 'demo' }] }; const e = new Error('secret 123'); e.code = '42703'; throw e; } };
+  await withApp(db, async (get) => { const r = await get(`/api/explorer/patient?${q({ batch: 'demo', id: 'c1' })}`); assert.deepStrictEqual([r.status, r.json.code], [500, 'EXPLORER_FAILED']); assert.ok(!JSON.stringify(r.json).includes('secret')); });
+  const events = [];
+  await withApp(fake([]), async (get) => { await get(`/api/explorer/patient?${q({ batch: 'demo', id: 'c1' })}`); await new Promise((r) => setTimeout(r, 50)); }, { AUTH_DISABLED: 'true' }, { async init() {}, async append(e) { events.push(e); } });
+  assert.ok(events.some((x) => x.action === 'explorer.view'), 'recorded as explorer.view');
+});

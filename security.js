@@ -671,8 +671,8 @@ const RULES = [
   ['GET',    /^\/api\/audit(?:\/facets)?$/, 'audit.view', 'security', { query: true, throttle: 30000 }],
   // reading the element dictionary (aggregate counts): the query string names the batch
   ['GET',    /^\/api\/elements(?:\/(?:batches|labs|missingness|cases|timeline|cascade-examples))?\/?$/, 'elements.view', 'data', { query: true }],   // timeline: per-case dates and values, so the query string (case ids) is kept
-  // patient data explorer (row OA1): case ids and counts, so the query string (search text) is kept
-  ['GET',    /^\/api\/explorer\/patients\/?$/, 'explorer.view', 'data', { query: true }],
+  // patient data explorer (rows OA1, OA2): case ids, counts and one case's data points, so the query string (search text) is kept
+  ['GET',    /^\/api\/explorer\/(?:patients|patient)\/?$/, 'explorer.view', 'data', { query: true }],
   // the list of populations (row PP1): counts only, no query string
   ['GET',    /^\/api\/populations\/?$/, 'population.list', 'data'],
   ['GET',    /^\/api\/populations\/([^/]+)\/delete-plan$/, 'population.delete-plan', 'data'],      // row PP6: the key is the target, counts only
