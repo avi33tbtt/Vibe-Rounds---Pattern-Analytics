@@ -122,7 +122,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <!-- BEGIN:elements -->
 <section role="tabpanel" id="panel-elements" aria-labelledby="tab-elements" class="imp" hidden>
 <h2>Elements</h2>
-<p>Contextual element dictionary of one batch. Click a row to list the case ids that have that element.</p>
+<p>Contextual element dictionary of one batch. Click a row to list the case ids that have that element, or tick several rows and press Show case ids to filter case ids by those elements.</p>
 <label for="el-batch">Batch</label>
 <select id="el-batch"></select>
 <button type="button" id="el-reload">Reload</button>
@@ -130,7 +130,12 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <h3>Dictionary</h3>
 <p class="hint" id="el-note" hidden></p>
 <p class="hint" id="el-labs-status" role="status"></p>
-<div class="wide"><table><thead><tr><th>Resource</th><th>System</th><th>Code</th><th>Display</th><th>Count</th><th>Patients</th><th>Time kinds</th><th>Precision</th><th>Lab flags</th><th>Range source</th></tr></thead><tbody id="el-dict"></tbody></table></div>
+<div id="el-pick-bar"><span id="el-pick-count" role="status">0 elements selected.</span>
+<label for="el-match">Case ids that have</label>
+<select id="el-match"><option value="all">all selected elements</option><option value="any">any selected element</option></select>
+<button type="button" id="el-pick-show" disabled>Show case ids</button>
+<button type="button" id="el-pick-clear" disabled>Clear selection</button></div>
+<div class="wide"><table><thead><tr><th>Select</th><th>Resource</th><th>System</th><th>Code</th><th>Display</th><th>Count</th><th>Patients</th><th>Time kinds</th><th>Precision</th><th>Lab flags</th><th>Range source</th></tr></thead><tbody id="el-dict"></tbody></table></div>
 <section id="el-cases" aria-labelledby="el-cases-title" hidden>
 <h3 id="el-cases-title">Case ids</h3>
 <p id="el-cases-status" role="status"></p>
@@ -619,62 +624,85 @@ window.ElementData = (function () {
   var latest = 0;   // a slow answer for an earlier choice is dropped
   function read(r) { return r.ok ? r.json() : r.json().catch(function () { return {}; }).then(function (j) { return Promise.reject({ status: r.status, code: j.code, db: j.db_code }); }); }
   function why(e) { return e && e.status ? ' (HTTP ' + e.status + (e.code ? ', ' + e.code : '') + (e.db ? ', database code ' + e.db : '') + ')' : ''; }
-  function fill(id, rows, onRow) {
+  // opts (dictionary only): onRow(i) opens one element; check = { isOn(i), toggle(i, on) } adds a checkbox in the first column.
+  function fill(id, rows, onRow, check) {
     var body = document.getElementById(id);
     body.textContent = '';
     rows.forEach(function (cells, i) {
       var tr = document.createElement('tr');
-      if (onRow) { tr.tabIndex = 0; tr.className = 'drill'; tr.title = 'Show case ids'; tr.addEventListener('click', function () { onRow(i); }); tr.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onRow(i); } }); }
+      if (onRow) { tr.tabIndex = 0; tr.className = 'drill'; tr.title = 'Show case ids'; tr.addEventListener('click', function () { onRow(i); }); tr.addEventListener('keydown', function (ev) { if (ev.target === tr && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); onRow(i); } }); }
+      if (check) {
+        var ct = document.createElement('td'), box = document.createElement('input');
+        box.type = 'checkbox'; box.checked = check.isOn(i); box.title = 'Select this element'; box.setAttribute && box.setAttribute('aria-label', 'Select this element');
+        box.addEventListener('click', function (ev) { if (ev.stopPropagation) ev.stopPropagation(); });
+        box.addEventListener('change', function () { check.toggle(i, box.checked); });
+        ct.appendChild(box); tr.appendChild(ct);
+      }
       cells.forEach(function (v) { var td = document.createElement('td'); td.textContent = v === null ? '' : v; tr.appendChild(td); });
       body.appendChild(tr);
     });
   }
   var note = document.getElementById('el-note');
   function tally(o) { return Object.keys(o || {}).sort().map(function (k) { return k + ' ' + o[k]; }).join(', '); }
-  // Drill-down: the case ids of the clicked element, 100 at a time. A newer click drops a slow answer for an older one.
+  // Drill-down: the case ids of the clicked element, or of the ticked elements (having all or any of them), 100 at a time.
+  // A newer request drops a slow answer for an older one.
   var casesBox = document.getElementById('el-cases'), casesNote = document.getElementById('el-cases-status'), casesMore = document.getElementById('el-cases-more'), casesTitle = document.getElementById('el-cases-title');
-  var casesFor = null, casesShown = 0, casesTick = 0;
-  function casesUrl(b, e, offset) { return '/api/elements/cases?batch=' + encodeURIComponent(b) + '&resource=' + encodeURIComponent(e.resource) + '&system=' + encodeURIComponent(e.system) + '&code=' + encodeURIComponent(e.code) + '&offset=' + offset; }
+  var casesFor = null, casesShown = 0, casesTick = 0, picked = {}, redraw = function () {};
+  var pickCount = document.getElementById('el-pick-count'), pickShow = document.getElementById('el-pick-show'), pickClear = document.getElementById('el-pick-clear'), matchSel = document.getElementById('el-match');
+  function keyOf(e) { return e.resource + '\n' + e.system + '\n' + e.code; }
+  function pickedList() { return Object.keys(picked).map(function (k) { return picked[k]; }); }
+  function pickBar() {
+    var n = Object.keys(picked).length;
+    pickCount.textContent = n + (n === 1 ? ' element selected.' : ' elements selected.');
+    pickShow.disabled = n === 0; pickClear.disabled = n === 0;
+  }
+  function casesUrl(b, f, offset) {
+    return '/api/elements/cases?batch=' + encodeURIComponent(b) + '&match=' + f.match + '&offset=' + offset
+      + '&elements=' + encodeURIComponent(JSON.stringify(f.els.map(function (e) { return { resource: e.resource, system: e.system, code: e.code }; })));
+  }
   function closeCases() { casesTick++; casesFor = null; casesBox.hidden = true; casesMore.hidden = true; fill('el-cases-list', []); casesNote.textContent = ''; }
   function pageCases(first) {
     var f = casesFor, mine = ++casesTick;
     if (!f) return;
     casesNote.textContent = 'Loading...'; casesMore.hidden = true;
-    fetch(casesUrl(f.batch, f.el, first ? 0 : casesShown), { credentials: 'same-origin' }).then(read).then(function (j) {
+    fetch(casesUrl(f.batch, f, first ? 0 : casesShown), { credentials: 'same-origin' }).then(read).then(function (j) {
       if (mine !== casesTick) return;
-      var rows = j.cases.map(function (c, i) { return [(first ? 0 : casesShown) + i + 1, c]; });
-      var body = document.getElementById('el-cases-list');
+      var start = first ? 0 : casesShown, body = document.getElementById('el-cases-list');
       if (first) { casesShown = 0; body.textContent = ''; }
-      rows.forEach(function (cells) { var tr = document.createElement('tr'); cells.forEach(function (v) { var td = document.createElement('td'); td.textContent = v; tr.appendChild(td); }); body.appendChild(tr); });
-      casesShown += rows.length;
+      j.cases.forEach(function (c, i) { var tr = document.createElement('tr'); [start + i + 1, c].forEach(function (v) { var td = document.createElement('td'); td.textContent = v; tr.appendChild(td); }); body.appendChild(tr); });
+      casesShown += j.cases.length;
       casesMore.hidden = !j.has_more;
-      casesNote.textContent = casesShown ? casesShown + ' case ids shown' + (j.has_more ? ' (more available)' : '') + '.' : 'No case ids for this element.';
+      casesNote.textContent = casesShown ? casesShown + ' case ids shown' + (j.has_more ? ' (more available)' : '') + '.' : 'No case ids have ' + (f.els.length > 1 && f.match === 'all' ? 'all of these elements' : 'this element') + '.';
     }).catch(function (e) { if (mine === casesTick) casesNote.textContent = 'The case ids could not be read' + why(e) + '.'; });
   }
-  function openCases(batch, e) {
-    casesFor = { batch: batch, el: e };
-    casesTitle.textContent = 'Case ids: ' + (e.display || e.code) + ' (' + e.resource + ', ' + e.code + ')';
+  function openCases(batch, els, match) {
+    casesFor = { batch: batch, els: els, match: match };
+    casesTitle.textContent = els.length === 1 ? 'Case ids: ' + (els[0].display || els[0].code) + ' (' + els[0].resource + ', ' + els[0].code + ')'
+      : 'Case ids that have ' + (match === 'all' ? 'all' : 'any') + ' of ' + els.length + ' selected elements: ' + els.map(function (e) { return e.display || e.code; }).join(', ');
     casesBox.hidden = false; fill('el-cases-list', []);
     pageCases(true);
     if (casesBox.scrollIntoView) casesBox.scrollIntoView({ block: 'nearest' });
   }
   casesMore.addEventListener('click', function () { pageCases(false); });
   document.getElementById('el-cases-close').addEventListener('click', closeCases);
+  pickShow.addEventListener('click', function () { if (pick.value && pickedList().length) openCases(pick.value, pickedList(), matchSel.value); });
+  pickClear.addEventListener('click', function () { picked = {}; pickBar(); redraw(); });
   var labsNote = document.getElementById('el-labs-status'), missNote = document.getElementById('el-miss-status');
   // PF4: the dictionary is drawn as soon as it arrives. Lab flags and missingness are separate requests that fill in later,
   // each with its own "calculating" and error note, so a slow part never hides the rest.
   function show() {
     var mine = ++latest, batch = pick.value, els = [], labs = null, labsState = 'pending';
-    closeCases(); fill('el-dict', []); fill('el-miss', []); note.hidden = true; labsNote.textContent = ''; missNote.textContent = '';
+    closeCases(); picked = {}; pickBar(); fill('el-dict', []); fill('el-miss', []); note.hidden = true; labsNote.textContent = ''; missNote.textContent = '';
     if (!batch) return;
     status.textContent = 'Loading...';
     labsNote.textContent = 'Calculating lab flags...'; missNote.textContent = 'Calculating missingness...';
     function draw() {
+      redraw = draw;
       fill('el-dict', els.map(function (e) {
         var l = e.resource === 'Observation' ? (labsState === 'pending' ? 'calculating...' : labsState === 'failed' ? 'not available' : labs[e.system + '\n' + e.code]) : null;
         var flags = typeof l === 'string' ? l : l ? tally(l.flags) : '', ranges = typeof l === 'string' ? '' : l ? tally(l.range_sources) : '';
         return [e.resource, e.system, e.code, e.display, e.count, e.patients, e.time_kinds.join(', '), e.precisions.join(', '), flags, ranges];
-      }), function (i) { openCases(batch, els[i]); });
+      }), function (i) { openCases(batch, [els[i]], 'all'); }, { isOn: function (i) { return !!picked[keyOf(els[i])]; }, toggle: function (i, on) { var k = keyOf(els[i]); if (on) picked[k] = els[i]; else delete picked[k]; pickBar(); } });
     }
     ElementData.dictionary(batch).then(function (j) {
       if (mine !== latest) return;

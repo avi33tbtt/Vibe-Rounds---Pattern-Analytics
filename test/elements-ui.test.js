@@ -72,13 +72,13 @@ test('PF4: the dictionary is drawn while labs and missingness are still being ca
   assert.deepStrictEqual(ui.calls.slice(1), ['/api/elements?batch=demo&parts=dictionary', '/api/elements/labs?batch=demo', '/api/elements/missingness?batch=demo']);
   assert.strictEqual(ui.els['el-status'].textContent, '2 elements.');
   assert.strictEqual(ui.cellsOf('el-dict').length, 2);
-  assert.strictEqual(ui.cellsOf('el-dict')[0][8], 'calculating...');          // lab row waits for its flags
-  assert.strictEqual(ui.cellsOf('el-dict')[1][8], '');                         // not a lab: nothing to wait for
+  assert.strictEqual(ui.cellsOf('el-dict')[0][9], 'calculating...');          // lab row waits for its flags
+  assert.strictEqual(ui.cellsOf('el-dict')[1][9], '');                         // not a lab: nothing to wait for
   assert.match(ui.els['el-labs-status'].textContent, /Calculating lab flags/);
   assert.match(ui.els['el-miss-status'].textContent, /Calculating missingness/);
   labs.resolve({ labs: [{ system: 'http://loinc.org', code: '718-7', flags: { low: 1, normal: 2 }, range_sources: { 'demo default': 3 } }], demo_range_note: 'demo note' });
   await tick();
-  assert.deepStrictEqual([ui.cellsOf('el-dict')[0][8], ui.cellsOf('el-dict')[0][9]], ['low 1, normal 2', 'demo default 3']);
+  assert.deepStrictEqual([ui.cellsOf('el-dict')[0][9], ui.cellsOf('el-dict')[0][10]], ['low 1, normal 2', 'demo default 3']);
   assert.strictEqual(ui.els['el-labs-status'].textContent, '');
   assert.strictEqual(ui.els['el-note'].hidden, false);
   assert.strictEqual(ui.cellsOf('el-miss').length, 0);                         // missingness still pending
@@ -93,7 +93,7 @@ test('PF4: a failed part gets its own note and the rest still shows', async () =
     : url.includes('/labs') ? Promise.reject({ status: 500, code: 'ELEMENTS_FAILED' }) : Promise.resolve({ missingness: [] }));
   ui.open(); await tick(); await tick(); await tick();
   assert.strictEqual(ui.cellsOf('el-dict').length, 2);
-  assert.strictEqual(ui.cellsOf('el-dict')[0][8], 'not available');
+  assert.strictEqual(ui.cellsOf('el-dict')[0][9], 'not available');
   assert.match(ui.els['el-labs-status'].textContent, /lab flags could not be read \(HTTP 500, ELEMENTS_FAILED\)/);
   assert.strictEqual(ui.els['el-miss-status'].textContent, '');
   assert.strictEqual(ui.els['el-status'].textContent, '2 elements.');
@@ -167,6 +167,30 @@ test('the panel has a hidden case-id list with load more and close; rows are cli
   for (const id of ['el-cases', 'el-cases-status', 'el-cases-list', 'el-cases-more', 'el-cases-close']) assert.ok(panel.includes(`id="${id}"`), id);
   assert.match(panel, /id="el-cases"[^>]*hidden/);
   assert.match(html, /\/api\/elements\/cases\?batch=/);
-  assert.match(html, /openCases\(batch, els\[i\]\)/);
+  assert.match(html, /openCases\(batch, \[els\[i\]\], 'all'\)/);
   assert.match(html, /td\.textContent = v;/);
+});
+
+test('multi-select: ticking rows enables Show case ids, which asks for all or any of them; Clear selection empties it', async () => {
+  const ui = runElementsScript((url) => url.includes('/cases') ? Promise.resolve({ cases: ['p1', 'p2'], has_more: false })
+    : okRoutes()(url));
+  ui.open(); await tick(); await tick(); await tick();
+  assert.strictEqual(ui.els['el-pick-show'].disabled, true);
+  const rows = ui.els['el-dict'].children, box = (i) => rows[i].children[0].children[0];
+  assert.strictEqual(box(0).type, 'checkbox');
+  box(0).checked = true; box(0).listeners.change();
+  box(1).checked = true; box(1).listeners.change();
+  assert.strictEqual(ui.els['el-pick-count'].textContent, '2 elements selected.');
+  assert.strictEqual(ui.els['el-pick-show'].disabled, false);
+  ui.els['el-match'].value = 'any';
+  ui.els['el-pick-show'].listeners.click(); await tick(); await tick();
+  const u = ui.calls.find((c) => c.includes('/cases'));
+  assert.match(u, /match=any/);
+  const sent = JSON.parse(decodeURIComponent(u.match(/elements=([^&]+)/)[1]));
+  assert.deepStrictEqual(sent.map((e) => e.code), ['718-7', 'x']);
+  assert.deepStrictEqual(ui.els['el-cases-list'].children.map((tr) => tr.children.map((td) => String(td.textContent))), [['1', 'p1'], ['2', 'p2']]);
+  assert.strictEqual(ui.els['el-cases'].hidden, false);
+  ui.els['el-pick-clear'].listeners.click();
+  assert.strictEqual(ui.els['el-pick-count'].textContent, '0 elements selected.');
+  assert.strictEqual(ui.els['el-pick-show'].disabled, true);
 });

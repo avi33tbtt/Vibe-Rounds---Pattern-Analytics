@@ -227,8 +227,8 @@ test('PF9: PostgreSQL: the routes answer the same cached and live; a change make
   }
 });
 
-// Drill-down: case ids of one element.
-test('cases: bad input never reaches SQL; the element travels as values; pages say has_more', async () => {
+// Drill-down: case ids of one or more elements.
+test('cases: bad input never reaches SQL; elements travel as values; pages say has_more', async () => {
   const seen = [];
   const db = { query: async (sql, params) => {
     seen.push({ sql, params });
@@ -236,20 +236,34 @@ test('cases: bad input never reaches SQL; the element travels as values; pages s
     return { rows: [{ case_id: 'p1' }, { case_id: 'p2' }, { case_id: 'p3' }] };
   } };
   await withApp(db, async (get) => {
-    const base = '/api/elements/cases?batch=demo&resource=Condition&system=urn%3At&code=x1';
-    assert.strictEqual((await get('/api/elements/cases?batch=demo&system=s&code=c')).status, 400);          // no resource
-    assert.strictEqual((await get(`${base}&limit=501`)).status, 400);
-    assert.strictEqual((await get(`${base}&limit=0`)).status, 400);
-    assert.strictEqual((await get(`${base}&offset=-1`)).status, 400);
+    const base = '/api/elements/cases?batch=demo';
+    const one = `${base}&resource=Condition&system=urn%3At&code=x1`;
+    const list = (a) => `&elements=${encodeURIComponent(JSON.stringify(a))}`;
+    const E = (c) => ({ resource: 'Condition', system: 'urn:t', code: c });
+    assert.strictEqual((await get(`${base}&system=s&code=c`)).status, 400);          // no resource
+    assert.strictEqual((await get(`${one}&limit=501`)).status, 400);
+    assert.strictEqual((await get(`${one}&limit=0`)).status, 400);
+    assert.strictEqual((await get(`${one}&offset=-1`)).status, 400);
+    assert.strictEqual((await get(`${one}&match=most`)).status, 400);
+    assert.strictEqual((await get(`${base}&elements=notjson`)).status, 400);
+    assert.strictEqual((await get(`${base}${list([])}`)).status, 400);
+    assert.strictEqual((await get(`${base}${list([{ resource: 'R', system: 's' }])}`)).status, 400);
+    assert.strictEqual((await get(`${base}${list(Array.from({ length: 21 }, (_, i) => E('c' + i)))}`)).status, 400);
     assert.strictEqual((await get('/api/elements/cases?batch=x%3Bdrop&resource=R&system=s&code=c')).status, 400);
     assert.strictEqual((await get('/api/elements/cases?batch=other&resource=R&system=s&code=c')).status, 404);
     assert.ok(!seen.some((q) => /cce_x|cce_other/.test(q.sql)));
-    const r = await get(`${base}&limit=2&offset=4`);
+    const r = await get(`${one}&limit=2&offset=4`);
     assert.strictEqual(r.status, 200);
-    assert.deepStrictEqual([r.json.cases, r.json.has_more, r.json.offset, r.json.limit], [['p1', 'p2'], true, 4, 2]);
+    assert.deepStrictEqual([r.json.cases, r.json.has_more, r.json.offset, r.json.limit, r.json.match], [['p1', 'p2'], true, 4, 2, 'all']);
     const q = seen[seen.length - 1];
-    assert.deepStrictEqual(q.params, ['Condition', 'urn:t', 'x1', 3, 4]);
+    assert.deepStrictEqual(q.params, [['Condition'], ['urn:t'], ['x1'], 3, 4, 1]);
     assert.ok(!q.sql.includes('x1') && !q.sql.includes('urn:t'));
+    // several elements: all needs every one (duplicates count once), any needs one
+    const many = list([E('a'), E('b'), E('a')]);
+    await get(`${base}${many}`);
+    assert.deepStrictEqual(seen[seen.length - 1].params, [['Condition', 'Condition'], ['urn:t', 'urn:t'], ['a', 'b'], 101, 0, 2]);
+    await get(`${base}${many}&match=any`);
+    assert.strictEqual(seen[seen.length - 1].params[5], 1);
   });
 });
 
@@ -261,13 +275,16 @@ test('cases on PostgreSQL: distinct case ids of the clicked element only', { ski
   try {
     for (const sql of ddlFor(batch)) await db.query(sql);
     const mk = (c) => JSON.stringify({ code: { coding: [{ system: 'urn:test', code: c }] }, onsetDateTime: '2020-01-02' });
-    for (const [id, patient, c] of [['c1', 'p2', 'x1'], ['c2', 'p1', 'x1'], ['c3', 'p1', 'x1'], ['c4', 'p3', 'y1']]) {
+    for (const [id, patient, c] of [['c1', 'p2', 'x1'], ['c2', 'p1', 'x1'], ['c3', 'p1', 'x1'], ['c4', 'p3', 'y1'], ['c5', 'p1', 'y1']]) {
       await db.query(`INSERT INTO fhir_diagnosis_${batch} (fhir_resource_id, patient_id, json_content) VALUES ($1, $2, $3)`, [id, patient, mk(c)]);
     }
     await db.query(viewSql(batch));
     await withApp(db, async (get) => {
       const r = (await get(`/api/elements/cases?batch=${batch}&resource=Condition&system=urn%3Atest&code=x1`)).json;
       assert.deepStrictEqual([r.cases, r.has_more], [['p1', 'p2'], false]);
+      const both = encodeURIComponent(JSON.stringify([{ resource: 'Condition', system: 'urn:test', code: 'x1' }, { resource: 'Condition', system: 'urn:test', code: 'y1' }]));
+      assert.deepStrictEqual((await get(`/api/elements/cases?batch=${batch}&elements=${both}`)).json.cases, ['p1']);                    // all: only p1 has both
+      assert.deepStrictEqual((await get(`/api/elements/cases?batch=${batch}&elements=${both}&match=any`)).json.cases, ['p1', 'p2', 'p3']);   // any
     });
   } finally {
     await db.query(`DROP VIEW IF EXISTS cce_${batch}`);
