@@ -153,6 +153,15 @@ async function getRun(db, id) {
   return q.rows.length ? runOf(q.rows[0]) : null;
 }
 
+// Row C12d: listRuns(db, opts) gives the stored run records, newest first (started_at, then id), cut to opts.limit (whole number 1 to MAX_RUNS, default 20). Same shape as getRun (runOf): batches, dataset version, parameters, n_tests, times, run_by. No result of a run is stored here, so none can be listed.
+const MAX_RUNS = 100, DEFAULT_RUNS = 20;
+async function listRuns(db, opts) {
+  const o = isObj(opts) ? opts : {}, limit = o.limit === undefined ? DEFAULT_RUNS : o.limit;
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_RUNS) bad(`limit must be a whole number from 1 to ${MAX_RUNS}`);
+  const q = await db.query(`SELECT ${COLUMNS} FROM pa_run ORDER BY started_at DESC, id DESC LIMIT $1`, [limit]);
+  return q.rows.map(runOf);
+}
+
 async function runAssociation(source, params, opts) {
   const A = require('./miner-assoc'), o = isObj(opts) ? opts : {};
   if (!isObj(source) || typeof source.dictionary !== 'function' || typeof source.pairCounts !== 'function') bad('source needs dictionary() and pairCounts(pair)');
@@ -337,7 +346,7 @@ async function runDiscovery(job) {
   }
 }
 
-module.exports = { KINDS, DEMO_PARAMS, DATA_SPECIFIC, readRunParams, startRun, finishRun, getRun, runOf, RUN_KINDS, runAssociation, runSequence, runTemporal, runRates, runAnomaly, runDiscovery, discoveryTotal, JOB_STEPS };
+module.exports = { KINDS, DEMO_PARAMS, DATA_SPECIFIC, readRunParams, startRun, finishRun, getRun, listRuns, MAX_RUNS, DEFAULT_RUNS, runOf, RUN_KINDS, runAssociation, runSequence, runTemporal, runRates, runAnomaly, runDiscovery, discoveryTotal, JOB_STEPS };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');

@@ -5,13 +5,14 @@
 // - scope: optional, { mode: 'all' } or { mode: 'groups', groups: [[element, ...], ...] } for the pair kinds.
 // Permission patterns:run and the audit rule pattern.run come from security.js. The audit entry keeps the batch, the kinds and demo_values (req.auditDetails), never the parameters, targets or scope. The run is read on the READ-ONLY pool; only the run record is written (owner pool).
 // busy map: the batch counts as busy while the job runs, so populations-routes cannot delete its tables under it. The job is not awaited. 429 at the job limit. The result never holds a patient id: the masked results of run.js are counts only (outlier ids stay inside the job).
-// Part 2 (row C12d) adds GET /api/runs and GET /api/runs/:id.
+// Row C12d (part 2), read-only: GET /api/runs?limit=n (the stored run records, newest first, with who ran each; limit 1 to 100, default 20) and GET /api/runs/:id (one stored record: batches, dataset version, parameters, n_tests, times, run_by).
+// A record holds no result: the masked results live only in the job. Permission app:access (the gate). Read on the owner pool (pa_run). Audit rules run.list and run.view (security.js): the run id and counts only, never the parameters.
 'use strict';
 const express = require('express');
 const { validSuffix } = require('./fhir-tables');
 const { BATCHES_SQL } = require('./elements-routes');
 const { createJobs, JobError } = require('./jobs');
-const { readRunParams, runDiscovery, discoveryTotal, JOB_STEPS } = require('./run');
+const { readRunParams, runDiscovery, discoveryTotal, JOB_STEPS, listRuns, getRun, MAX_RUNS } = require('./run');
 const { makeRunSource } = require('./run-source');
 
 const ALGORITHM = 'pattern-discovery', ALGO_VERSION = '1';
@@ -118,7 +119,43 @@ function register(app, { getReadonly = () => null, getPool = () => null, logger 
   });
 }
 
-module.exports = { ALGORITHM, ALGO_VERSION, readTargets, readScope, register };
+function registerRuns(app, { getPool = () => null, logger = console } = {}) {
+  const no = (res, status, code, error) => res.status(status).json({ success: false, code, error });
+  app.get('/api/runs', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const raw = req.query.limit, extra = Object.keys(req.query).filter((k) => k !== 'limit');
+    if (extra.length || Array.isArray(raw) || (raw !== undefined && !/^[0-9]{1,4}$/.test(raw))) return no(res, 400, 'BAD_LIMIT', `limit must be a whole number from 1 to ${MAX_RUNS}.`);
+    const limit = raw === undefined ? undefined : Number(raw);
+    if (limit !== undefined && (limit < 1 || limit > MAX_RUNS)) return no(res, 400, 'BAD_LIMIT', `limit must be a whole number from 1 to ${MAX_RUNS}.`);
+    const db = getPool();
+    if (!db) return no(res, 503, 'NO_DATABASE', 'The database is not available.');
+    try {
+      const runs = await listRuns(db, { limit });
+      req.auditDetails = { count: runs.length };
+      res.json({ success: true, runs });
+    } catch (e) {
+      logger.error('Run list failed:', (e && e.code) || (e && e.name));
+      no(res, 500, 'RUN_FAILED', 'Could not read the runs.');
+    }
+  });
+  app.get('/api/runs/:id', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    if (!/^[1-9][0-9]{0,17}$/.test(req.params.id)) return no(res, 404, 'NO_RUN', 'That run does not exist.');
+    const db = getPool();
+    if (!db) return no(res, 503, 'NO_DATABASE', 'The database is not available.');
+    try {
+      const run = await getRun(db, req.params.id);
+      if (!run) return no(res, 404, 'NO_RUN', 'That run does not exist.');
+      req.auditDetails = { run_id: run.id, finished: run.finished };
+      res.json({ success: true, run });
+    } catch (e) {
+      logger.error('Run read failed:', (e && e.code) || (e && e.name));
+      no(res, 500, 'RUN_FAILED', 'Could not read the run.');
+    }
+  });
+}
+
+module.exports = { registerRuns, ALGORITHM, ALGO_VERSION, readTargets, readScope, register };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');

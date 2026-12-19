@@ -688,6 +688,8 @@ const RULES = [
   ['GET',    /^\/api\/jobs\/([^/]+)$/, 'job.view', 'pattern', { throttle: 30000 }],
   ['POST',   /^\/api\/jobs\/([^/]+)\/cancel$/, 'job.cancel', 'pattern'],
   ['POST',   /^\/api\/discover(?:\/.*)?$/, 'pattern.run', 'pattern'],
+  ['GET',    /^\/api\/runs\/?$/, 'run.list', 'pattern', { throttle: 30000 }],                       // row C12d: the count only (req.auditDetails), never the parameters
+  ['GET',    /^\/api\/runs\/([^/]+)$/, 'run.view', 'pattern', { throttle: 30000 }],                // row C12d: the run id is the target; finished flag only
   ['POST',   /^\/api\/revalidate(?:\/.*)?$/, 'pattern.revalidate', 'pattern'],
   ['POST',   /^\/api\/patterns\/?$/, 'pattern.save', 'pattern'],
   ['POST',   /^\/api\/patterns\/([^/]+)\/ai-preview$/, 'pattern.review.ai', 'external'],           // aggregate pattern data is prepared for a model (PD-13); the path tells preview from result
