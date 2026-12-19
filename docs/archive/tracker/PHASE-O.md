@@ -1,0 +1,1 @@
+| O1 | C6, M4 | S | Temporal pairs: windows and follow-up outcomes added to `miner-seq.js` | DONE | 2026-12-19 | CS3 | miner-seq.js: windowOf, followOutcome (six outcomes via cascade-time), tallyOutcomes, outcomeTable (masked, share among patients with enough follow-up). Pure part only; SQL counts are O1b. 4 tests. |

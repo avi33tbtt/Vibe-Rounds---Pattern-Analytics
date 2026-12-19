@@ -313,14 +313,15 @@ async function runDiscovery(job) {
     const record = await startRun(db, { kind: 'discovery', ...run, params }, { readDb: job.readDb, version: job.version });
     if (stop()) return;
     if (!registry.progress(id, { done: 1, step: 'discover' })) return;
-    const mask = true, o = (extra) => ({ mask, scope, isCancelled: stop, ...extra });
+    // Progress inside a group: every 25th pair (and the last) the partial says which group and how many pairs of how many are done, so a long scan is seen moving (counts and the group word only).
+    const mask = true, o = (g, extra) => ({ mask, scope, isCancelled: stop, onProgress: (n, of) => { if (n === of || n % 25 === 0) registry.partial(id, { groups_done: doneGroups, groups_total: groups.length, tests, group: g, pairs_done: n, pairs_total: of }); }, ...extra });
     const P = params.params, T = isObj(targets) ? targets : {};
     const RUNNERS = {
-      association: () => runAssociation(source, P.association, o()),
-      sequence: () => runSequence(source, P.sequence, o()),
-      temporal: () => runTemporal(source, P.temporal, o({ targets: T.temporal })),
-      rate: () => runRates(source, P.rate, o({ targets: T.rate })),
-      anomaly: () => runAnomaly(source, Object.fromEntries(GROUPS.anomaly.filter((k) => P[k]).map((k) => [k, P[k]])), o())
+      association: () => runAssociation(source, P.association, o('association')),
+      sequence: () => runSequence(source, P.sequence, o('sequence')),
+      temporal: () => runTemporal(source, P.temporal, o('temporal', { targets: T.temporal })),
+      rate: () => runRates(source, P.rate, o('rate', { targets: T.rate })),
+      anomaly: () => runAnomaly(source, Object.fromEntries(GROUPS.anomaly.filter((k) => P[k]).map((k) => [k, P[k]])), o('anomaly'))
     };
     let doneGroups = 0, tests = 0;
     const r = await runChunked({

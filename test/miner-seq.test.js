@@ -384,3 +384,52 @@ test('C6: end to end with counts from the SQL shape: stats p equals the stats.js
   assert.strictEqual(s.p, Math.min(1, signTest(30, 10)));
   assert.ok(s.p < 0.01 && s.direction === 'a_first');
 });
+
+// Row O1: windows and follow-up outcomes
+const { windowOf, followOutcome, tallyOutcomes, outcomeTable, OUTCOMES } = require('../miner-seq');
+const ev = (t, extra = {}) => ({ t, t_precision: 'day', ...extra });
+const A = ev('2018-01-01');
+const out = (b, w = 'd30', last = ev('2018-12-31'), a = A) => followOutcome(a, b, w, last);
+
+test('O1: windows are the names of cascade-time or a custom number of days; anything else is refused', () => {
+  assert.deepStrictEqual([windowOf('d7'), windowOf('same_day'), windowOf('lifetime'), windowOf('same_encounter'), windowOf(14)], [7, 0, Infinity, 'encounter', 14]);
+  for (const bad of ['d8', -1, 1.5, null, undefined]) assert.throws(() => windowOf(bad), (e) => e.code === 'invalid' && /unknown window/.test(e.message));
+  assert.throws(() => followOutcome(A, [], 'weekly'), /unknown window/);
+});
+
+test('O1: the six outcomes of one patient with A, each reached on its own', () => {
+  assert.strictEqual(out([ev('2018-01-20')]), 'b_after_in_window');
+  assert.strictEqual(out([ev('2018-01-31')]), 'b_after_in_window');                       // exactly the window
+  assert.strictEqual(out([ev('2018-03-01')]), 'no_b_follow_up_ok');                        // a B beyond the window is no B in the window
+  assert.strictEqual(out([], 'd30', ev('2018-01-15')), 'insufficient_follow_up');         // not seen for long enough: not "no B"
+  assert.strictEqual(out([ev('2017-12-01')]), 'b_before_a');
+  assert.strictEqual(out([ev('2018-01-01')]), 'same_time');
+  assert.strictEqual(out([ev('2018-01-20')], 'd30', null, { t: null }), 'unknown');       // A has no usable time
+  assert.strictEqual(followOutcome(null, [ev('2018-01-20')], 'd30', null), 'unknown');
+  assert.strictEqual(out([{ t: null }]), 'unknown');                                       // B present but undated: nothing is decided
+  assert.strictEqual(out([], 'lifetime', null), 'no_b_follow_up_ok');
+  assert.strictEqual(out([ev('2018-01-12')], 14), 'b_after_in_window');
+  assert.strictEqual(out([ev('2018-01-20', { encounter_id: 'e1' })], 'same_encounter', null, ev('2018-01-01', { encounter_id: 'e1' })), 'b_after_in_window');
+  assert.strictEqual(out([ev('2018-01-20', { encounter_id: 'e2' })], 'same_encounter', null, ev('2018-01-01', { encounter_id: 'e1' })), 'no_b_follow_up_ok');
+});
+
+test('O1: tallyOutcomes keeps all six apart and refuses an unknown word', () => {
+  const t = tallyOutcomes(['b_after_in_window', 'b_after_in_window', 'unknown', 'insufficient_follow_up']);
+  assert.deepStrictEqual([t.b_after_in_window, t.unknown, t.insufficient_follow_up, t.no_b_follow_up_ok, t.n], [2, 1, 1, 0, 4]);
+  assert.deepStrictEqual(OUTCOMES.length, 6);
+  assert.throws(() => tallyOutcomes(['b_after_in_window', 'late']), /outcomes\[1\]/);
+});
+
+test('O1: outcomeTable shows crude shares only when no cell is hidden; under 5 is <5, never 0; insufficient follow-up stays out of the share', () => {
+  const base = { b_after_in_window: 30, b_before_a: 10, same_time: 6, no_b_follow_up_ok: 20, insufficient_follow_up: 14, unknown: 20 };
+  const c = { ...base, n: 100 }, r = outcomeTable(c);
+  assert.deepStrictEqual([r.with_follow_up, r.share_b_after, r.insufficient_follow_up_share, r.table.same_time], [50, 0.6, 0.14, 6]);
+  const h = outcomeTable({ ...base, same_time: 3, n: 97 });
+  assert.deepStrictEqual([h.table.same_time, h.table.unknown, h.with_follow_up, h.share_b_after, h.insufficient_follow_up_share, h.n], ['<5', 20, null, null, null, 97]);
+  assert.strictEqual(outcomeTable({ ...base, same_time: 0, n: 94 }).table.same_time, '<5');
+  const raw = outcomeTable({ ...base, same_time: 3, n: 97 }, { mask: false });
+  assert.deepStrictEqual([raw.table.same_time, raw.with_follow_up], [3, 50]);
+  assert.strictEqual(outcomeTable({ ...base, b_after_in_window: 0, no_b_follow_up_ok: 0, n: 50 }, { mask: false }).share_b_after, null);   // nobody with enough follow-up: no share
+  assert.throws(() => outcomeTable({ ...base, n: 99 }), /add up/);
+  assert.throws(() => outcomeTable({ ...base, unknown: -1, n: 79 }), /unknown/);
+});

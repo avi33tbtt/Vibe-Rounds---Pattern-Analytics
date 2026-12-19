@@ -1911,7 +1911,7 @@ window.ElementData = (function () {
         if (mine !== asked) return;
         if (!a.ok || !a.j.success || !a.j.job_id) { $('dc-run-status').textContent = a.j.error || 'The run could not be started.'; refresh(); return; }
         $('dc-run-status').textContent = 'Running as a job. You can cancel it.';
-        watcher = window.watchJob(a.j.job_id, function (job) { finished(job, mine); }, { host: $('dc-progress'), label: 'Discovery progress' });
+        watcher = window.watchJob(a.j.job_id, function (job) { finished(job, mine); }, { host: $('dc-progress'), label: 'Discovery progress', onPartial: function (p) { if (p && typeof p.group === 'string' && Number.isFinite(p.pairs_done) && Number.isFinite(p.pairs_total)) $('dc-run-status').textContent = 'Running as a job: ' + p.group + ', ' + p.pairs_done + ' of ' + p.pairs_total + ' checked. You can cancel it.'; } });
         refresh();
       })
       .catch(function () { if (mine !== asked) return; $('dc-run-status').textContent = 'The server could not be reached.'; refresh(); });

@@ -213,3 +213,4 @@
 | 2026-12-19 | D7 split | pushed direct | Tracker only: D7 (M) split into D7a pattern page shell, b definition and versions, c evidence runs (all S). Next: D7a. |
 | 2026-12-19 | D7c | pushed direct | Pattern page evidence runs: one entry per run, newest first, numbers as saved (hidden stays hidden, "<5" kept), no record ids. 3 UI tests. D7 done. Next: D8. |
 | 2026-12-19 | D8 | pushed direct | Provenance block: dataset and version, algorithm and parameters, first and last discovery, supporting stats; run record joined into GET pattern. 2 UI tests. Next: D9. |
+| 2026-12-19 | D9 | pushed direct | Registry export: GET /api/patterns/export.json and .csv, same filters, all rows, list fields only, formula-safe CSV, audit pattern.export. 4 tests. Phase D done. Next: G1 (M, split first). |

@@ -117,3 +117,17 @@ test('a cancel before the work starts stops before the record is written', async
   await runDiscovery({ registry: reg, id, db, run: RUN, params: p, source: source(), logger: quiet });
   assert.deepStrictEqual(db.log, []);
 });
+
+test('progress inside a group: the partial names the group and says pairs done of pairs total, ends at the full count, and holds counts and a group word only', async () => {
+  const reg = createJobs(), seen = [], real = reg.partial;
+  reg.partial = (id, m) => { seen.push(m); return real(id, m); };   // the registry still checks every payload
+  const j = start(reg);
+  await j.done;
+  const assoc = seen.filter((m) => m.group === 'association' && m.pairs_total);
+  assert.ok(assoc.length > 0);
+  const last = assoc[assoc.length - 1];
+  assert.strictEqual(last.pairs_done, last.pairs_total);
+  assert.ok(assoc.every((m) => m.pairs_done <= m.pairs_total));
+  assert.ok(seen.some((m) => m.group === 'sequence'));
+  assert.strictEqual(reg.get(j.id, 'sita@example.org').state, 'done');
+});

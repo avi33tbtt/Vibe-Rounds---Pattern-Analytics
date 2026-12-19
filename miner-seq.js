@@ -21,6 +21,11 @@
 // seqStatus(result, params) gives the statistical status (PD-9, PD-11) of one item { pair, rule, stats, q } (adjustRun in miner-assoc.js works on these items as they are: it needs rule.ok and stats.p) from the run parameters only:
 // q_max (q below it) and direction_min (the larger of direction_share and 1 - direction_share at or above it, a number above 0.5 and at most 1; a demo value passed in, never hard-coded). Both pass = supported, exactly one = weak, neither = unsupported,
 // a pair that did not pass the small-cell rule = insufficient_data. These describe order of recording in this dataset, crude and unadjusted: an association in time, never a cause. A masked view must not show direction_share, ratio or p while a class is hidden.
+// Row O1: windows and follow-up outcomes (plan CS2, CS3, PD-24), pure like part 1a. windowOf(spec) turns a window name (same_encounter, same_day, d7, d30, d90, d180, d365, lifetime) or a custom whole number of days into the window of cascade-time.js.
+// followOutcome(a, bEvents, windowSpec, lastDated) gives ONE patient with A one of the six outcomes of cascade-time.js (b_after_in_window, b_before_a, same_time, no_b_follow_up_ok, insufficient_follow_up, unknown); the rules live there and are not copied. Events are { t, t_precision, encounter_id? }.
+// tallyOutcomes(list) counts a list of outcomes (all six, never merged, plus n). outcomeTable(counts, opts) is the display: with opts.mask (the default) every count under 5 shows as '<5' and the totals and shares are left out (null) whenever one is hidden (PD-10).
+// with_follow_up = b_after_in_window + no_b_follow_up_ok (patients whose follow-up was long enough to see a B); share_b_after = b_after_in_window / with_follow_up, a crude share in this dataset, not a risk and not a cause (PD-9).
+// B before A, same time, insufficient follow-up and unknown stay out of that share and stay in the table. Missing data is never a negative finding: an unknown or short follow-up is not "no B".
 // Self-test: node miner-seq.js --selftest
 'use strict';
 
@@ -174,7 +179,34 @@ function seqStatus(result, params) {
   return { status: q_ok && direction_ok ? 'supported' : q_ok || direction_ok ? 'weak' : 'unsupported', q_ok, direction_ok, reasons };
 }
 
-module.exports = { classifyOrder, tallyOrder, dayNumber, seqCountsQuery, seqCountsOf, seqCounts, applyOrderCellRule, seqStats, seqStatus, CLASSES, USABLE };
+// ---- Row O1: windows and follow-up outcomes ----
+const CT = require('./cascade-time');
+const OUTCOMES = CT.OUTCOMES;
+function windowOf(spec) {
+  try { return CT.windowOf(spec); } catch (e) { return bad(`unknown window: ${String(spec)}`); }
+}
+function followOutcome(a, bEvents, windowSpec, lastDated) {
+  windowOf(windowSpec);
+  if (a !== null && a !== undefined && !isObj(a)) bad('a must be an event or null');
+  if (bEvents !== null && bEvents !== undefined && !Array.isArray(bEvents)) bad('bEvents must be a list');
+  return CT.outcome(a || null, bEvents || [], windowSpec, lastDated || null);
+}
+function tallyOutcomes(list) {
+  if (!Array.isArray(list)) bad('outcomes must be a list');
+  const out = Object.fromEntries(OUTCOMES.map((k) => [k, 0]));
+  list.forEach((k, i) => { if (!OUTCOMES.includes(k)) bad(`outcomes[${i}] is not a known outcome`); out[k] += 1; });
+  return { ...out, n: list.length };
+}
+function outcomeTable(counts, opts) {
+  const c = isObj(counts) ? counts : bad('counts must be an object'), o = isObj(opts) ? opts : {}, mask = o.mask !== false;
+  for (const k of OUTCOMES) if (!whole(c[k], 0)) bad(`counts.${k} must be a whole number, 0 or more`);
+  if (!whole(c.n, 0) || OUTCOMES.reduce((sum, k) => sum + c[k], 0) !== c.n) bad('the six outcomes must add up to n');
+  const hidden = mask && OUTCOMES.some((k) => c[k] < MIN_CELL), ready = c.b_after_in_window + c.no_b_follow_up_ok;
+  return { table: Object.fromEntries(OUTCOMES.map((k) => [k, mask ? hide(c[k]) : c[k]])), n: c.n, with_follow_up: hidden ? null : ready,
+    share_b_after: hidden || ready === 0 ? null : c.b_after_in_window / ready, insufficient_follow_up_share: hidden || c.n === 0 ? null : c.insufficient_follow_up / c.n };
+}
+
+module.exports = { windowOf, followOutcome, tallyOutcomes, outcomeTable, OUTCOMES, classifyOrder, tallyOrder, dayNumber, seqCountsQuery, seqCountsOf, seqCounts, applyOrderCellRule, seqStats, seqStatus, CLASSES, USABLE };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');

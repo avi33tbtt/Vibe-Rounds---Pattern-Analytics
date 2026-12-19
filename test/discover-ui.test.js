@@ -324,3 +324,13 @@ test('D5d: a sign-in error stops the rest and says how many were not tried; noth
   assert.match(ok.card(), /Saved as Draft: PAT-000042/);
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
 });
+
+test('progress inside a group: the partial a job reports is written into the run status as text (group, pairs checked of total); other partials are ignored', async () => {
+  const p = page(); await p.tick2();
+  p.choose('association'); await p.tick2(); p.$('dc-run').on.click(); await p.tick2();
+  const on = p.watched[0].o.onPartial;
+  on({ group: 'association', pairs_done: 1200, pairs_total: 5000 });
+  assert.strictEqual(p.$('dc-run-status').textContent, 'Running as a job: association, 1200 of 5000 checked. You can cancel it.');
+  on({ groups_done: 1, groups_total: 3 }); on({ group: '<b>x</b>', pairs_done: 'many', pairs_total: 3 });
+  assert.match(p.$('dc-run-status').textContent, /1200 of 5000/);
+});
