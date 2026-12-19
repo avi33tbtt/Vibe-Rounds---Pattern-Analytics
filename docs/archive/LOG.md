@@ -199,3 +199,5 @@
 | 2026-12-19 | C12a | pushed direct | run-source.js makeRunSource(db, batch): dictionary, pairCounts, seqCounts, temporal, rates; SELECT only, counts only. Selftest, 6 fake-pool tests; PostgreSQL part written, not run. Next: C12b. |
 | 2026-12-19 | C12b | pushed direct | run-source.js outlierItems: value, interval, 8 buckets, ids stay in the job. Fake-pool tests incl. no-id; PostgreSQL not run. Next: C12c. |
 | 2026-12-19 | C12c | pushed direct | discover-routes.js POST /api/discover: params, targets, scope checked; busy map; job not awaited; 202 job_id, 429. In server.js. 6 fake-pool tests. Next: C12d. |
+| 2026-12-19 | C13 | pushed direct | Discover tab part 1: batch, kinds, scope, parameters, demo-value banner, targets, run, progress; result kept for C14. 8 UI tests. Next: C14 (M, split first). |
+| 2026-12-19 | C12d | pushed direct | GET /api/runs, /api/runs/:id (stored record, no results); run.js listRuns; audit run.list, run.view. 4 tests, 2 old tests updated. C12 done. Next: C13. |
