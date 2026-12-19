@@ -70,7 +70,7 @@ test('tolerance is an option; bad options and bad evidence are refused; inputs a
 // ---- Row G1b: recompute (association and sequence) on a fake database ----
 const { recompute } = require('../revalidate');
 const SY = 'http://snomed.info/sct', E = (c) => ({ system: SY, code: c });
-const fakeDb = (rows) => { const calls = []; return { calls, query: async (text, values) => { calls.push({ text, values }); return { rows: [text.includes('both_present') ? rows.seq : rows.assoc] }; } }; };
+const fakeDb = (rows) => { const calls = []; return { calls, query: async (text, values) => { calls.push({ text, values }); return { rows: [text.includes('both_present') ? rows.seq : text.includes('bool_or') ? rows.assoc : rows.temporal] }; } }; };
 const ASSOC_DEF = { kind: 'association', a: E('A'), b: E('B') };
 const SEQ_DEF = { kind: 'sequence', steps: [E('A'), E('B')], window: 365 };
 const row = (both, a_only, b_only, neither) => ({ n: both + a_only + b_only + neither, both, a_only, b_only, neither });
@@ -120,11 +120,56 @@ test('G1b: what the counts cannot express and other kinds are refused with a pla
   await refused({ ...ASSOC_DEF, window: 90 }, 'unsupported_definition', /window/);
   await refused({ kind: 'sequence', steps: [E('A'), E('B'), E('C')], window: 365 }, 'unsupported_definition', /two steps/);
   await refused({ ...SEQ_DEF, max_gap_days: 30 }, 'unsupported_definition', /gap/);
-  await refused({ kind: 'anomaly', mode: 'pair', elements: [E('A'), E('B')] }, 'no_recompute', /anomaly/);
-  await refused({ kind: 'temporal', anchor: E('A'), measure: E('L'), pre_days: 30, post_days: 30 }, 'no_recompute', /temporal/);
+  await refused({ kind: 'anomaly', mode: 'patient' }, 'no_recompute', /patient-mode/);
   await refused({ kind: 'nope' }, 'invalid', /invalid definition/); await refused(null, 'invalid', /invalid definition/);
   await refused(ASSOC_DEF, 'invalid', /not an option/, { x: 1 });
   await assert.rejects(recompute(db, 'x; DROP TABLE', ASSOC_DEF), (e) => e.code === 'invalid' && /batch/i.test(e.message));
   await assert.rejects(recompute({}, 'demo', ASSOC_DEF), (e) => e.code === 'invalid');
   assert.strictEqual(db.calls.length, 0, 'nothing was queried for a refused definition');
+});
+
+// ---- Row G1c: anomaly (pair) and temporal ----
+const ANOM = { kind: 'anomaly', mode: 'pair', elements: [E('A'), E('B')] };
+const TEMP = { kind: 'temporal', anchor: E('A'), measure: { system: 'http://loinc.org', code: 'L' }, pre_days: 90, post_days: 90 };
+const trow = (up, down, unchanged, only_pre = 6, only_post = 6, neither = 30) => { const n_pairs = up + down + unchanged; return { n_patients: n_pairs + only_pre + only_post + neither, n_pairs, only_pre, only_post, neither, up, down, unchanged, median_change: n_pairs ? 1.5 : null, q1: 0.5, q3: 2 }; };
+test('G1c anomaly: an unexpected pair is listed with its residual; the table is masked; the verdict word is needs_investigation, never supported', async () => {
+  const r = await recompute(fakeDb({ assoc: row(40, 60, 60, 840) }), 'demo', ANOM);
+  assert.deepStrictEqual([r.kind, r.stat_status, r.listed, r.tests], ['anomaly', 'needs_investigation', { unexpected: true, rare: false }, 1]);
+  assert.deepStrictEqual(r.stats.counts, { a: 40, b: 60, c: 60, d: 840 }); assert.ok(r.stats.effect.residual > 9 && r.stats.effect.direction === 'more'); assert.ok(r.stats.q >= 0 && r.stats.q < 0.05);
+  assert.ok(!('cells' in r.stats.effect) && !('pair' in r.stats.effect));
+  assert.strictEqual(classify(r, r).classification, 'insufficient_data');       // classify does not judge these words yet (G1a)
+});
+test('G1c anomaly: a rare pair with a hidden count is still listed but its numbers stay hidden; an ordinary pair is not listed', async () => {
+  let r = await recompute(fakeDb({ assoc: row(0, 100, 100, 800) }), 'demo', ANOM);
+  assert.deepStrictEqual([r.stat_status, r.listed, r.stats.counts.a], ['needs_investigation', { unexpected: false, rare: true }, '<5']);
+  assert.deepStrictEqual([r.stats.effect.observed, r.stats.effect.expected, r.stats.effect.never_together, r.stats.q], [null, null, null, null]);   // a 0 would give the hidden count away
+  r = await recompute(fakeDb({ assoc: row(10, 90, 90, 810) }), 'demo', ANOM);
+  assert.deepStrictEqual([r.stat_status, r.listed, r.stats.effect, r.stats.q, r.stats.counts], ['not_listed', { unexpected: false, rare: false }, {}, null, { a: 10, b: 90, c: 90, d: 810 }]);
+  r = await recompute(fakeDb({ assoc: row(40, 60, 60, 840) }), 'demo', ANOM, { min_residual: 20 }); assert.strictEqual(r.stat_status, 'not_listed');
+  r = await recompute(fakeDb({ assoc: row(0, 100, 100, 800) }), 'demo', ANOM, { rare_ratio: 0.01, min_expected: 11 }); assert.strictEqual(r.listed.rare, false);
+});
+test('G1c temporal: pairs that pass the rule give a descriptive lead with the sign-test p; too few pairs are insufficient_data; small counts hide everything that depends on them', async () => {
+  const db = fakeDb({ temporal: trow(30, 10, 5) });
+  let r = await recompute(db, 'demo', TEMP, { unit: 'mmol/L' });
+  assert.deepStrictEqual([r.kind, r.stat_status, r.stats.effect.direction, r.time_summary], ['temporal', 'needs_investigation', 'up', { window_days: 90, unit: 'mmol/L' }]);
+  assert.ok(r.stats.effect.p > 0 && r.stats.effect.p < 0.01 && r.stats.q === r.stats.effect.p); assert.strictEqual(r.stats.counts.up, 30);
+  assert.strictEqual(db.calls[0].values[4], 90); assert.strictEqual(db.calls[0].values[5], 'mmol/L');
+  r = await recompute(fakeDb({ temporal: trow(3, 2, 1) }), 'demo', TEMP, { unit: 'mmol/L' });
+  assert.deepStrictEqual([r.stat_status, r.reasons, r.stats.effect.p, r.stats.effect.median_change, r.stats.counts.up], ['insufficient_data', ['too_few_pairs'], null, null, '<5']);
+  r = await recompute(fakeDb({ temporal: trow(30, 10, 5, 2) }), 'demo', TEMP, { unit: 'mmol/L' });                  // only_pre = 2 is under 5
+  assert.deepStrictEqual([r.stat_status, r.stats.counts.only_pre, r.stats.effect.p, r.stats.effect.direction, r.stats.effect.n_tested, r.stats.q], ['needs_investigation', '<5', null, null, null, null]);
+  assert.strictEqual((await recompute(fakeDb({ temporal: trow(10, 5, 2) }), 'demo', TEMP, { unit: 'x', min_pairs: 10 })).stat_status, 'needs_investigation');
+});
+test('G1c: a temporal definition needs the unit; different windows, patient-mode anomalies and wrong element counts are refused; nothing is queried', async () => {
+  const db = fakeDb({ temporal: trow(30, 10, 5), assoc: row(40, 60, 60, 840) });
+  const refused = (def, code, re, o) => assert.rejects(recompute(db, 'demo', def, o), (e) => e.code === code && re.test(e.message));
+  await refused(TEMP, 'invalid', /opts\.unit/); await refused(TEMP, 'invalid', /opts\.unit/, { unit: ' ' });
+  await refused({ ...TEMP, post_days: 30 }, 'unsupported_definition', /before and after/, { unit: 'x' });
+  await refused({ ...TEMP, scope: { sex: 'male' } }, 'unsupported_definition', /cohort scope/, { unit: 'x' });
+  await refused({ ...TEMP, measure: { ...TEMP.measure, value_rule: { op: '>', value: 1, unit: 'x' } } }, 'unsupported_definition', /value rule/, { unit: 'x' });
+  await refused({ kind: 'anomaly', mode: 'pair', elements: [E('A')] }, 'unsupported_definition', /two elements/);
+  await refused({ kind: 'anomaly', mode: 'pair' }, 'unsupported_definition', /two elements/);
+  await refused({ ...ANOM, min_residual: 1 }, 'invalid', /invalid definition/);
+  await refused(ANOM, 'invalid', /min_residual/, { min_residual: -1 });
+  assert.strictEqual(db.calls.length, 0);
 });

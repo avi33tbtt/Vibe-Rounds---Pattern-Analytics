@@ -12,7 +12,11 @@
 //   The definition is checked by pattern-def.js validate. What the count queries cannot do yet is refused with code 'unsupported_definition' and a plain reason (a cohort scope, a value rule, an episode count, an association window, a sequence with other than two steps or with max_gap_days).
 //   Other kinds are refused with code 'no_recompute' (G1c adds anomaly and temporal). q comes from ONE test, so it equals p: it is not the q of a discovery run that tested many pairs.
 //   opts: { mask (default true), direction_min (sequence only, default 0.7 as in a discovery run) }. db is a read-only pool: it only needs query(text, values). Heavy (it scans the batch): call it inside a job, never in a request (TRACKER rule 10).
-//   Later rows add the anomaly and temporal kinds (G1c) and revalidateVersion (G1d). Nothing here writes anything or calls a model.
+// Row G1c adds the anomaly (mode pair, exactly two elements) and temporal definitions. These kinds have no supported or unsupported verdict (PD-9: a lead, never a finding), so their stat_status is
+//   needs_investigation (the pair is listed as unexpected or rare, or the pairs pass the small-cell rule) or not_listed (anomaly, not listed) or insufficient_data. classify (G1a) does not judge these words yet: it returns insufficient_data (reason next_unreadable).
+//   anomaly: the result also carries listed: { unexpected, rare }; thresholds are opts min_residual (3), rare_ratio (0.25), min_expected (5) as in a discovery run, with q_max, min_exposed and min_cell from the definition.
+//   temporal: needs opts.unit (the lab's unit; a definition holds none), pre_days equal to post_days (the one window of the miner), opts.min_pairs (default 20). Mode patient (outliers) is refused with code no_recompute.
+//   Later: revalidateVersion (G1d). Nothing here writes anything or calls a model.
 // Self-test: node revalidate.js --selftest
 'use strict';
 
@@ -87,28 +91,59 @@ function checkRecomputable(def) {
   const no = (m) => bad(m, 'unsupported_definition');
   const sc = def.scope || {};
   if (Object.keys(sc).length) no('A cohort scope cannot be recomputed yet.');
-  const els = def.kind === 'association' ? [def.a, def.b] : def.steps;
+  const els = def.kind === 'association' ? [def.a, def.b] : def.kind === 'sequence' ? def.steps : def.kind === 'anomaly' ? (def.elements || []) : [def.anchor, def.measure];
   for (const e of els) { if (e.value_rule !== undefined) no('A value rule cannot be recomputed yet.'); if (e.min_episodes !== undefined) no('An episode count cannot be recomputed yet.'); }
   if (def.kind === 'association' && def.window !== undefined) no('An association window cannot be recomputed yet.');
   if (def.kind === 'sequence') {
     if (def.steps.length !== 2) no('Only a sequence of two steps can be recomputed yet.');
     if (def.max_gap_days !== undefined) no('A longest gap between steps cannot be recomputed yet.');
   }
+  if (def.kind === 'anomaly' && (def.mode !== 'pair' || els.length !== 2)) no('Only a pair anomaly with exactly two elements can be recomputed yet.');
+  if (def.kind === 'temporal' && def.pre_days !== def.post_days) no('Different days before and after cannot be recomputed yet (the miner has one window).');
 }
 // The masked effect: the statistics without the raw cells (the counts already carry the masked table).
 const effectOf = (stats) => { if (!isObj(stats)) return {}; const { cells, ...rest } = stats; return rest; };
 
+const LEAVE_OUT = ['pair', 'key', 'table', 'hidden', 'masked', 'min_cell', 'q', 'cells'];
+async function recomputeAnomaly(db, batch, def, params, o, mask, A) {
+  const Z = require('./miner-anomaly'), pair = { a: def.elements[0], b: def.elements[1] };
+  const counts = await A.pairCounts(db, batch, pair), rule = A.applyCellRule(counts, params, { mask });
+  const un = Z.rankUnexpected([{ pair, rule }], { min_residual: o.min_residual === undefined ? 3 : o.min_residual, q_max: params.q_max, max_items: 1 });
+  const rare = Z.rareCombinations([{ pair, counts }], { min_exposed: params.min_exposed, rare_ratio: o.rare_ratio === undefined ? 0.25 : o.rare_ratio, min_expected: o.min_expected === undefined ? 5 : o.min_expected, max_items: 1 });
+  const listed = { unexpected: un.kept > 0, rare: rare.listed > 0 };
+  const base = un.items[0] || rare.items[0] || { pair, cells: { a: counts.both, b: counts.a_only, c: counts.b_only, d: counts.neither } };
+  const m = Z.applyAnomalyCellRule(base, { min_cell: params.min_cell }, { mask }), effect = {};
+  if (listed.unexpected || listed.rare) for (const k of Object.keys(m)) if (!LEAVE_OUT.includes(k)) effect[k] = m[k];
+  return { kind: 'anomaly', stat_status: listed.unexpected || listed.rare ? 'needs_investigation' : 'not_listed', reasons: [], listed, tests: 1, stats: { counts: m.table, effect, q: listed.unexpected || listed.rare ? (m.q === undefined ? null : m.q) : null } };
+}
+async function recomputeTemporal(db, batch, def, o, mask) {
+  const T = require('./miner-temporal');
+  if (typeof o.unit !== 'string' || o.unit.trim() === '') bad('opts.unit is needed: the unit of the lab (a definition holds none)');
+  const params = { window_days: def.pre_days, unit: o.unit }, summary = await T.temporal(db, batch, def.anchor, def.measure, params);
+  const rule = T.applyTemporalCellRule(summary, { min_pairs: o.min_pairs === undefined ? 20 : o.min_pairs }, { mask });
+  return { kind: 'temporal', stat_status: rule.ok ? 'needs_investigation' : 'insufficient_data', reasons: rule.reasons, tests: 1,
+    stats: { counts: rule.table, effect: { n_tested: rule.n_tested, ties_left_out: rule.ties_left_out, median_change: rule.median_change, q1: rule.q1, q3: rule.q3, p: rule.p, p_method: rule.p_method, direction: rule.direction }, q: rule.p },
+    time_summary: { window_days: def.pre_days, unit: o.unit } };
+}
+
 async function recompute(db, batch, definition, opts) {
   const o = opts === undefined ? {} : opts;
   if (!isObj(o)) bad('opts must be an object');
-  for (const k of Object.keys(o)) if (!['mask', 'direction_min'].includes(k)) bad(`${k} is not an option`);
+  for (const k of Object.keys(o)) if (!['mask', 'direction_min', 'min_residual', 'rare_ratio', 'min_expected', 'unit', 'min_pairs'].includes(k)) bad(`${k} is not an option`);
+  if (o.min_residual !== undefined && !(real(o.min_residual) && o.min_residual >= 0)) bad('opts.min_residual must be a number, 0 or more');   // checked before any query runs
+  if (o.rare_ratio !== undefined && !(real(o.rare_ratio) && o.rare_ratio >= 0 && o.rare_ratio <= 1)) bad('opts.rare_ratio must be a number from 0 to 1');
+  if (o.min_expected !== undefined && !(real(o.min_expected) && o.min_expected > 0)) bad('opts.min_expected must be a number above 0');
+  if (o.min_pairs !== undefined && !(Number.isInteger(o.min_pairs) && o.min_pairs >= 1)) bad('opts.min_pairs must be a whole number, 1 or more');
+  if (o.direction_min !== undefined && !(real(o.direction_min) && o.direction_min > 0.5 && o.direction_min <= 1)) bad('opts.direction_min must be above 0.5 and at most 1');
   if (!db || typeof db.query !== 'function') bad('db must have query(text, values)');
   const v = require('./pattern-def').validate(definition);
   if (!v.ok) bad(`invalid definition: ${v.errors.join('; ')}`);
   const def = v.definition, mask = o.mask !== false;
-  if (def.kind !== 'association' && def.kind !== 'sequence') bad(`A ${def.kind} definition cannot be recomputed yet.`, 'no_recompute');
+  if (def.kind === 'anomaly' && def.mode !== 'pair') bad('A patient-mode anomaly (outliers) cannot be recomputed.', 'no_recompute');
   checkRecomputable(def);
   const A = require('./miner-assoc'), params = { ...def.parameters };
+  if (def.kind === 'anomaly') return recomputeAnomaly(db, batch, def, params, o, mask, A);
+  if (def.kind === 'temporal') return recomputeTemporal(db, batch, def, o, mask);
   if (def.kind === 'association') {
     const pair = { a: def.a, b: def.b }, counts = await A.pairCounts(db, batch, pair), rule = A.applyCellRule(counts, params, { mask });
     const item = A.adjustRun([{ pair, counts, rule, stats: rule.ok ? A.assocStats(rule) : null }]).items[0], st = A.assignStatus(item, params);
