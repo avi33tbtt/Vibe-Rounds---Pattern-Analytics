@@ -14,6 +14,10 @@
 // keepFrequent(counts, params) is pure: params.min_patients (whole, 1 or more; never below MIN_CELL 5, PD-10), optional min_support (above 0, at most 1: the share of the eligible patients n) and optional min_eligible (whole: fewer patients than that -> insufficient_data, nothing kept).
 // Returns { ok, status, reasons, n, min_patients, kept: [{ element, system, code, patients }] (most patients first, then name), dropped (a number of elements, never their counts: a count under 5 is not shown, PD-10) }.
 // Counts are distinct patients in this dataset, crude: support is not a risk and not a cause (PD-9). The three parameters never stand in for each other (CS3).
+// Row O2c: the rows behind the steps. sequenceRowsQuery(batch, elements, bucket, buckets) gives { text, values }: ONE parameterised SELECT over cce_<batch> for the patients of ONE bucket (bucketClause on patient), only rows of the KEPT elements
+// (elements: [{ system, code }], 1 to 1000, as keepFrequent gives them; they travel as arrays, never in the text), ordered by patient, then time (undated last). Columns: patient, resource, system, code, t, t_precision, encounter. Run it with the read-only pool.
+// rowsByPatient(rows) is pure: it checks the rows and groups them per patient into lists of events { element ('system|code'), resource, t, t_precision, encounter_id? } ready for episodeSequence. The patient id is used for grouping only and is NOT returned:
+// { patients: [events, ...] (in the order of the ids), n_patients, n_events }. Rows without a patient (blank or 'unknown') are not patients. The rows stay in the server's memory for one bucket; nothing here leaves it. Heavy work: buckets run as chunks (rule 10, O2d).
 // Self-test: node miner-cascade.js --selftest
 'use strict';
 
@@ -129,7 +133,40 @@ function keepFrequent(counts, params) {
   return { ok: true, status: null, reasons: [], n: counts.n, min_patients: min, kept, dropped: entries.length - kept.length };
 }
 
-module.exports = { episodeSequence, elementPatientCountsQuery, elementCountsOf, elementPatientCounts, keepFrequent };
+const MAX_ELEMENTS = 1000;
+
+function sequenceRowsQuery(batch, elements, bucket, buckets) {
+  if (!validSuffix(batch)) bad('Invalid batch id');
+  if (!Array.isArray(elements) || elements.length < 1 || elements.length > MAX_ELEMENTS) bad(`elements must be a list of 1 to ${MAX_ELEMENTS} { system, code }`);
+  elements.forEach((e, i) => { if (!isObj(e) || typeof e.system !== 'string' || e.system.trim() === '' || typeof e.code !== 'string' || e.code.trim() === '') bad(`elements[${i}] needs a system and a code`); });
+  let split;
+  try { split = bucketClause('patient', buckets, bucket, 1); } catch (e) { bad(e.message); }
+  const text = `SELECT patient, resource, system, code, t, t_precision, encounter FROM cce_${batch}
+WHERE NULLIF(btrim(patient), '') IS NOT NULL AND patient <> 'unknown' AND ${split.text}
+  AND (system, code) IN (SELECT * FROM unnest($3::text[], $4::text[]))
+ORDER BY patient, (t IS NULL), left(t, 10), t, system, code`;
+  return { text, values: [...split.params, elements.map((e) => e.system), elements.map((e) => e.code)] };
+}
+
+function rowsByPatient(rows) {
+  if (!Array.isArray(rows)) bad('rows must be a list');
+  const by = new Map(); let n = 0;
+  rows.forEach((r, i) => {
+    if (!isObj(r)) bad(`rows[${i}] must be an object`);
+    if (typeof r.system !== 'string' || typeof r.code !== 'string' || r.system === '' || r.code === '') bad(`rows[${i}] needs a system and a code`);
+    if (r.t !== null && r.t !== undefined && typeof r.t !== 'string') bad(`rows[${i}].t must be a date text or null`);
+    if (r.resource !== null && r.resource !== undefined && typeof r.resource !== 'string') bad(`rows[${i}].resource must be a text or null`);
+    if (typeof r.patient !== 'string' || r.patient.trim() === '' || r.patient === 'unknown') return;   // not a patient
+    const ev = { element: `${r.system}|${r.code}`, resource: r.resource || '', t: r.t === undefined ? null : r.t, t_precision: r.t_precision || null };
+    if (typeof r.encounter === 'string' && r.encounter.trim() !== '') ev.encounter_id = r.encounter;
+    if (!by.has(r.patient)) by.set(r.patient, []);
+    by.get(r.patient).push(ev); n += 1;
+  });
+  const ids = [...by.keys()].sort();
+  return { patients: ids.map((id) => by.get(id)), n_patients: ids.length, n_events: n };
+}
+
+module.exports = { episodeSequence, sequenceRowsQuery, rowsByPatient, elementPatientCountsQuery, elementCountsOf, elementPatientCounts, keepFrequent };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -141,5 +178,7 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.throws(() => episodeSequence([{ element: '' }]), /element/);
   const kf = keepFrequent({ n: 100, elements: { 'S|a': 40, 'S|b': 7, 'S|c': 4 } }, { min_patients: 5, min_support: 0.1 });
   assert.deepStrictEqual([kf.kept.map((k) => k.element), kf.dropped, kf.min_patients], [['S|a'], 2, 5]);
+  const g = rowsByPatient([{ patient: 'p2', system: 'S', code: 'a', t: '2020-01-01', t_precision: 'day', resource: 'Observation' }, { patient: 'p1', system: 'S', code: 'b', t: null }, { patient: 'unknown', system: 'S', code: 'a' }]);
+  assert.deepStrictEqual([g.n_patients, g.n_events, g.patients[0][0].element, JSON.stringify(g).includes('p1')], [2, 2, 'S|b', false]);
   console.log('miner-cascade self-test ok');
 }

@@ -217,3 +217,4 @@
 | 2026-12-19 | G1a | pushed direct | revalidate.js classify(previous, next, opts): five classes, reasons, from/to delta; hidden number never compared; direction flip is unsupported. 7 tests. Next: G1b. |
 | 2026-12-19 | G1 split | tracker only | G1 (M) split into G1a classify, G1b recompute association and sequence, G1c recompute anomaly and temporal, G1d revalidateVersion (all S). Next: G1a. |
 | 2026-12-19 | G1b | pushed direct | revalidate.js recompute for association and two-step sequence: evidence shape, masked table, no raw cells, q from one test; scope, value rules, windows refused. 5 tests. Next: G1c. |
+| 2026-12-19 | G1c | pushed direct | revalidate.js recompute for anomaly pair and temporal: needs_investigation, not_listed or insufficient_data, masked, no raw cells. classify does not judge these words yet (owner to decide). 4 tests. Next: G1d. |
