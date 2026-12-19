@@ -1,0 +1,1 @@
+| G1 | D3, C11 | M | `revalidate.js`: recompute a pattern version on another dataset version, classify against the previous run; test on planted fixture (stronger, weaker, gone) | SPLIT |  | §5.4 |  |
