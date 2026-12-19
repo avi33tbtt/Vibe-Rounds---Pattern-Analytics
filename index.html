@@ -1722,6 +1722,7 @@ window.ElementData = (function () {
     row(card, 'Run', r.run_id === undefined ? 'not recorded' : String(r.run_id));
     row(card, 'Settings', r.demo_values ? 'Demo values (not tuned for real data).' : 'Changed from the demo values: ' + ((r.changed || []).join(', ') || 'see the run record') + '.');
     card.appendChild(el('p', 'A lead to investigate, not a finding. It shows order or difference in the counts only; it never shows a cause.'));
+    saveBox(card, kind, c);
     drillBox(card, kind, x);
     box.appendChild(card);
   }
@@ -1752,6 +1753,29 @@ window.ElementData = (function () {
     return { kind: patternKind, title: (GROUP_TITLES[kind] || kind) + ': ' + c.label, definition: def, evidence: ev };
   }
   window.discoverDraftOf = draftOf;
+  // Row D5c: "Save as Draft" sends the body of draftOf (D5b) to POST /api/patterns. The saver is the signed-in user (the server decides). Text only: the new id and version, or the plain error.
+  // A saved candidate says so (c.saved) when its card is opened again; the same candidate is not saved twice from the page. The button is off while the save is running.
+  function saveBox(card, kind, c) {
+    var box = el('div'); box.id = 'dc-save'; box.appendChild(el('h4', 'Save'));
+    var body = draftOf(kind, c), msg = el('p'); msg.id = 'dc-save-msg';
+    if (!body) { box.appendChild(el('p', 'This kind cannot be saved as a Draft yet.')); card.appendChild(box); return; }
+    var btn = el('button', 'Save as Draft'); btn.type = 'button'; btn.id = 'dc-save-btn';
+    function saved(info) { btn.disabled = true; msg.textContent = 'Saved as Draft: ' + info.id + ', version ' + info.version + (info.new_version === false ? ' (new evidence run on an existing version)' : '') + '.'; }
+    if (c.saved) saved(c.saved);
+    btn.addEventListener('click', function () {
+      if (c.saved || c.saving) return;
+      c.saving = true; btn.disabled = true; msg.textContent = 'Saving...';
+      fetch('/api/patterns', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (a) {
+          c.saving = false;
+          if (a.ok && a.j.success && a.j.pattern && a.j.pattern.id) { c.saved = { id: String(a.j.pattern.id), version: a.j.pattern.version, new_version: a.j.pattern.new_version }; saved(c.saved); }
+          else { btn.disabled = false; msg.textContent = (a.j && a.j.error) || 'The Draft could not be saved.'; }
+        })
+        .catch(function () { c.saving = false; btn.disabled = false; msg.textContent = 'The server could not be reached.'; });
+    });
+    box.appendChild(btn); box.appendChild(msg); card.appendChild(box);
+  }
   // Row C14e: "Show source records" asks POST /api/discover/records (read only, capped, owner's session). Text only: a resource type and the record's own reference. No record content, no patient id, no date, no value.
   // Temporal, rate and outlier leads have no drill-down (counts only). A group under 5 patients shows none (PD-10); the server decides, and the page says why.
   var DRILL = ['association', 'sequence', 'unexpected', 'rare'];

@@ -263,3 +263,33 @@ test('D5b: temporal, rate and outlier give no body; a missing pair, kind block o
   assert.strictEqual('run_id' in p.window.discoverDraftOf('association', c, { run_id: 'abc' }, body).evidence, false);
   assert.strictEqual(p.window.discoverDraftOf('association', { ...c, raw: { ...c.raw, stats: null, rule: { table: { a: null, b: '<5', c: '<5', d: 50 } } } }, { run_id: 9 }, body).evidence.stats.effect.lift, undefined);
 });
+
+// ---- Row D5c: Save as Draft ----
+const PAIRX = () => ({ ...mk('dm2', 'ins', 0.001, { a: 30, b: 12, c: 10, d: 50 }), stats: { lift: 1.9 } });
+test('D5c: Save as Draft posts the built body to /api/patterns and says the new id and version; it cannot be saved twice', async () => {
+  const saved = { ok: true, j: { success: true, pattern: { id: 'PAT-000007', version: 1, new_version: true } } };
+  const { p, click, card } = await withResult({ association: { items: [PAIRX()] } }, {}, (url) => (url === '/api/discover' ? JOB : saved));
+  click('association');
+  assert.strictEqual(p.sent.length, 1, 'nothing is saved before the click');
+  p.$('dc-save-btn').on.click(); p.$('dc-save-btn').on.click(); await p.tick2();
+  const posts = p.sent.filter((x) => x.url === '/api/patterns');
+  assert.strictEqual(posts.length, 1, 'one click, one save');
+  assert.deepStrictEqual([posts[0].body.kind, posts[0].body.definition.kind, posts[0].body.evidence.stat_status, posts[0].body.evidence.run_id], ['association', 'association', 'supported', 9]);
+  assert.match(card(), /Saved as Draft: PAT-000007, version 1\./);
+  assert.strictEqual(p.$('dc-save-btn').disabled, true);
+  click('association'); assert.match(card(), /Saved as Draft: PAT-000007/);   // opened again: it says so, the button stays off
+  assert.strictEqual(p.$('dc-save-btn').disabled, true);
+});
+test('D5c: an error shows its plain text and the button works again; a kind with no definition has no button', async () => {
+  let reply = { ok: false, j: { success: false, code: 'NO_USER', error: 'Saving needs a signed-in user.' } };
+  const { p, click, card } = await withResult({ association: { items: [PAIRX()] } }, {}, (url) => (url === '/api/discover' ? JOB : reply));
+  click('association'); p.$('dc-save-btn').on.click(); await p.tick2();
+  assert.match(card(), /Saving needs a signed-in user\./); assert.strictEqual(p.$('dc-save-btn').disabled, false);
+  reply = { ok: true, j: { success: true, pattern: { id: 'PAT-000008', version: 2, new_version: false } } };
+  p.$('dc-save-btn').on.click(); await p.tick2();
+  assert.match(card(), /PAT-000008, version 2 \(new evidence run on an existing version\)/);
+  const t = { anchor: { system: 'S', code: 'dm2' }, lab: { system: 'S', code: 'hba1c' }, q: null, status: 'needs investigation', table: { pairs: 30 } };
+  const w = await withResult({ temporal: { items: [t] } }); w.click('temporal');
+  assert.match(w.card(), /cannot be saved as a Draft yet/); assert.ok(!w.p.sent.some((x) => x.url === '/api/patterns'));
+  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
+});
