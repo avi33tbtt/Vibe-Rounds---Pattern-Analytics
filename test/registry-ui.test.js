@@ -190,3 +190,36 @@ test('D7b: anomaly and temporal definitions are worded from their fields; a miss
   p = await opened(FULL({ current_version: 3, versions: [V(1, 't', ASSOC)] })); assert.strictEqual(p.$('rg-def-h').text, 'Definition'); assert.deepStrictEqual(lines(p), []);
   assert.ok(['rg-def', 'rg-versions', 'rg-def-h'].every((id) => panel.includes(`id="${id}"`)));
 });
+
+// ---- Row D7c: evidence runs ----
+const EV = (id, version, more = {}) => ({ id: String(id), run_id: String(id * 10), version, stat_status: 'supported', created_at: '2026-12-19T09:15:00.000Z',
+  stats: { counts: { both: 12, a_only: '<5', b_only: 30, neither: 400 }, effect: { lift: 2.5, odds_ratio: null }, q: 0.01 }, missingness: { no_time: 3 }, time_summary: { median_gap_days: 14 }, ...more });
+const evRows = (p) => p.$('rg-evidence').children;
+test('D7c: one entry per run, newest first, with run id, version, status, when and the numbers as saved', async () => {
+  const p = await opened(FULL({ current_version: 2, versions: [V(1, 'a', ASSOC), V(2, 'b', SEQ)], evidence: [EV(1, 1), EV(3, 2, { stat_status: 'insufficient_data' }), EV(2, 2)] }));
+  const rows = evRows(p);
+  assert.strictEqual(rows.length, 3);
+  assert.deepStrictEqual(rows.map((r) => r.children[0].text), ['Run 30', 'Run 20', 'Run 10']);   // newest first
+  assert.deepStrictEqual(rows[0].children.slice(1, 4).map((c) => c.text), ['v2', 'insufficient data', '2026-12-19 09:15']);
+  const d = rows[1].children[4].children.map((c) => c.text);
+  assert.deepStrictEqual(d, ['Counts: both: 12; a only: <5; b only: 30; neither: 400.', 'Effect: lift: 2.5; odds ratio: not shown.', 'Q: 0.01.', 'Missingness: no time: 3.', 'Time summary: median gap days: 14.']);
+  assert.strictEqual(p.$('rg-ev-note').text, '');
+});
+test('D7c: hidden stays hidden, small cells stay "<5", no record or patient ids are shown, markup stays text', async () => {
+  const ev = EV(1, 1, { stats: { counts: { both: '<5', total: null }, sample_refs: ['Patient/123'], patient_ids: ['p1'], note: '<b>x</b>' }, missingness: { rows: [{ patient: 'p9', n: 4 }] } });
+  const p = await opened(FULL({ current_version: 1, versions: [V(1, 'a', ASSOC)], evidence: [ev] }));
+  const txt = evRows(p)[0].children[4].children.map((c) => c.text).join(' | ');
+  assert.match(txt, /Counts: both: <5; total: not shown\./);
+  assert.ok(!/Patient\/123|p1|p9|sample/i.test(txt), txt);
+  assert.match(txt, /Note: <b>x<\/b>\./);
+});
+test('D7c: no evidence, a missing run id, a missing block and a non-object stats are each said plainly', async () => {
+  let p = await opened(FULL({ current_version: 1, versions: [V(1, 'a', ASSOC)], evidence: [] }));
+  assert.strictEqual(evRows(p).length, 0); assert.strictEqual(p.$('rg-ev-note').text, 'No evidence run is stored for this pattern.');
+  p = await opened(FULL({ current_version: 1, versions: [V(1, 'a', ASSOC)], evidence: [EV(5, 1, { run_id: null, stat_status: '', missingness: undefined, time_summary: null, stats: 'x' })] }));
+  const r = evRows(p)[0];
+  assert.strictEqual(r.children[0].text, 'no run id (evidence 5)'); assert.strictEqual(r.children[2].text, 'none');
+  const d = r.children[4].children.map((c) => c.text);
+  assert.deepStrictEqual(d, ['Stats: none saved.', 'Missingness: none saved.', 'Time summary: not shown.']);
+  assert.ok(['rg-evidence', 'rg-ev-h', 'rg-ev-note'].every((id) => panel.includes(`id="${id}"`)));
+});

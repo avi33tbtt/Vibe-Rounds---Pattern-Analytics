@@ -254,6 +254,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <div id="rg-head" hidden><h3 id="rg-head-title"></h3><p id="rg-head-line"></p><p id="rg-head-chips"></p>
 <h4 id="rg-def-h">Definition</h4><ul id="rg-def"></ul>
 <h4 id="rg-ver-h">Versions</h4><div class="wide"><table><thead><tr><th>Version</th><th>Title</th><th>Saved by</th><th>When</th><th>Hash</th><th>Definition</th></tr></thead><tbody id="rg-versions"></tbody></table></div>
+<h4 id="rg-ev-h">Evidence runs</h4><p id="rg-ev-note"></p><div class="wide"><table><thead><tr><th>Run</th><th>Version</th><th>Statistical status</th><th>When</th><th>Saved numbers</th></tr></thead><tbody id="rg-evidence"></tbody></table></div>
 </div>
 </div>
 </section>
@@ -1931,6 +1932,7 @@ window.ElementData = (function () {
 // Row D6b: Registry tab, part 1a, the table. GET /api/patterns (registry.js listPatterns). Every word from the server goes in with textContent; nothing is stored in the browser.
 // Row D7a adds the pattern page shell: Open on a row reads GET /api/patterns/:id and shows the header (id, title, kind, current version, label) with the three status chips; Back to the list.
 // Row D7b adds the definition in words (only what the definition holds: element names as coded, no clinical meaning added) and the version list; a click on a version shows that version's definition.
+// Row D7c adds the evidence runs, newest first: one entry per run with the numbers exactly as saved (a hidden number stays hidden, a small cell stays "<5"); no patient or record ids are shown.
 // Row D6c adds the three status chips. Row D6d adds the filters (title, kind, label) and paging (limit, offset); the label list comes from the server, so no status word is written in this page.
 (function () {
   'use strict';
@@ -2002,6 +2004,41 @@ window.ElementData = (function () {
     var cur = shownVersions.filter(function (v) { return v.version === p.current_version; })[0];
     if (cur) showDefinition(cur, p.current_version); else { $('rg-def-h').textContent = 'Definition'; $('rg-def').textContent = ''; }
   }
+  // Row D7c: evidence runs. Every saved number is shown as saved; null is shown as "not shown" (hidden stays hidden); keys that could carry record references are never shown.
+  var SKIP_KEY = /^(sample_refs|refs?|patient|patients|patient_id|patient_ids|subject|subjects|source_ref|resource_id)$/i;
+  function flatten(v, label, out, depth) {
+    if (v === null) { out.push(label + ': not shown'); return; }
+    if (typeof v === 'object') {
+      if (depth >= 4) { out.push(label + ': (nested, not shown)'); return; }
+      Object.keys(v).forEach(function (k) { if (!SKIP_KEY.test(k) && out.length < 60) flatten(v[k], (label ? label + ' ' : '') + k.replace(/_/g, ' '), out, depth + 1); });
+      return;
+    }
+    out.push(label + ': ' + String(v));
+  }
+  function evGroups(e) {
+    var g = [], st = e.stats && typeof e.stats === 'object' ? e.stats : null;
+    if (st) Object.keys(st).forEach(function (k) { if (!SKIP_KEY.test(k)) g.push([k.replace(/_/g, ' '), st[k]]); });
+    else g.push(['stats', undefined]);
+    g.push(['missingness', e.missingness]); g.push(['time summary', e.time_summary]);
+    return g;
+  }
+  function showEvidence(p) {
+    var body = $('rg-evidence'); body.textContent = '';
+    var list = (p.evidence || []).slice().sort(function (a, b) { return Number(b.id) - Number(a.id); });
+    $('rg-ev-note').textContent = list.length ? '' : 'No evidence run is stored for this pattern.';
+    list.forEach(function (e) {
+      var tr = document.createElement('tr');
+      cell(tr, e.run_id === null || e.run_id === undefined ? 'no run id (evidence ' + e.id + ')' : 'Run ' + e.run_id); cell(tr, 'v' + e.version); cell(tr, typeof e.stat_status === 'string' && e.stat_status ? e.stat_status.replace(/_/g, ' ') : 'none'); cell(tr, ts(e.created_at));
+      var td = document.createElement('td');
+      evGroups(e).forEach(function (g) {
+        var out = [], d = document.createElement('div');
+        if (g[1] === undefined) d.textContent = g[0].charAt(0).toUpperCase() + g[0].slice(1) + ': none saved.';
+        else { flatten(g[1], '', out, 0); if (g[1] === null) out = ['not shown']; d.textContent = g[0].charAt(0).toUpperCase() + g[0].slice(1) + ': ' + (out.length ? out.map(function (x) { return x.replace(/^: /, ''); }).join('; ') : 'none saved') + '.'; }
+        td.appendChild(d);
+      });
+      tr.appendChild(td); body.appendChild(tr);
+    });
+  }
   var pageAsked = 0;
   function backToList() { pageAsked++; $('rg-page').hidden = true; $('rg-list-view').hidden = false; $('rg-head').hidden = true; }
   function openPattern(id) {
@@ -2019,7 +2056,7 @@ window.ElementData = (function () {
         $('rg-head-line').textContent = 'Kind: ' + (p.kind || '') + '. Current version: v' + p.current_version + '. Label: ' + (p.lifecycle && p.lifecycle.label ? p.lifecycle.label : 'no evidence run') + '.';
         var chips = $('rg-head-chips'), t = chipTexts(p); chips.textContent = '';
         ['stat', 'ai', 'human'].forEach(function (k, i) { chips.appendChild(chipSpan(k, t[i])); });
-        showVersions(p);
+        showVersions(p); showEvidence(p);
         $('rg-head').hidden = false;
       })
       .catch(function () { if (mine === pageAsked) $('rg-page-status').textContent = 'The server could not be reached.'; });
