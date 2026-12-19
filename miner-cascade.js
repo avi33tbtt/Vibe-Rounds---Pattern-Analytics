@@ -20,10 +20,12 @@
 // { patients: [events, ...] (in the order of the ids), n_patients, n_events }. Rows without a patient (blank or 'unknown') are not patients. The rows stay in the server's memory for one bucket; nothing here leaves it. Heavy work: buckets run as chunks (rule 10, O2d).
 // Row O2d: buildSequences(db, batch, params, opts) builds the sequence database of a batch, as a chunked job (TRACKER rule 10), never inside one request. Two passes over the patient buckets (chunked.js runChunked, so progress, cancel and a turn for other requests between chunks):
 // pass 1 counts the distinct patients per element (O2b) and keepFrequent prunes low support; pass 2 reads the rows of the kept elements bucket by bucket (O2c) and turns each patient into steps (O2a). params: min_patients (and optional min_support, min_eligible) for keepFrequent, episode_gap and default_gap for episodeSequence;
-// they are checked BEFORE any query runs. opts: buckets (default 16), onProgress({ phase: 'counts' | 'rows', done, total }) with NUMBERS only (a partial never carries patient data), shouldStop(), yieldTurn.
+// they are checked BEFORE any query runs. opts: buckets (default 16), resources (row O5a), onProgress({ phase: 'counts' | 'rows', done, total }) with NUMBERS only (a partial never carries patient data), shouldStop(), yieldTurn.
 // Result { ok, status, stopped, reasons, n (eligible patients), min_patients, kept: [{ element, system, code, patients }], dropped, sequences, n_sequences, no_steps_patients, n_events, n_episodes, undated_events, coarse_episodes, coarse_events }.
 // sequences: one entry per patient with at least one step, each a list of steps { elements, t, t_precision }: NO patient id (nor any order by patient) is in it. It stays in the server's memory for the miner (O3); the owner-only result of the job shows counts, never these. A patient whose events all lack a usable day is counted in no_steps_patients.
 // Not ok: stopped (cancelled, nothing returned but the progress), or insufficient_data (too few patients, or no element has enough patients): then there are no sequences. Order of recording in this dataset, crude: never a cause (PD-9).
+// Row O5a: scope modes (PD-22, v1). modeResources(mode) gives the FHIR types of a mode: 'conditions' = ['Condition'], 'observations' = ['Observation'], 'mixed' = both; any other mode is refused. elementPatientCountsQuery(batch, bucket, buckets, resources?), sequenceRowsQuery(batch, elements, bucket, buckets, resources?) and buildSequences(db, batch, params, { resources }) take the optional list: only rows of those types are counted and read (resource = ANY(a value array), parameterised; both passes get the same list, so pruning matches the rows read).
+// Only Condition and Observation are allowed in v1 (medications and procedures come later in the same engine); no list means every type, as before. The eligible patients n stay ALL patients with a row (the support share keeps one denominator whatever the mode); an element's patients count only rows of the chosen types.
 // Row O3a: the plain reference matcher. holds(sequence, pattern, params) says whether ONE patient's steps (the shape buildSequences gives: [{ elements, t, t_precision }, ...] in time order) contain the pattern (a list of element names, 'system|code') in order:
 // each pattern element matches an element of a step, each next one in a LATER step (one step never matches twice, so A then A needs two steps; two elements of one step are at the same time, not in order). params (optional): min_gap_days (whole, 0 or more) and max_gap_days (whole, at least min_gap_days):
 // the whole days from one matched step to the next (day counts of cce-time.js diffDays; steps made by episodeSequence are day precision or finer, anything coarser is refused). No gap parameter: any later step does.
@@ -104,16 +106,30 @@ const { validSuffix } = require('./fhir-tables');
 const { bucketClause } = require('./chunked');
 const { MIN_CELL, hide } = require('./cascade-strength');
 
-function elementPatientCountsQuery(batch, bucket, buckets) {
+const MODES = Object.freeze({ conditions: Object.freeze(['Condition']), observations: Object.freeze(['Observation']), mixed: Object.freeze(['Condition', 'Observation']) });
+function modeResources(mode) {
+  if (typeof mode !== 'string' || !Object.prototype.hasOwnProperty.call(MODES, mode)) bad("mode must be 'conditions', 'observations' or 'mixed'");
+  return [...MODES[mode]];
+}
+// resources: undefined (every type) or a list of 1 to 2 different allowed types; gives a new sorted list or null.
+function resourcesOf(resources) {
+  if (resources === undefined || resources === null) return null;
+  const allowed = MODES.mixed;
+  if (!Array.isArray(resources) || resources.length < 1 || resources.length > allowed.length || resources.some((r) => !allowed.includes(r)) || new Set(resources).size !== resources.length) bad(`resources must be a list of different types from: ${allowed.join(', ')}`);
+  return [...resources].sort();
+}
+
+function elementPatientCountsQuery(batch, bucket, buckets, resources) {
   if (!validSuffix(batch)) bad('Invalid batch id');
+  const res = resourcesOf(resources);
   let split;
   try { split = bucketClause('patient', buckets, bucket, 1); } catch (e) { bad(e.message); }
   const valid = "NULLIF(btrim(patient), '') IS NOT NULL AND patient <> 'unknown'";
   const text = `SELECT system, code, count(DISTINCT patient)::int AS patients,
   (SELECT count(DISTINCT patient) FROM cce_${batch} WHERE ${valid} AND ${split.text})::int AS n
-FROM cce_${batch} WHERE ${valid} AND ${split.text} AND NULLIF(btrim(system), '') IS NOT NULL AND NULLIF(btrim(code), '') IS NOT NULL
+FROM cce_${batch} WHERE ${valid} AND ${split.text} AND NULLIF(btrim(system), '') IS NOT NULL AND NULLIF(btrim(code), '') IS NOT NULL${res ? ' AND resource = ANY($3::text[])' : ''}
 GROUP BY system, code ORDER BY system, code`;
-  return { text, values: split.params };
+  return { text, values: res ? [...split.params, res] : split.params };
 }
 
 function elementCountsOf(rows) {
@@ -133,8 +149,8 @@ function elementCountsOf(rows) {
   return { n: n === null ? 0 : n, elements };
 }
 
-async function elementPatientCounts(db, batch, bucket, buckets) {
-  const q = elementPatientCountsQuery(batch, bucket, buckets);
+async function elementPatientCounts(db, batch, bucket, buckets, resources) {
+  const q = elementPatientCountsQuery(batch, bucket, buckets, resources);
   return elementCountsOf((await db.query(q.text, q.values)).rows);
 }
 
@@ -156,17 +172,18 @@ function keepFrequent(counts, params) {
 
 const MAX_ELEMENTS = 1000;
 
-function sequenceRowsQuery(batch, elements, bucket, buckets) {
+function sequenceRowsQuery(batch, elements, bucket, buckets, resources) {
   if (!validSuffix(batch)) bad('Invalid batch id');
   if (!Array.isArray(elements) || elements.length < 1 || elements.length > MAX_ELEMENTS) bad(`elements must be a list of 1 to ${MAX_ELEMENTS} { system, code }`);
   elements.forEach((e, i) => { if (!isObj(e) || typeof e.system !== 'string' || e.system.trim() === '' || typeof e.code !== 'string' || e.code.trim() === '') bad(`elements[${i}] needs a system and a code`); });
+  const res = resourcesOf(resources);
   let split;
   try { split = bucketClause('patient', buckets, bucket, 1); } catch (e) { bad(e.message); }
   const text = `SELECT patient, resource, system, code, t, t_precision, encounter FROM cce_${batch}
 WHERE NULLIF(btrim(patient), '') IS NOT NULL AND patient <> 'unknown' AND ${split.text}
-  AND (system, code) IN (SELECT * FROM unnest($3::text[], $4::text[]))
+  AND (system, code) IN (SELECT * FROM unnest($3::text[], $4::text[]))${res ? '\n  AND resource = ANY($5::text[])' : ''}
 ORDER BY patient, (t IS NULL), left(t, 10), t, system, code`;
-  return { text, values: [...split.params, elements.map((e) => e.system), elements.map((e) => e.code)] };
+  return { text, values: [...split.params, elements.map((e) => e.system), elements.map((e) => e.code), ...(res ? [res] : [])] };
 }
 
 function rowsByPatient(rows) {
@@ -196,12 +213,13 @@ async function buildSequences(db, batch, params, opts) {
   const o = isObj(opts) ? opts : {}, buckets = o.buckets === undefined ? DEFAULT_BUCKETS : o.buckets;
   if (!validSuffix(batch)) bad('Invalid batch id');
   if (!db || typeof db.query !== 'function') bad('db must have a query function');
-  keepFrequent({ n: 0, elements: {} }, params);   // the parameters are checked before any query runs
+  const resources = resourcesOf(o.resources);   // checked before any query runs, like the parameters
+  keepFrequent({ n: 0, elements: {} }, params);
   episodeSequence([], params);
   const common = { buckets, shouldStop: o.shouldStop, yieldTurn: o.yieldTurn };
   const report = (phase, offset) => (p) => { if (typeof o.onProgress === 'function') o.onProgress({ phase, done: offset + p.done, total: 2 * p.total }); };
   const stopped = (done, total) => ({ ok: false, status: 'stopped', stopped: true, reasons: [], done, total, sequences: [], kept: [], n_sequences: 0 });
-  const one = await runChunked({ ...common, work: (b, bs) => elementPatientCounts(db, batch, b, bs), onProgress: report('counts', 0) });
+  const one = await runChunked({ ...common, work: (b, bs) => elementPatientCounts(db, batch, b, bs, resources || undefined), onProgress: report('counts', 0) });
   if (one.stopped) return stopped(one.done, 2 * one.total);
   const keep = keepFrequent(one.result, params);
   const empty = { ok: false, stopped: false, n: keep.n, min_patients: keep.min_patients, kept: [], dropped: keep.dropped, sequences: [], n_sequences: 0 };
@@ -209,7 +227,7 @@ async function buildSequences(db, batch, params, opts) {
   if (keep.kept.length === 0) return { ...empty, status: 'insufficient_data', reasons: ['no_frequent_elements'] };
   const two = await runChunked({ ...common, merge: mergeRows, onProgress: report('rows', buckets),
     work: async (b, bs) => {
-      const q = sequenceRowsQuery(batch, keep.kept, b, bs), g = rowsByPatient((await db.query(q.text, q.values)).rows);
+      const q = sequenceRowsQuery(batch, keep.kept, b, bs, resources || undefined), g = rowsByPatient((await db.query(q.text, q.values)).rows);
       const out = { sequences: [], ...Object.fromEntries(SUMS.map((k) => [k, 0])) };
       for (const events of g.patients) {
         const r = episodeSequence(events, params);
@@ -348,7 +366,7 @@ function cascadeTree(patterns, params) {
   };
 }
 
-module.exports = { cascadeTree, prefixSpan, holds, endPositions, buildSequences, episodeSequence, sequenceRowsQuery, rowsByPatient, elementPatientCountsQuery, elementCountsOf, elementPatientCounts, keepFrequent };
+module.exports = { modeResources, resourcesOf, cascadeTree, prefixSpan, holds, endPositions, buildSequences, episodeSequence, sequenceRowsQuery, rowsByPatient, elementPatientCountsQuery, elementCountsOf, elementPatientCounts, keepFrequent };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
