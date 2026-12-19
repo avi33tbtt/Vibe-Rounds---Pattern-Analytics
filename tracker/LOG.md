@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | D6a | pushed direct | registry.js statuses(): ai_status (none, reviewed, stale, error) and human_status (none or the decision, current flag) in list and get, apart from the label. 4 tests. Next: D6b. |
 | 2026-12-19 | D6 split | pushed direct | Tracker only: D6 (M) split into D6a ai and human status in list, b table, c status chips, d filters (all S). Next: D6a. |
 | 2026-12-19 | D4 | pushed direct | patterns-routes.js: POST/GET /api/patterns, GET /api/patterns/:id; audit pattern.list, pattern.view; no client sample_refs. Selftest, 8 fake-pool tests. Next: D6 (M, split first). |
 | 2026-12-19 | C14 split | pushed direct | Tracker only: C14 (M) split into C14a list, b evidence card, c drill.js sampleRefs, d POST /api/discover/records, e drill-down UI (all S). Next: D4. |
@@ -12,5 +13,3 @@
 | 2026-12-19 | C12a | pushed direct | run-source.js makeRunSource(db, batch): dictionary, pairCounts, seqCounts, temporal, rates; SELECT only, counts only. Selftest, 6 fake-pool tests; PostgreSQL part written, not run. Next: C12b. |
 | 2026-12-19 | C12 split | pushed direct | Tracker only: C12 (M) split into C12a source for pair kinds, C12b outlier items, C12c POST /api/discover, C12d GET /api/runs (all S). Next: C12a. |
 | 2026-12-19 | C11h | pushed direct | run.js runDiscovery job: start record, chunk per kind group, progress n of N, cancel, finishRun once with summed n_tests, masked result. Selftest, 7 tests. C11 done. Next: C12. |
-| 2026-12-19 | C11g | pushed direct | run.js runAnomaly: unexpected (BH over tested), rare, outlier leads from one count pass; masked; always needs_investigation. Selftest, 6 planted tests. Next: C11h. |
-| 2026-12-19 | C11f | pushed direct | run.js runTemporal, runRates (targets in opts): cell rules, BH q, rateStatus; masked hides totals, rates, p, q. Selftest, 6 planted tests. Next: C11g. |

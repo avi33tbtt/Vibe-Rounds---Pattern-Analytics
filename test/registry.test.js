@@ -212,3 +212,39 @@ test('PostgreSQL D3: list with filters, paging and lifecycle; get with versions 
     assert.strictEqual((await listPatterns(pool, {})).total, 3);
   } finally { await pool.end(); }
 });
+
+// ---- Row D6a: ai_status and human_status beside the label, never merged ----
+const { statuses } = require('../registry');
+const aiRow = (o = {}) => ({ version: 1, evidence_id: 1, created_at: T1, ...o });
+test('D6a statuses: none by default', () => {
+  assert.deepStrictEqual(statuses({ version: 1, evidence: ev(1), reviews: {} }), { ai_status: { state: 'none' }, human_status: { state: 'none' } });
+  assert.deepStrictEqual(statuses(undefined), { ai_status: { state: 'none' }, human_status: { state: 'none' } });
+});
+test('D6a statuses: AI reviewed, stale (flag or older run), error; other versions ignored', () => {
+  const st = (ai, evidence = ev(1)) => statuses({ version: 1, evidence, reviews: { ai } }).ai_status.state;
+  assert.strictEqual(st([aiRow()]), 'reviewed');
+  assert.strictEqual(st([aiRow({ stale: true })]), 'stale');
+  assert.strictEqual(st([aiRow()], ev(1, 2)), 'stale');
+  assert.strictEqual(st([aiRow({ status: 'error' })]), 'error');
+  assert.strictEqual(st([aiRow({ status: 'error', created_at: T0 }), aiRow()]), 'reviewed');   // the newest row decides
+  assert.strictEqual(st([aiRow({ version: 2 })]), 'none');
+});
+test('D6a statuses: human decision of this version only, newest wins, current flag; kept apart from the label', () => {
+  const h = (list, evidence = ev(1)) => statuses({ version: 1, evidence, reviews: { human: list } }).human_status;
+  assert.deepStrictEqual(h([human('verified')]), { state: 'verified', decided_at: T1, current: true });
+  assert.strictEqual(h([human('verified')], ev(1, 2)).current, false);
+  assert.strictEqual(h([human('verified'), human('rejected', { created_at: T2 })]).state, 'rejected');
+  assert.strictEqual(h([human('verified', { version: 2 })]).state, 'none');
+  assert.strictEqual(h([human('verified', { reviewer: '' })]).state, 'none');
+  const both = { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified')], ai: [aiRow({ evidence_id: 2 })] } };
+  assert.deepStrictEqual([lifecycle(both).label, statuses(both).ai_status.state, statuses(both).human_status.state], ['Revalidation Required', 'reviewed', 'verified']);
+});
+test('D6a listPatterns and getPattern carry both statuses (fake pool)', async () => {
+  const row = { id: 'PAT-000001', kind: 'hypothesis', created_at: T0, created_by: 'a', current_version: 1, title: 'T', definition_hash: 'h', evidence_count: 1, evidence_ids: ['1'], stat_status: 'ok' };
+  const pool = { query: async (q) => (q.includes('FROM pa_pattern p JOIN') ? { rows: [row] } : q.includes('FROM pa_pattern WHERE') ? { rows: [{ id: row.id, kind: row.kind, created_at: T0, created_by: 'a', current_version: 1 }] } : q.includes('pa_pattern_version') ? { rows: [] } : { rows: [{ id: '1', version: 1 }] }) };
+  const reviews = async () => ({ 'PAT-000001': { human: [human('rejected')], ai: [aiRow()] } });
+  const l = (await listPatterns(pool, {}, { reviews })).patterns[0];
+  assert.deepStrictEqual([l.lifecycle.label, l.ai_status.state, l.human_status.state], ['Rejected', 'reviewed', 'rejected']);
+  const g = await getPattern(pool, 'PAT-000001', { reviews });
+  assert.deepStrictEqual([g.lifecycle.label, g.ai_status.state, g.human_status.state], ['Rejected', 'reviewed', 'rejected']);
+});

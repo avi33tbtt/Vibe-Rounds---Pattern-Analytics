@@ -106,6 +106,20 @@ function lifecycle(input) {
 }
 const pinned = (d) => ({ decision: d.decision, reviewer: d.reviewer, decided_at: d.created_at, version: d.version, evidence_id: String(d.evidence_id) });
 
+// Row D6a: the AI and the human status of the CURRENT version, kept apart from each other and from the label (never merged). Same input as lifecycle().
+// ai_status.state: none | reviewed | stale | error (the newest AI row of this version decides; stale = marked stale or not on the latest run).
+// human_status.state: none | verified | rejected | needs_investigation (newest whole decision of this version); `current` tells whether it was made on the latest run.
+function statuses(input) {
+  const { version, evidence = [], reviews = {} } = input || {};
+  const runId = evidence.length ? String(evidence[evidence.length - 1].id) : null;
+  const ai = latest((reviews.ai || []).filter((r) => r && r.version === version));
+  const d = latest((reviews.human || []).filter((x) => x && x.version === version && whole(x) && ['verified', 'rejected', 'needs_investigation'].includes(x.decision)));
+  return {
+    ai_status: ai ? { state: ai.status === 'error' ? 'error' : (ai.stale === true || String(ai.evidence_id) !== runId ? 'stale' : 'reviewed'), reviewed_at: ai.created_at || null } : { state: 'none' },
+    human_status: d ? { state: d.decision, decided_at: d.created_at, current: String(d.evidence_id) === runId } : { state: 'none' }
+  };
+}
+
 // ---- list and get ----
 const MAX_LIST = 1000;
 const likeEscape = (x) => String(x).replace(/[\\%_]/g, (c) => `\\${c}`);
@@ -129,7 +143,7 @@ async function listPatterns(pool, filters = {}, { reviews = noReviews } = {}) {
       ORDER BY p.id LIMIT ${MAX_LIST}`,
     [f.kind || null, f.created_by || null, f.title ? likeEscape(f.title) : null]);
   const rev = r.rows.length ? await reviews(r.rows.map((x) => x.id)) : {};
-  const rows = r.rows.map(({ evidence_ids, ...x }) => ({ ...x, lifecycle: lifecycle({ version: x.current_version, evidence: (evidence_ids || []).map((id) => ({ id })), reviews: rev[x.id] || {} }) }))
+  const rows = r.rows.map(({ evidence_ids, ...x }) => { const input = { version: x.current_version, evidence: (evidence_ids || []).map((id) => ({ id })), reviews: rev[x.id] || {} }; return { ...x, lifecycle: lifecycle(input), ...statuses(input) }; })
     .filter((x) => f.lifecycle === undefined || x.lifecycle.label === f.lifecycle);
   return { total: rows.length, patterns: rows.slice(offset, offset + limit) };
 }
@@ -142,10 +156,11 @@ async function getPattern(pool, id, { reviews = noReviews } = {}) {
   const versions = (await pool.query('SELECT version, definition, definition_hash, title, created_at, created_by FROM pa_pattern_version WHERE pattern_id = $1 ORDER BY version', [id])).rows;
   const evidence = (await pool.query('SELECT id::text AS id, run_id::text AS run_id, version, stats, stat_status, missingness, time_summary, created_at FROM pa_evidence WHERE pattern_id = $1 ORDER BY id', [id])).rows;
   const rev = (await reviews([id]))[id] || {};
-  return { ...p, versions, evidence, lifecycle: lifecycle({ version: p.current_version, evidence: evidence.filter((e) => e.version === p.current_version), reviews: rev }) };
+  const cur = { version: p.current_version, evidence: evidence.filter((e) => e.version === p.current_version), reviews: rev };
+  return { ...p, versions, evidence, lifecycle: lifecycle(cur), ...statuses(cur) };
 }
 
-module.exports = { LABELS, checkCandidate, saveDraft, lifecycle, listPatterns, getPattern };
+module.exports = { LABELS, checkCandidate, saveDraft, lifecycle, statuses, listPatterns, getPattern };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   (async () => {
