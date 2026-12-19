@@ -15,6 +15,7 @@ require('./registry-schema').register(schema);   // pattern registry tables (row
 require('./human-review').register(schema);      // append-only human review decisions (row F1); after the registry: it needs pa_append_only()
 require('./ai-review').register(schema);         // append-only AI reviews (row E2a); after the registry: it needs pa_append_only()
 require('./run-schema').register(schema);       // pa_run, the run record (row C11a); after the registry: it needs pa_evidence
+require('./revalidation-schema').register(schema); // pa_revalidation, append-only comparison of runs (row G2); after the registry
 require('./batch-summary').register(schema);     // stored batch summaries (row PF6)
 require('./population-delete').register(schema); // deleted-population tombstones (row PP4)
 
@@ -58,6 +59,7 @@ function createApp({ auditStore, authStore, getPool = () => null, env = process.
   require('./cascade-routes').register(app, { getReadonly: () => app.locals.readonly, getPool, logger });
   require('./discover-routes').register(app, { getReadonly: () => app.locals.readonly, getPool, logger });   // POST /api/discover (row C12c)
   require('./discover-routes').registerRuns(app, { getPool, logger });   // GET /api/runs, GET /api/runs/:id (row C12d)
+  require('./revalidate-routes').register(app, { getReadonly: () => app.locals.readonly, getPool, logger });   // POST /api/revalidate (row G2)
   require('./jobs-routes').register(app, { logger });
   require('./populations-routes').register(app, { getReadonly: () => app.locals.readonly, getPool, logger });
   require('./patterns-routes').register(app, { getPool, logger });      // POST/GET /api/patterns, GET /api/patterns/:id (row D4)

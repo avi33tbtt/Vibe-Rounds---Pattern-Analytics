@@ -4,6 +4,5 @@ Status: **OPEN** (waits for "start phase G"). Rules: `TRACKER.md`. Ref files: `P
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| G2 | G1 | S | `pa_revalidation` table, route `POST /api/revalidate`, audit; test that earlier verification rows are unchanged | TODO |  | §6, §10 |  |
 | G3 | G2 | S | Lifecycle rule for Revalidation Required wired into `lifecycle()`; test | TODO |  | §5.3 |  |
 | G4 | G3 | S | Revalidate tab: choose patterns and batch, comparison table, re-decide link | TODO |  | §8 |  |
