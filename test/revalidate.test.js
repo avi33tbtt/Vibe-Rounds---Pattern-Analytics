@@ -173,3 +173,60 @@ test('G1c: a temporal definition needs the unit; different windows, patient-mode
   await refused(ANOM, 'invalid', /min_residual/, { min_residual: -1 });
   assert.strictEqual(db.calls.length, 0);
 });
+
+// ---- Row G1d: revalidateVersion (recompute on a new batch, then classify against the earlier run) ----
+const { revalidateVersion } = require('../revalidate');
+const VERSION = { pattern_id: 7, version: 2, definition: ASSOC_DEF };
+const earlier = async () => (await recompute(fakeDb({ assoc: row(30, 20, 10, 140) }), 'batch1', ASSOC_DEF));   // lift 3, supported
+const reval = async (rows, def = ASSOC_DEF, o) => revalidateVersion(fakeDb(rows), { ...VERSION, definition: def }, await earlier(), 'batch2', o);
+
+test('G1d planted batches: stronger, about the same, weaker and gone', async () => {
+  let r = await reval({ assoc: row(40, 10, 5, 445) });
+  assert.deepStrictEqual([r.classification, r.reasons, r.evidence.stat_status], ['stronger_or_new_evidence', ['strength_up'], 'supported']);
+  r = await reval({ assoc: row(31, 19, 10, 140) }); assert.strictEqual(r.classification, 'remains_supported');
+  r = await reval({ assoc: row(18, 32, 22, 128) }); assert.strictEqual(r.classification, 'weaker');
+  r = await reval({ assoc: row(10, 40, 40, 160) });
+  assert.deepStrictEqual([r.classification, r.reasons, r.evidence.stat_status], ['unsupported', ['next_unsupported'], 'unsupported']);   // the pattern is gone
+  r = await reval({ assoc: row(3, 60, 40, 200) });
+  assert.deepStrictEqual([r.classification, r.evidence.stats.counts.a], ['insufficient_data', '<5']);   // a hidden count gives no verdict
+});
+test('G1d returns the new masked evidence and the from/to delta; the earlier run is not changed', async () => {
+  const prev = await earlier(), copy = JSON.stringify(prev), pattern = { ...VERSION }, pcopy = JSON.stringify(pattern);
+  const r = await revalidateVersion(fakeDb({ assoc: row(40, 10, 5, 445) }), pattern, prev, 'batch2');
+  assert.deepStrictEqual(Object.keys(r).sort(), ['classification', 'delta', 'evidence', 'reasons']);
+  assert.deepStrictEqual([r.delta.counts.a.from, r.delta.counts.a.to, r.delta.status], [30, 40, { from: 'supported', to: 'supported' }]);
+  assert.ok(!('cells' in r.evidence.stats.effect)); assert.strictEqual(r.evidence.tests, 1);
+  assert.strictEqual(JSON.stringify(prev), copy); assert.strictEqual(JSON.stringify(pattern), pcopy);
+});
+test('G1d writes nothing: only read queries, one per recompute, against the new batch', async () => {
+  const db = fakeDb({ assoc: row(40, 10, 5, 445) });
+  await revalidateVersion(db, VERSION, await earlier(), 'batch2');
+  assert.strictEqual(db.calls.length, 1); assert.match(db.calls[0].text, /cce_batch2/);
+  for (const c of db.calls) assert.ok(/^\s*(select|with)\b/i.test(c.text) && !/\b(insert|update|delete|drop|alter|create|truncate)\b/i.test(c.text), c.text);
+});
+test('G1d sequence works end to end; options go to the right part', async () => {
+  const prev = await recompute(fakeDb({ seq: seqRow(40, 10, 5, 20) }), 'batch1', SEQ_DEF);
+  let r = await revalidateVersion(fakeDb({ seq: seqRow(26, 24, 5, 20) }), { definition: SEQ_DEF }, prev, 'batch2');
+  assert.deepStrictEqual([r.classification, r.evidence.stat_status], ['unsupported', 'unsupported']);   // the order is no longer clear
+  r = await revalidateVersion(fakeDb({ seq: seqRow(40, 10, 5, 20) }), { definition: SEQ_DEF }, prev, 'batch2', { direction_min: 0.9 });
+  assert.deepStrictEqual([r.evidence.stat_status, r.classification], ['weak', 'weaker']);              // direction_min reached recompute
+  const a = await earlier(), b = fakeDb({ assoc: row(33, 17, 10, 140) });
+  assert.strictEqual((await revalidateVersion(b, VERSION, a, 'batch2', { rel_tolerance: 0.01 })).classification, 'stronger_or_new_evidence');   // rel_tolerance reached classify
+});
+test('G1d anomaly and temporal give insufficient_data for now (classify does not judge needs_investigation)', async () => {
+  const lead = { stat_status: 'needs_investigation', stats: { counts: {}, effect: {}, q: 0.01 } };
+  const r = await revalidateVersion(fakeDb({ assoc: row(40, 60, 60, 840) }), { definition: ANOM }, lead, 'batch2');
+  assert.deepStrictEqual([r.evidence.stat_status, r.classification, r.reasons], ['needs_investigation', 'insufficient_data', ['next_unreadable']]);
+});
+test('G1d bad input and refused definitions are refused before any query; mask cannot be turned off', async () => {
+  const db = fakeDb({ assoc: row(30, 20, 10, 140) }), prev = await earlier();
+  const refused = (args, code, re) => assert.rejects(revalidateVersion(db, ...args), (e) => e.code === code && re.test(e.message));
+  await refused([null, prev, 'b'], 'invalid', /pattern/); await refused([{}, prev, 'b'], 'invalid', /definition/); await refused([VERSION, null, 'b'], 'invalid', /previousEvidence/);
+  await refused([VERSION, [], 'b'], 'invalid', /previousEvidence/); await refused([VERSION, prev, 'b', 5], 'invalid', /opts/);
+  await refused([VERSION, prev, 'b', { mask: false }], 'invalid', /mask/); await refused([VERSION, prev, 'b', { rel_tolerance: 2 }], 'invalid', /rel_tolerance/);
+  await refused([VERSION, prev, 'b', { other: 1 }], 'invalid', /not an option/);
+  await refused([{ definition: { ...ASSOC_DEF, scope: { sex: 'female' } } }, prev, 'b'], 'unsupported_definition', /cohort scope/);
+  await refused([{ definition: { kind: 'anomaly', mode: 'patient' } }, prev, 'b'], 'no_recompute', /patient-mode/);
+  await refused([VERSION, prev, 'x; DROP TABLE'], 'invalid', /batch/i);
+  assert.strictEqual(db.calls.length, 0, 'nothing was queried');
+});

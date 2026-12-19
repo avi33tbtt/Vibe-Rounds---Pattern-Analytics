@@ -16,7 +16,13 @@
 //   needs_investigation (the pair is listed as unexpected or rare, or the pairs pass the small-cell rule) or not_listed (anomaly, not listed) or insufficient_data. classify (G1a) does not judge these words yet: it returns insufficient_data (reason next_unreadable).
 //   anomaly: the result also carries listed: { unexpected, rare }; thresholds are opts min_residual (3), rare_ratio (0.25), min_expected (5) as in a discovery run, with q_max, min_exposed and min_cell from the definition.
 //   temporal: needs opts.unit (the lab's unit; a definition holds none), pre_days equal to post_days (the one window of the miner), opts.min_pairs (default 20). Mode patient (outliers) is refused with code no_recompute.
-//   Later: revalidateVersion (G1d). Nothing here writes anything or calls a model.
+// Row G1d: revalidateVersion(db, pattern, previousEvidence, batch, opts) joins the two parts for ONE pattern version: recompute(pattern.definition) on the new batch, then classify(previousEvidence, new evidence).
+//   pattern: an object with a `definition` (a registry version row works). previousEvidence: the evidence as saved for that version (stat_status and stats; extra keys are ignored).
+//   Returns { evidence, classification, reasons, delta }: the new masked evidence run, one of CLASSES, the plain reason words and the from/to delta. It writes NOTHING (G2 stores it) and never touches the earlier run or its verification.
+//   opts: rel_tolerance goes to classify; every other key goes to recompute (direction_min, unit, min_pairs, ...). mask cannot be turned off here: the result is stored and shown, so the small-cell rule always applies (PD-10).
+//   A definition that cannot be recomputed is refused with the code recompute gives (unsupported_definition or no_recompute); G2 and the job turn that into a skipped item. A pattern that is gone in the new batch is classified unsupported (next_unsupported).
+//   Anomaly and temporal results classify as insufficient_data (reason next_unreadable) until the owner decides how classify judges needs_investigation. Heavy: call it inside a job, never in a request (TRACKER rule 10).
+//   Nothing here writes anything or calls a model.
 // Self-test: node revalidate.js --selftest
 'use strict';
 
@@ -160,7 +166,20 @@ async function recompute(db, batch, definition, opts) {
     time_summary: { unusable_share: rule.unusable_share, window_days } };
 }
 
-module.exports = { CLASSES, DEFAULT_REL_TOLERANCE, DEFAULT_DIRECTION_MIN, classify, strengthOf, directionOf, recompute };
+async function revalidateVersion(db, pattern, previousEvidence, batch, opts) {
+  const o = opts === undefined ? {} : opts;
+  if (!isObj(o)) bad('opts must be an object');
+  if (!isObj(pattern) || !isObj(pattern.definition)) bad('pattern must be an object with a definition');
+  if (!isObj(previousEvidence)) bad('previousEvidence must be an evidence object');
+  if (o.mask !== undefined) bad('mask cannot be set in a revalidation: small counts are always hidden');
+  const { rel_tolerance, ...recomputeOpts } = o, classifyOpts = rel_tolerance === undefined ? undefined : { rel_tolerance };
+  readOpts(classifyOpts);   // a bad tolerance is refused before the batch is scanned
+  const evidence = await recompute(db, batch, pattern.definition, recomputeOpts);
+  const c = classify(previousEvidence, evidence, classifyOpts);
+  return { evidence, classification: c.classification, reasons: c.reasons, delta: c.delta };
+}
+
+module.exports = { CLASSES, DEFAULT_REL_TOLERANCE, DEFAULT_DIRECTION_MIN, classify, strengthOf, directionOf, recompute, revalidateVersion };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -169,5 +188,5 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.strictEqual(classify(ev('supported', 3), ev('unsupported', 1)).classification, 'unsupported');
   assert.strictEqual(classify(ev('supported', 3), ev('insufficient_data', undefined)).classification, 'insufficient_data');
   assert.throws(() => classify(null, ev('supported', 3)), (e) => e.code === 'invalid');
-  console.log('revalidate self-test ok');
+  revalidateVersion({ query: async () => ({ rows: [] }) }, null, ev('supported', 3), 'demo').then(() => assert.fail('refused'), (e) => { assert.strictEqual(e.code, 'invalid'); console.log('revalidate self-test ok'); });
 }
