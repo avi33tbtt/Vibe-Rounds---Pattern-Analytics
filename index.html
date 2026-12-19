@@ -206,7 +206,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <!-- BEGIN:discover -->
 <section role="tabpanel" id="panel-discover" aria-labelledby="tab-discover" class="imp" hidden>
 <h2>Discover</h2>
-<p>Run the pattern miner over one batch: associations, sequences, temporal changes, event rates and anomalies. Results are leads to investigate, not findings, and never show a cause.</p>
+<p>Run the pattern miner over one batch: associations, sequences, temporal changes, event rates, anomalies and cascades (steps in order). Results are leads to investigate, not findings, and never show a cause.</p>
 <label for="dc-batch">Batch</label>
 <select id="dc-batch"></select>
 <p id="dc-status" role="status"></p>
@@ -228,6 +228,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <p id="dc-run-status" role="status"></p>
 <div id="dc-progress"></div>
 <p id="dc-done" role="status"></p>
+<p id="dc-cascade-line" role="status"></p>
 <div id="dc-cands" aria-live="polite"></div>
 <div id="dc-evidence" aria-live="polite"></div>
 </section>
@@ -1593,10 +1594,12 @@ window.ElementData = (function () {
     sequence: { min_exposed: 20, min_cell: 5, q_max: 0.05, direction_min: 0.7, window_days: 365, max_candidates: 5000 },
     temporal: { window_days: 365, min_pairs: 20, tolerance: 0 }, rate: { window_days: 365, min_usable_time_share: 0.7, min_usable: 20, q_max: 0.05, lift_min: 1.5, lift_max: 0.67 },
     unexpected: { min_exposed: 20, min_cell: 5, min_residual: 3, q_max: 0.05, max_items: 100 }, rare: { min_exposed: 20, rare_ratio: 0.25, min_expected: 5, max_items: 100 },
-    outlier: { z_min: 3.5, min_n: 20, max_items: 100 } };
+    outlier: { z_min: 3.5, min_n: 20, max_items: 100 },
+    cascade: { min_patients: 20, max_length: 4, window_days: 365, max_patterns: 500, min_cell: 5, q_max: 0.05, mode: 'mixed' } };
   /* END:discover-demo */
-  var NAMES = { association: 'Association', sequence: 'Sequence (order)', temporal: 'Temporal change of a lab', rate: 'Event rate before and after', unexpected: 'Unexpected pairs', rare: 'Rare combinations', outlier: 'Patient outliers' };
-  var ORDER = ['association', 'sequence', 'temporal', 'rate', 'unexpected', 'rare', 'outlier'];
+  var NAMES = { association: 'Association', sequence: 'Sequence (order)', temporal: 'Temporal change of a lab', rate: 'Event rate before and after', unexpected: 'Unexpected pairs', rare: 'Rare combinations', outlier: 'Patient outliers', cascade: 'Cascade (steps in order)' };
+  var ORDER = ['association', 'sequence', 'temporal', 'rate', 'unexpected', 'rare', 'outlier', 'cascade'];
+  var MODES = [['conditions', 'Conditions (Condition to Condition)'], ['observations', 'Observations (Observation to Observation)'], ['mixed', 'Mixed (both)']], GAPS = [['min_gap_days', 'minimum days between steps (optional, none by default)'], ['max_gap_days', 'maximum days between steps (optional, none by default)']];
   // What a kind compares is a target, not a threshold: element pickers per kind (id suffix, label).
   var PICKS = { temporal: [['anchor', 'Anchor event (a diagnosis or a drug start)'], ['lab', 'Lab']], rate: [['anchor', 'Anchor event'], ['event', 'Event counted']], outlier: [['lab', 'Lab (kind value)'], ['from', 'From event (kind interval)'], ['to', 'To event (kind interval)']] };
   var elements = [], asked = 0, watcher = null, ranBody = null, recAsked = 0;
@@ -1613,7 +1616,13 @@ window.ElementData = (function () {
   }
   function kindBox(kind) {
     var box = el('fieldset'); box.id = 'dc-box-' + kind; box.appendChild(el('legend', NAMES[kind]));
-    Object.keys(DEMO[kind]).forEach(function (n) { field(box, kind, n, n.replace(/_/g, ' ') + ' (demo ' + DEMO[kind][n] + ')', DEMO[kind][n]); });
+    Object.keys(DEMO[kind]).forEach(function (n) { if (kind === 'cascade' && n === 'mode') return; field(box, kind, n, n.replace(/_/g, ' ') + ' (demo ' + DEMO[kind][n] + ')', DEMO[kind][n]); });
+    if (kind === 'cascade') {
+      var ml = el('label', 'mode (demo mixed)'), ms = el('select'); ms.id = 'dc-p-cascade-mode'; ml.setAttribute('for', ms.id);
+      MODES.forEach(function (a) { var o = el('option', a[1]); o.value = a[0]; ms.appendChild(o); });
+      ms.value = DEMO.cascade.mode; ms.addEventListener('change', refresh); box.appendChild(ml); box.appendChild(ms);
+      GAPS.forEach(function (a) { field(box, kind, a[0], a[1], ''); });
+    }
     if (kind === 'temporal') field(box, kind, 'unit', 'unit of the lab (required, as recorded)', '');
     if (kind === 'outlier') {
       var l = el('label', 'what is measured (required)'), s = el('select'); s.id = 'dc-p-outlier-kind'; l.setAttribute('for', s.id);
@@ -1632,12 +1641,23 @@ window.ElementData = (function () {
     kinds.forEach(function (k) {
       var block = {};
       Object.keys(DEMO[k]).forEach(function (n) {
+        if (k === 'cascade' && n === 'mode') return;
         var v = value(k, n);
         if (v === '') return;
         var x = Number(v);
         if (!isFinite(x)) { errors.push(NAMES[k] + ': ' + n.replace(/_/g, ' ') + ' must be a number.'); return; }
         block[n] = x; if (x !== DEMO[k][n]) changed.push(k + '.' + n);
       });
+      if (k === 'cascade') {
+        var md = $('dc-p-cascade-mode').value; block.mode = md; if (md !== DEMO.cascade.mode) changed.push('cascade.mode');
+        GAPS.forEach(function (a) {
+          var g = value(k, a[0]); if (g === '') return;
+          var gx = Number(g);
+          if (!isFinite(gx) || gx < 0 || Math.floor(gx) !== gx) { errors.push('Cascade: ' + a[0].replace(/_/g, ' ') + ' must be a whole number, 0 or more.'); return; }
+          block[a[0]] = gx; changed.push('cascade.' + a[0]);
+        });
+        if (block.min_gap_days !== undefined && block.max_gap_days !== undefined && block.max_gap_days < block.min_gap_days) errors.push('Cascade: the maximum gap must not be below the minimum gap.');
+      }
       if (k === 'temporal') { block.unit = value(k, 'unit'); if (!block.unit) errors.push('Temporal: the unit of the lab is needed.'); }
       if (k === 'outlier') {
         block.kind = $('dc-p-outlier-kind').value; block.unit = block.kind === 'interval' ? 'days' : value(k, 'unit');
@@ -1649,6 +1669,7 @@ window.ElementData = (function () {
     if (kinds.indexOf('rate') >= 0) targets.rate = [{ anchor: pickOf('rate', 'anchor'), event: pickOf('rate', 'event') }];
     if (kinds.indexOf('outlier') >= 0) targets.outlier = params.outlier.kind === 'interval' ? { from: pickOf('outlier', 'from'), to: pickOf('outlier', 'to') } : { lab: pickOf('outlier', 'lab') };
     if (!kinds.length) errors.push('Choose at least one kind.');
+    if (kinds.length && kinds.every(function (k) { return k === 'cascade'; }) && $('dc-scope').value === 'groups') errors.push('Cascade: code groups pair elements and a cascade has no pairs. Use All elements, or choose the mode instead.');
     if (!$('dc-batch').value) errors.push('Choose a batch.');
     if (kinds.length && !elements.length && Object.keys(targets).length) errors.push('This batch has no elements to compare.');
     var body = { batch: $('dc-batch').value, kinds: kinds, params: params, targets: targets };
@@ -1891,10 +1912,16 @@ window.ElementData = (function () {
       box.appendChild(sec);
     });
   }
+  // Row O5d: one line of counts for the cascade group (cascades found, tested, supported). Counts only; the cascade views are phase R.
+  function cascadeLine(r) {
+    var c = r && r.results && r.results.cascade; if (!c || !Array.isArray(c.items)) return '';
+    var sup = c.items.filter(function (x) { return x && x.status === 'supported'; }).length, found = c.candidates && Number.isFinite(c.candidates.cascades) ? c.candidates.cascades : c.items.length;
+    return 'Cascades (mode ' + (typeof c.mode === 'string' ? c.mode : 'mixed') + '): ' + found + ' found, ' + (Number.isFinite(c.tests) ? c.tests : 0) + ' tested, ' + sup + ' supported. Exploratory leads, not causes; counts only here.';
+  }
   function finished(job, mine) {
     if (mine !== asked) return;
-    watcher = null; var say = $('dc-done');
-    if (job.state === 'done' && job.result) { window.discoverResult = job.result; say.textContent = 'Done. Run ' + job.result.run_id + ' made ' + job.result.n_tests + ' tests. Counts are masked where a group is under 5 and shown as <5 or hidden, never as 0. Candidates are listed below, best q first.'; showCandidates(job.result); }
+    watcher = null; var say = $('dc-done'); $('dc-cascade-line').textContent = '';
+    if (job.state === 'done' && job.result) { window.discoverResult = job.result; say.textContent = 'Done. Run ' + job.result.run_id + ' made ' + job.result.n_tests + ' tests. Counts are masked where a group is under 5 and shown as <5 or hidden, never as 0. Candidates are listed below, best q first.'; showCandidates(job.result); $('dc-cascade-line').textContent = cascadeLine(job.result); }
     else if (job.state === 'cancelled') say.textContent = 'Cancelled. There is no result, and the run stays unfinished in the record.';
     else if (job.state === 'failed') say.textContent = 'The run failed' + (job.error ? ' (' + job.error + ')' : '') + '. Check the settings, then run it again.';
     else if (job.state === 'lost') say.textContent = 'The server was restarted, so the run was lost. Run it again.';
@@ -1904,7 +1931,7 @@ window.ElementData = (function () {
   }
   function run() {
     var made = build(); if (made.errors.length || watcher) return;
-    var mine = ++asked; ranBody = made.body; window.discoverResult = null; $('dc-done').textContent = ''; $('dc-cands').textContent = ''; $('dc-evidence').textContent = ''; $('dc-run').disabled = true; $('dc-run-status').textContent = 'Starting...';
+    var mine = ++asked; ranBody = made.body; window.discoverResult = null; $('dc-done').textContent = ''; $('dc-cascade-line').textContent = ''; $('dc-cands').textContent = ''; $('dc-evidence').textContent = ''; $('dc-run').disabled = true; $('dc-run-status').textContent = 'Starting...';
     fetch('/api/discover', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(made.body) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (a) {

@@ -117,7 +117,7 @@ test('what the page sends is accepted by the server-side readers (readRunParams,
   const { readRunParams } = require('../run');
   const D = require('../discover-routes');
   const p = page(); await p.tick2();
-  for (const k of ['association', 'sequence', 'temporal', 'rate', 'unexpected', 'rare', 'outlier']) p.choose(k);
+  for (const k of ['association', 'sequence', 'temporal', 'rate', 'unexpected', 'rare', 'outlier', 'cascade']) p.choose(k);
   p.type('dc-p-temporal-unit', 'mg/dL'); p.type('dc-p-outlier-unit', 'mg/dL'); p.type('dc-scope', 'groups'); p.type('dc-groups', 'S|dm2\nS|ins');
   p.$('dc-run').on.click(); await p.tick2();
   const b = p.sent[0].body, read = readRunParams(b.kinds, b.params);
@@ -333,4 +333,40 @@ test('progress inside a group: the partial a job reports is written into the run
   assert.strictEqual(p.$('dc-run-status').textContent, 'Running as a job: association, 1200 of 5000 checked. You can cancel it.');
   on({ groups_done: 1, groups_total: 3 }); on({ group: '<b>x</b>', pairs_done: 'many', pairs_total: 3 });
   assert.match(p.$('dc-run-status').textContent, /1200 of 5000/);
+});
+
+// ---- Row O5d: Cascade kind ----
+test('O5d: cascade kind has a name, demo values equal to DEMO_PARAMS, a mode select (demo mixed) and optional gaps', async () => {
+  const p = page(); await p.tick2(); p.choose('cascade');
+  assert.match(p.$('dc-box-cascade').children[0].textContent, /Cascade/);
+  assert.deepStrictEqual([p.$('dc-p-cascade-mode').value, p.$('dc-p-cascade-min_gap_days').value, p.$('dc-p-cascade-max_gap_days').value], ['mixed', '', '']);
+  assert.match(p.$('dc-banner').textContent, /^Demo values:/);
+  p.$('dc-run').on.click(); await p.tick2();
+  assert.deepStrictEqual(p.sent[0].body.params.cascade, DEMO_PARAMS.cascade);
+  assert.deepStrictEqual([p.sent[0].body.kinds, p.sent[0].body.targets], [['cascade'], {}]);
+});
+test('O5d: a mode and gaps are sent and listed as changes; a bad gap blocks the run; the server reader accepts them', async () => {
+  const { readRunParams } = require('../run');
+  const p = page(); await p.tick2(); p.choose('cascade');
+  p.type('dc-p-cascade-mode', 'conditions'); p.type('dc-p-cascade-min_gap_days', '1'); p.type('dc-p-cascade-max_gap_days', '30');
+  assert.match(p.$('dc-banner').textContent, /^Changed from the demo values: cascade\.mode, cascade\.min_gap_days, cascade\.max_gap_days/);
+  p.type('dc-p-cascade-max_gap_days', '0'); assert.match(p.$('dc-errors').textContent, /maximum gap must not be below/); assert.strictEqual(p.$('dc-run').disabled, true);
+  p.type('dc-p-cascade-max_gap_days', 'x'); assert.match(p.$('dc-errors').textContent, /max gap days must be a whole number/);
+  p.type('dc-p-cascade-max_gap_days', '30'); assert.strictEqual(p.$('dc-run').disabled, false);
+  p.$('dc-run').on.click(); await p.tick2();
+  const b = p.sent[0].body; assert.deepStrictEqual([b.params.cascade.mode, b.params.cascade.min_gap_days, b.params.cascade.max_gap_days], ['conditions', 1, 30]);
+  assert.deepStrictEqual(readRunParams(b.kinds, b.params).changed.sort(), ['cascade.max_gap_days', 'cascade.min_gap_days', 'cascade.mode']);
+});
+test('O5d: code groups with the cascade kind alone are refused in the page; with another kind they are not', async () => {
+  const p = page(); await p.tick2(); p.choose('cascade'); p.type('dc-scope', 'groups'); p.type('dc-groups', 'S|dm2\nS|ins');
+  assert.match(p.$('dc-errors').textContent, /cascade has no pairs/); assert.strictEqual(p.$('dc-run').disabled, true);
+  p.choose('association'); assert.ok(!/cascade has no pairs/.test(p.$('dc-errors').textContent)); assert.strictEqual(p.$('dc-run').disabled, false);
+});
+test('O5d: one summary line of counts for the cascade result (found, tested, supported); cleared by a new run; no line without a cascade group', async () => {
+  const p = page(); await p.tick2(); p.choose('cascade'); p.$('dc-run').on.click(); await p.tick2();
+  const items = [{ status: 'supported' }, { status: 'unsupported' }, { status: 'insufficient_data' }, { status: 'supported' }];
+  p.watched[0].onDone({ state: 'done', result: { run_id: 3, n_tests: 3, results: { cascade: { mode: 'mixed', items, tests: 3, candidates: { cascades: 4 } } } } });
+  assert.match(p.$('dc-cascade-line').textContent, /Cascades \(mode mixed\): 4 found, 3 tested, 2 supported/);
+  p.$('dc-run').on.click(); await p.tick2(); assert.strictEqual(p.$('dc-cascade-line').textContent, '');
+  p.watched[1].onDone({ state: 'done', result: { run_id: 4, n_tests: 0, results: {} } }); assert.strictEqual(p.$('dc-cascade-line').textContent, '');
 });
