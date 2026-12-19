@@ -2,7 +2,8 @@
 // saveDraft(pool, candidate, user): saves a candidate as a new pattern, version 1, with its first evidence row, in one transaction. A pattern with evidence is a Draft (the label
 //   is derived later, row D3; nothing here stores a status).
 //   candidate = { kind, title, definition, evidence: { run_id?, stats, stat_status, missingness?, time_summary?, sample_refs? } }.
-//   definition is a hypothesis (cascade-def.js): it is validated, stored in its canonical form, and hashed with hypothesisHash. Parameterised SQL only.
+//   definition is a hypothesis (cascade-def.js) when it has no `kind` or kind 'sequence': it is validated, stored in its canonical form, and hashed with hypothesisHash. Parameterised SQL only.
+//   Row D5a: a definition whose `kind` is association, temporal or anomaly (pattern-def.js) is checked by validate() and hashed with definitionHash, so a Discover candidate can be a Draft. The kind is part of the hash.
 //   With candidate.pattern_id (an existing pattern) and a definition whose hash is new for that pattern, it adds the next version, raises current_version and stores the evidence
 //   (row D2b). A hash the pattern already has (any of its versions) adds no version: only a new evidence row is stored for that version (row D2c, PD-7).
 //   kind is then taken from the pattern. Returns { id, version, hash, evidence_id, new_version }. Nothing is written when anything fails.
@@ -12,6 +13,7 @@
 // Self-test: node registry.js --selftest
 'use strict';
 const { validateHypothesis, hypothesisHash } = require('./cascade-def');
+const { validate: validateDefinition, definitionHash } = require('./pattern-def');
 
 const need = (cond, msg) => { if (!cond) throw new Error(msg); };
 const text = (x) => typeof x === 'string' && x.trim() !== '';
@@ -24,7 +26,8 @@ function checkCandidate(c, user) {
   need(c.pattern_id === undefined || /^PAT-\d{6,}$/.test(c.pattern_id), 'pattern_id must look like PAT-000001');
   need(c.pattern_id !== undefined || text(c.kind), 'candidate needs a kind');
   need(text(c.title), 'candidate needs a title');
-  const v = validateHypothesis(c.definition);
+  const other = obj(c.definition) && c.definition.kind !== undefined && c.definition.kind !== 'sequence';   // D5a: association, temporal, anomaly; any other kind is refused by validate()
+  const v = other ? validateDefinition(c.definition) : validateHypothesis(c.definition);
   need(v.ok, `invalid definition: ${(v.errors || []).join('; ')}`);
   const e = c.evidence;
   need(obj(e), 'candidate needs evidence (a Draft has an evidence run)');
@@ -33,7 +36,7 @@ function checkCandidate(c, user) {
   need(e.run_id === undefined || e.run_id === null || Number.isSafeInteger(e.run_id), 'run_id must be a whole number');
   for (const k of ['missingness', 'time_summary']) need(e[k] === undefined || e[k] === null || obj(e[k]), `${k} must be an object`);
   need(e.sample_refs === undefined || e.sample_refs === null || Array.isArray(e.sample_refs), 'sample_refs must be a list');
-  return { definition: v.definition, hash: hypothesisHash(c.definition) };
+  return { definition: v.definition, hash: other ? definitionHash(c.definition) : hypothesisHash(c.definition) };
 }
 
 const json = (x) => (x === undefined || x === null ? null : JSON.stringify(x));
@@ -175,6 +178,11 @@ if (require.main === module && process.argv.includes('--selftest')) {
       [{ ...good, evidence: undefined }, /evidence/], [{ ...good, evidence: { stats: {}, stat_status: '' } }, /stat_status/], [{ ...good, evidence: { stats: {}, stat_status: 'ok', run_id: 1.5 } }, /run_id/],
       [{ ...good, evidence: { stats: {}, stat_status: 'ok', sample_refs: {} } }, /sample_refs/]]) assert.throws(() => checkCandidate(bad, 'me'), re);
     assert.throws(() => checkCandidate(good, ''), /user/);
+    const pair = { kind: 'association', title: 'A with B', definition: { kind: 'association', a: el('A'), b: el('B') }, evidence: { stats: {}, stat_status: 'supported' } };
+    const pc = checkCandidate(pair, 'me');
+    assert.deepStrictEqual([pc.definition.kind, pc.hash === definitionHash(pair.definition), pc.hash !== c.hash], ['association', true, true]);
+    assert.throws(() => checkCandidate({ ...pair, definition: { kind: 'association', a: el('A') } }, 'me'), /invalid definition/);
+    assert.throws(() => checkCandidate({ ...pair, definition: { kind: 'nope' } }, 'me'), /invalid definition/);
     // transaction shape with a fake pool: BEGIN, three inserts, COMMIT; a failing insert rolls back and releases
     const run = async (failAt) => {
       const sent = []; let released = 0;

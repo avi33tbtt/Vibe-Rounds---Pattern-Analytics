@@ -248,3 +248,36 @@ test('D6a listPatterns and getPattern carry both statuses (fake pool)', async ()
   const g = await getPattern(pool, 'PAT-000001', { reviews });
   assert.deepStrictEqual([g.lifecycle.label, g.ai_status.state, g.human_status.state], ['Rejected', 'reviewed', 'rejected']);
 });
+
+// ---- Row D5a: pair-kind definitions (fake pool, always runs) ----
+const { checkCandidate } = require('../registry');
+const { definitionHash } = require('../pattern-def');
+const PAIR = { kind: 'association', title: 'A with B', definition: { kind: 'association', a: el('A'), b: el('B') }, evidence: { run_id: 7, stats: { lift: 1.9 }, stat_status: 'supported' } };
+function fakePool() {
+  const sent = [];
+  const client = { query: async (sql, p) => { sent.push({ sql, p }); return { rows: [{ id: sql.includes('pa_pattern (') ? 'PAT-000001' : 7 }] }; }, release() {} };
+  return { sent, pool: { connect: async () => client } };
+}
+test('D5a: an association definition is saved normalized and hashed with definitionHash; the kind is part of the hash', async () => {
+  const t = fakePool(), r = await saveDraft(t.pool, PAIR, 'avi');
+  assert.strictEqual(r.hash, definitionHash(PAIR.definition));
+  const ins = t.sent.find((x) => x.sql.includes('INSERT INTO pa_pattern_version'));
+  const stored = JSON.parse(ins.p[2]);
+  assert.deepStrictEqual([stored.kind, stored.schema_version, stored.parameters.min_exposed, ins.p[3]], ['association', 1, 20, r.hash]);
+  assert.ok(t.sent.some((x) => x.sql.includes('INSERT INTO pa_evidence')));
+  assert.notStrictEqual(checkCandidate({ ...PAIR, definition: { kind: 'sequence', steps: [el('A'), el('B')], window: 100 } }, 'avi').hash, r.hash);
+});
+test('D5a: key order does not change the hash; bad pair definitions and unknown kinds are refused before any SQL', async () => {
+  assert.strictEqual(checkCandidate({ ...PAIR, definition: { b: el('B'), kind: 'association', a: el('A') } }, 'avi').hash, checkCandidate(PAIR, 'avi').hash);
+  for (const definition of [{ kind: 'association', a: el('A') }, { kind: 'association', a: el('A'), b: el('A'), x: 1 }, { kind: 'nope' }, { kind: 'anomaly', mode: 'both' }]) {
+    const t = fakePool();
+    await assert.rejects(saveDraft(t.pool, { ...PAIR, definition }, 'avi'), /invalid definition/);
+    assert.strictEqual(t.sent.length, 0);
+  }
+});
+test('D5a: cascade hypotheses are unchanged (no kind, or kind sequence, still use the hypothesis rules)', () => {
+  const h = { kind: 'hypothesis', title: 't', definition: DEF, evidence: { stats: {}, stat_status: 'ok' } };
+  assert.strictEqual(checkCandidate(h, 'avi').hash, hypothesisHash(DEF));
+  assert.strictEqual(checkCandidate({ ...h, definition: { ...DEF, kind: 'sequence' } }, 'avi').hash, hypothesisHash(DEF));
+  assert.throws(() => checkCandidate({ ...h, definition: { steps: [el('A'), el('A')], window: 100, kind: 'sequence' } }, 'avi'), /same element/);
+});
