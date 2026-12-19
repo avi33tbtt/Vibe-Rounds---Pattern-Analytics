@@ -1,8 +1,10 @@
 // VibeRounds Pattern Analytics: discovery run routes, part 1 (row C12c, plan section 10, TRACKER rule 10).
 // POST /api/discover: body { batch, kinds, params, targets, scope }. Starts ONE discovery run as a job (run.js runDiscovery) and answers 202 with { success, job_id } at once; the masked result comes from GET /api/jobs/:id.
-// - batch: one batch id that has elements. kinds: a list of kinds of run.js (association, sequence, temporal, rate, unexpected, rare, outlier). params: one block per kind; readRunParams refuses typos, bad values and a missing data-specific setting (temporal.unit, outlier.kind, outlier.unit).
+// - batch: one batch id that has elements. kinds: a list of kinds of run.js (association, sequence, temporal, rate, unexpected, rare, outlier, cascade). params: one block per kind; readRunParams refuses typos, bad values and a missing data-specific setting (temporal.unit, outlier.kind, outlier.unit).
 // - targets: what is compared is not a threshold. temporal: [{ anchor, lab }], rate: [{ anchor, event }] (elements { system, code }), outlier: { lab } for kind 'value' or { from, to } for kind 'interval'. A kind that needs targets without them is refused; targets for a kind that is not in the run are refused.
 // - scope: optional, { mode: 'all' } or { mode: 'groups', groups: [[element, ...], ...] } for the pair kinds.
+// Row O5c: the cascade kind runs through this route as it is (params.cascade: thresholds, optional gaps, mode 'conditions', 'observations' or 'mixed', read by readRunParams; no targets: a targets.cascade is refused). Code groups pair elements, so a run of the cascade kind alone with scope groups is refused (BAD_RUN); with other kinds the groups apply to those kinds. The audit entry stays batch, kinds and demo_values (the mode is a parameter and is not kept).
+// POST /api/discover/records answers 400 NO_DRILLDOWN for kind cascade, before anything is read: a cascade is a pattern of steps, its patients' steps stay inside the run (counts only).
 // Permission patterns:run and the audit rule pattern.run come from security.js. The audit entry keeps the batch, the kinds and demo_values (req.auditDetails), never the parameters, targets or scope. The run is read on the READ-ONLY pool; only the run record is written (owner pool).
 // busy map: the batch counts as busy while the job runs, so populations-routes cannot delete its tables under it. The job is not awaited. 429 at the job limit. The result never holds a patient id: the masked results of run.js are counts only (outlier ids stay inside the job).
 // Row C12d (part 2), read-only: GET /api/runs?limit=n (the stored run records, newest first, with who ran each; limit 1 to 100, default 20) and GET /api/runs/:id (one stored record: batches, dataset version, parameters, n_tests, times, run_by).
@@ -84,6 +86,7 @@ function register(app, { getReadonly = () => null, getPool = () => null, logger 
     const no = (status, code, error) => res.status(status).json({ success: false, code, error });
     const b = isObj(req.body) ? req.body : {};
     if (!validSuffix(b.batch)) return no(400, 'BAD_BATCH', 'Choose a valid batch.');
+    if (b.kind === 'cascade') return no(400, 'NO_DRILLDOWN', 'A cascade shows counts only; the steps of its patients stay inside the run.');
     let pair, kind, limit;
     try {
       if (!isObj(b.pair)) bad('pair must be { a, b }');
@@ -130,6 +133,7 @@ function register(app, { getReadonly = () => null, getPool = () => null, logger 
       read = readRunParams(b.kinds, b.params);
       targets = readTargets(read.kinds, b.targets, read.params);
       scope = readScope(b.scope);
+      if (scope && scope.mode === 'groups' && read.kinds.every((k) => k === 'cascade')) bad('scope groups pair elements; the cascade kind has no pairs (use params.cascade.mode)');
     } catch (e) {
       if (e && e.code === 'invalid') return no(400, 'BAD_RUN', e.message);
       logger.error('Discovery start failed:', (e && e.code) || (e && e.name));
