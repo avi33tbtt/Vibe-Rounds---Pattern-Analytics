@@ -203,10 +203,30 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 </section>
 <!-- END:cascade -->
 <!-- BEGIN:discover -->
-<section role="tabpanel" id="panel-discover" aria-labelledby="tab-discover" hidden>
+<section role="tabpanel" id="panel-discover" aria-labelledby="tab-discover" class="imp" hidden>
 <h2>Discover</h2>
-<p>Run the pattern miner: associations, sequences, temporal, anomalies.</p>
-<p class="soon">Not built yet (row C13).</p>
+<p>Run the pattern miner over one batch: associations, sequences, temporal changes, event rates and anomalies. Results are leads to investigate, not findings, and never show a cause.</p>
+<label for="dc-batch">Batch</label>
+<select id="dc-batch"></select>
+<p id="dc-status" role="status"></p>
+<h3>Kinds</h3>
+<div id="dc-kinds" role="group" aria-label="Kinds of discovery"></div>
+<h3>Scope</h3>
+<label for="dc-scope">Which elements are paired</label>
+<select id="dc-scope"><option value="all">All elements</option><option value="groups">Code groups</option></select>
+<div id="dc-groups-box" hidden>
+<label for="dc-groups">Groups</label>
+<p class="hint">One element per line as system|code. A blank line starts a new group; each group needs 2 or more elements. Only elements in the same group are paired.</p>
+<textarea id="dc-groups" rows="6"></textarea>
+</div>
+<h3>Parameters</h3>
+<p id="dc-banner" class="strip" role="status"></p>
+<div id="dc-params"></div>
+<ul id="dc-errors" class="bad"></ul>
+<p><button type="button" id="dc-run" class="primary" disabled>Run discovery</button></p>
+<p id="dc-run-status" role="status"></p>
+<div id="dc-progress"></div>
+<p id="dc-done" role="status"></p>
 </section>
 <!-- END:discover -->
 <!-- BEGIN:registry -->
@@ -1520,6 +1540,156 @@ window.ElementData = (function () {
   $('tc-window').value = 'd365';
   addRow('steps'); addRow('steps');
   changed();
+})();
+</script>
+<script>
+// Row C13: Discover tab, part 1. Batch, kinds, scope, parameters with the demo-value banner, run and progress. POST /api/discover answers with a job id; window.watchJob (PJ4) shows the progress.
+// The masked result is kept in window.discoverResult for part 2 (row C14, candidates and evidence). Every word from the server goes in with textContent; nothing is stored in the browser.
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  /* BEGIN:discover-demo */
+  // The demo values of run.js DEMO_PARAMS (a test keeps the two equal). Data-specific settings have no demo value.
+  var DEMO = { association: { min_exposed: 20, min_cell: 5, q_max: 0.05, lift_min: 1.5, lift_max: 0.67, max_candidates: 5000 },
+    sequence: { min_exposed: 20, min_cell: 5, q_max: 0.05, direction_min: 0.7, window_days: 365, max_candidates: 5000 },
+    temporal: { window_days: 365, min_pairs: 20, tolerance: 0 }, rate: { window_days: 365, min_usable_time_share: 0.7, min_usable: 20, q_max: 0.05, lift_min: 1.5, lift_max: 0.67 },
+    unexpected: { min_exposed: 20, min_cell: 5, min_residual: 3, q_max: 0.05, max_items: 100 }, rare: { min_exposed: 20, rare_ratio: 0.25, min_expected: 5, max_items: 100 },
+    outlier: { z_min: 3.5, min_n: 20, max_items: 100 } };
+  /* END:discover-demo */
+  var NAMES = { association: 'Association', sequence: 'Sequence (order)', temporal: 'Temporal change of a lab', rate: 'Event rate before and after', unexpected: 'Unexpected pairs', rare: 'Rare combinations', outlier: 'Patient outliers' };
+  var ORDER = ['association', 'sequence', 'temporal', 'rate', 'unexpected', 'rare', 'outlier'];
+  // What a kind compares is a target, not a threshold: element pickers per kind (id suffix, label).
+  var PICKS = { temporal: [['anchor', 'Anchor event (a diagnosis or a drug start)'], ['lab', 'Lab']], rate: [['anchor', 'Anchor event'], ['event', 'Event counted']], outlier: [['lab', 'Lab (kind value)'], ['from', 'From event (kind interval)'], ['to', 'To event (kind interval)']] };
+  var elements = [], asked = 0, watcher = null;
+  window.discoverResult = null;
+  function el(tag, text) { var e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e; }
+  function field(box, kind, name, label, value) {
+    var l = el('label', label), i = el('input'); i.type = 'text'; i.id = 'dc-p-' + kind + '-' + name; i.value = value === undefined ? '' : String(value);
+    l.setAttribute('for', i.id); i.addEventListener('input', refresh); box.appendChild(l); box.appendChild(i); return i;
+  }
+  function picker(box, kind, name, label) {
+    var l = el('label', label), s = el('select'); s.id = 'dc-t-' + kind + '-' + name; l.setAttribute('for', s.id);
+    elements.forEach(function (e, n) { var o = el('option', (e.display || e.code) + ' (' + e.code + ')'); o.value = String(n); s.appendChild(o); });
+    s.addEventListener('change', refresh); box.appendChild(l); box.appendChild(s);
+  }
+  function kindBox(kind) {
+    var box = el('fieldset'); box.id = 'dc-box-' + kind; box.appendChild(el('legend', NAMES[kind]));
+    Object.keys(DEMO[kind]).forEach(function (n) { field(box, kind, n, n.replace(/_/g, ' ') + ' (demo ' + DEMO[kind][n] + ')', DEMO[kind][n]); });
+    if (kind === 'temporal') field(box, kind, 'unit', 'unit of the lab (required, as recorded)', '');
+    if (kind === 'outlier') {
+      var l = el('label', 'what is measured (required)'), s = el('select'); s.id = 'dc-p-outlier-kind'; l.setAttribute('for', s.id);
+      [['value', 'a lab value'], ['interval', 'days between two events']].forEach(function (a) { var o = el('option', a[1]); o.value = a[0]; s.appendChild(o); });
+      s.addEventListener('change', refresh); box.appendChild(l); box.appendChild(s); field(box, kind, 'unit', 'unit (required; days for an interval)', '');
+    }
+    (PICKS[kind] || []).forEach(function (a) { picker(box, kind, a[0], a[1]); });
+    return box;
+  }
+  function checked() { return ORDER.filter(function (k) { return $('dc-k-' + k).checked; }); }
+  function value(kind, name) { var e = $('dc-p-' + kind + '-' + name); return e ? e.value.trim() : ''; }
+  function pickOf(kind, name) { var e = elements[Number($('dc-t-' + kind + '-' + name).value)]; return e ? { system: e.system, code: e.code } : null; }
+  // build(): the request body and the list of what is wrong. Numbers are sent only when typed; the server fills in the demo values and checks every range again.
+  function build() {
+    var kinds = checked(), errors = [], params = {}, targets = {}, changed = [];
+    kinds.forEach(function (k) {
+      var block = {};
+      Object.keys(DEMO[k]).forEach(function (n) {
+        var v = value(k, n);
+        if (v === '') return;
+        var x = Number(v);
+        if (!isFinite(x)) { errors.push(NAMES[k] + ': ' + n.replace(/_/g, ' ') + ' must be a number.'); return; }
+        block[n] = x; if (x !== DEMO[k][n]) changed.push(k + '.' + n);
+      });
+      if (k === 'temporal') { block.unit = value(k, 'unit'); if (!block.unit) errors.push('Temporal: the unit of the lab is needed.'); }
+      if (k === 'outlier') {
+        block.kind = $('dc-p-outlier-kind').value; block.unit = block.kind === 'interval' ? 'days' : value(k, 'unit');
+        if (!block.unit) errors.push('Outliers: the unit is needed.');
+      }
+      params[k] = block;
+    });
+    if (kinds.indexOf('temporal') >= 0) targets.temporal = [{ anchor: pickOf('temporal', 'anchor'), lab: pickOf('temporal', 'lab') }];
+    if (kinds.indexOf('rate') >= 0) targets.rate = [{ anchor: pickOf('rate', 'anchor'), event: pickOf('rate', 'event') }];
+    if (kinds.indexOf('outlier') >= 0) targets.outlier = params.outlier.kind === 'interval' ? { from: pickOf('outlier', 'from'), to: pickOf('outlier', 'to') } : { lab: pickOf('outlier', 'lab') };
+    if (!kinds.length) errors.push('Choose at least one kind.');
+    if (!$('dc-batch').value) errors.push('Choose a batch.');
+    if (kinds.length && !elements.length && Object.keys(targets).length) errors.push('This batch has no elements to compare.');
+    var body = { batch: $('dc-batch').value, kinds: kinds, params: params, targets: targets };
+    if ($('dc-scope').value === 'groups') {
+      var groups = [], cur = [];
+      $('dc-groups').value.split('\n').concat(['']).forEach(function (line) {
+        line = line.trim();
+        if (line) { var p = line.split('|'); if (p.length !== 2 || !p[0].trim() || !p[1].trim()) errors.push('Group line "' + line.slice(0, 40) + '" must be system|code.'); else cur.push({ system: p[0].trim(), code: p[1].trim() }); }
+        else if (cur.length) { groups.push(cur); cur = []; }
+      });
+      if (!groups.length) errors.push('Code groups needs at least one group.');
+      groups.forEach(function (g, i) { if (g.length < 2) errors.push('Group ' + (i + 1) + ' needs 2 or more elements.'); });
+      body.scope = { mode: 'groups', groups: groups };
+    }
+    return { body: body, errors: errors, changed: changed };
+  }
+  function refresh() {
+    ORDER.forEach(function (k) { $('dc-box-' + k).hidden = !$('dc-k-' + k).checked; });
+    $('dc-groups-box').hidden = $('dc-scope').value !== 'groups';
+    var iv = $('dc-p-outlier-kind').value === 'interval';
+    $('dc-t-outlier-lab').disabled = iv; $('dc-t-outlier-from').disabled = !iv; $('dc-t-outlier-to').disabled = !iv;
+    $('dc-p-outlier-unit').disabled = iv; if (iv) $('dc-p-outlier-unit').value = 'days';
+    var made = build(), banner = $('dc-banner');
+    banner.textContent = made.changed.length ? 'Changed from the demo values: ' + made.changed.join(', ') + '. The changes are stored with the run.'
+      : 'Demo values: every setting is the example value that ships with the prototype. They are not tuned for real data; change them on purpose and the run records it.';
+    var list = $('dc-errors'); list.textContent = '';
+    made.errors.forEach(function (t) { list.appendChild(el('li', t)); });
+    $('dc-run').disabled = made.errors.length > 0 || !!watcher;
+  }
+  function finished(job, mine) {
+    if (mine !== asked) return;
+    watcher = null; var say = $('dc-done');
+    if (job.state === 'done' && job.result) { window.discoverResult = job.result; say.textContent = 'Done. Run ' + job.result.run_id + ' made ' + job.result.n_tests + ' tests. Counts are masked where a group is under 5. Candidates and evidence come in the next part.'; }
+    else if (job.state === 'cancelled') say.textContent = 'Cancelled. There is no result, and the run stays unfinished in the record.';
+    else if (job.state === 'failed') say.textContent = 'The run failed' + (job.error ? ' (' + job.error + ')' : '') + '. Check the settings, then run it again.';
+    else if (job.state === 'lost') say.textContent = 'The server was restarted, so the run was lost. Run it again.';
+    else if (job.state === 'missing') say.textContent = 'The server does not know this job any more. Run it again.';
+    else say.textContent = 'The job could not be read. It may still be running; wait a moment, then check again.';
+    refresh();
+  }
+  function run() {
+    var made = build(); if (made.errors.length || watcher) return;
+    var mine = ++asked; window.discoverResult = null; $('dc-done').textContent = ''; $('dc-run').disabled = true; $('dc-run-status').textContent = 'Starting...';
+    fetch('/api/discover', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(made.body) })
+      .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (a) {
+        if (mine !== asked) return;
+        if (!a.ok || !a.j.success || !a.j.job_id) { $('dc-run-status').textContent = a.j.error || 'The run could not be started.'; refresh(); return; }
+        $('dc-run-status').textContent = 'Running as a job. You can cancel it.';
+        watcher = window.watchJob(a.j.job_id, function (job) { finished(job, mine); }, { host: $('dc-progress'), label: 'Discovery progress' });
+        refresh();
+      })
+      .catch(function () { if (mine !== asked) return; $('dc-run-status').textContent = 'The server could not be reached.'; refresh(); });
+  }
+  function loadElements() {
+    elements = []; $('dc-status').textContent = '';
+    var b = $('dc-batch').value;
+    if (!b) { build_(); return; }
+    window.ElementData.dictionary(b).then(function (j) { if (b !== $('dc-batch').value) return; elements = (j.elements || []).filter(function (e) { return e.system && e.code; }); if (j.truncated) $('dc-status').textContent = 'This batch has many elements; only the most common ones can be picked as targets.'; build_(); })
+      .catch(function () { $('dc-status').textContent = 'The elements could not be read.'; build_(); });
+  }
+  // The pickers hold the elements of the chosen batch, so they are rebuilt with it.
+  function build_() {
+    var keep = checked(), host = $('dc-params'); host.textContent = '';
+    ORDER.forEach(function (k) { var box = kindBox(k); host.appendChild(box); });
+    ORDER.forEach(function (k) { $('dc-k-' + k).checked = keep.indexOf(k) >= 0; });
+    refresh();
+  }
+  var kinds = $('dc-kinds');
+  ORDER.forEach(function (k) {
+    var l = el('label'), i = el('input'); i.type = 'checkbox'; i.id = 'dc-k-' + k; i.addEventListener('change', refresh);
+    l.appendChild(i); l.appendChild(el('span', ' ' + NAMES[k])); l.style.fontWeight = '400'; kinds.appendChild(l);
+  });
+  $('dc-scope').addEventListener('change', refresh); $('dc-groups').addEventListener('input', refresh);
+  $('dc-run').addEventListener('click', run); $('dc-batch').addEventListener('change', loadElements);
+  window.ElementData.batches().then(function (j) {
+    (j.batches || []).forEach(function (b) { var o = el('option', typeof b === 'string' ? b : b.batch); o.value = typeof b === 'string' ? b : b.batch; $('dc-batch').appendChild(o); });
+    if (!(j.batches || []).length) $('dc-status').textContent = 'No batch has been imported yet.';
+    loadElements();
+  }).catch(function () { $('dc-status').textContent = 'The batches could not be read.'; loadElements(); });
 })();
 </script>
 </body>

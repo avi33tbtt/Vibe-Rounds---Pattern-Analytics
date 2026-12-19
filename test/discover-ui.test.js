@@ -1,0 +1,127 @@
+// Row C13 tests: Discover tab part 1 (batch, kinds, scope, parameters with the demo-value banner, run and progress). A small stand-in for the DOM, no browser.
+// Run: node --test test/discover-ui.test.js
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+const { DEMO_PARAMS } = require('../run');
+
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const panel = html.slice(html.indexOf('<section role="tabpanel" id="panel-discover"'), html.indexOf('<!-- END:discover -->'));
+const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes("'dc-batch'"));
+
+let REG = null;   // the page's id table: an element made by the script is found by id once it has one (as in a real page)
+class Node {
+  set id(v) { this._id = v; if (REG) REG[v] = this; }
+  get id() { return this._id; }
+  constructor(tag) { this.tag = tag; this.children = []; this.on = {}; this.value = ''; this.text = ''; this.hidden = false; this.disabled = false; this.checked = false; this.attrs = {}; this.style = {}; }
+  set textContent(t) { this.text = String(t); this.children = []; }
+  get textContent() { return this.text + this.children.map((c) => c.textContent).join(' '); }
+  appendChild(c) { this.children.push(c); if (c.tag === 'option' && this.value === '') this.value = c.value; return c; }
+  addEventListener(type, fn) { this.on[type] = fn; }
+  setAttribute(k, v) { this.attrs[k] = v; }
+}
+const tick = () => new Promise((r) => setImmediate(r));
+const ELEMENTS = [{ system: 'S', code: 'dm2', display: 'Diabetes' }, { system: 'S', code: 'hba1c', display: 'HbA1c' }, { system: 'S', code: 'ins', display: 'Insulin' }];
+
+function page({ start, job } = {}) {
+  const ids = {}, sent = [], watched = [];
+  REG = ids;
+  const document = { getElementById: (id) => ids[id] || (ids[id] = new Node('x')), createElement: (t) => new Node(t) };
+  const ElementData = { batches: async () => ({ batches: ['demo'] }), dictionary: async () => ({ elements: ELEMENTS, truncated: false }) };
+  const fetch = async (url, opts) => { sent.push({ url, body: JSON.parse(opts.body) }); const a = start ? start() : { ok: true, j: { success: true, job_id: 'j1' } }; return { ok: a.ok, json: async () => a.j }; };
+  const window = { ElementData, watchJob: (id, onDone, o) => { watched.push({ id, onDone, o }); return { stop() {} }; } };
+  vm.runInNewContext(script, { document, window, fetch, JSON, Number, isFinite, Promise, String, Object, Array, console });
+  const $ = (id) => ids[id] || (ids[id] = new Node('x'));
+  const tick2 = async () => { for (let i = 0; i < 5; i++) await tick(); };
+  const choose = (k, on = true) => { $(`dc-k-${k}`).checked = on; $(`dc-k-${k}`).on.change(); };
+  const type = (id, v) => { $(id).value = v; $(id).on.input && $(id).on.input(); $(id).on.change && $(id).on.change(); };
+  return { $, window, sent, watched, tick2, choose, type };
+}
+
+test('the panel is built from fixed words; the script writes with textContent only and keeps nothing in the browser', () => {
+  for (const id of ['dc-batch', 'dc-kinds', 'dc-scope', 'dc-groups', 'dc-banner', 'dc-params', 'dc-run', 'dc-progress', 'dc-done']) assert.ok(panel.includes(`id="${id}"`), id);
+  assert.ok(!/Not built yet/.test(panel));
+  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|localStorage|sessionStorage|indexedDB|eval\(/.test(script));
+});
+
+test('the demo values in the page are the demo values of run.js (so the banner is honest)', () => {
+  const block = html.slice(html.indexOf('/* BEGIN:discover-demo */'), html.indexOf('/* END:discover-demo */'));
+  const ctx = {}; vm.runInNewContext(block + ';this.DEMO = DEMO;', ctx);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(ctx.DEMO)), JSON.parse(JSON.stringify(DEMO_PARAMS)));
+});
+
+test('nothing chosen: no run; a kind with only demo values shows the demo banner and runs with the batch, kind and typed numbers', async () => {
+  const p = page(); await p.tick2();
+  assert.strictEqual(p.$('dc-run').disabled, true);
+  assert.match(p.$('dc-errors').textContent, /at least one kind/);
+  p.choose('association'); await p.tick2();
+  assert.strictEqual(p.$('dc-run').disabled, false);
+  assert.match(p.$('dc-banner').textContent, /^Demo values:/);
+  p.$('dc-run').on.click(); await p.tick2();
+  assert.strictEqual(p.sent[0].url, '/api/discover');
+  assert.deepStrictEqual([p.sent[0].body.batch, p.sent[0].body.kinds, p.sent[0].body.targets, p.sent[0].body.scope], ['demo', ['association'], {}, undefined]);
+  assert.deepStrictEqual(p.sent[0].body.params.association, DEMO_PARAMS.association);
+  assert.deepStrictEqual([p.watched[0].id, p.$('dc-run').disabled], ['j1', true]);   // progress is shown and a second run is not started meanwhile
+});
+
+test('a changed value turns the banner into the list of changes; a word where a number is needed blocks the run', async () => {
+  const p = page(); await p.tick2(); p.choose('association');
+  p.type('dc-p-association-min_exposed', '30');
+  assert.match(p.$('dc-banner').textContent, /^Changed from the demo values: association\.min_exposed/);
+  p.type('dc-p-association-q_max', 'abc');
+  assert.match(p.$('dc-errors').textContent, /q max must be a number/);
+  assert.strictEqual(p.$('dc-run').disabled, true);
+});
+
+test('temporal needs its unit and two elements; outlier needs kind and unit, and an interval is in days with two events', async () => {
+  const p = page(); await p.tick2(); p.choose('temporal'); p.choose('outlier');
+  assert.match(p.$('dc-errors').textContent, /unit of the lab is needed/); assert.match(p.$('dc-errors').textContent, /Outliers: the unit is needed/);
+  p.type('dc-p-temporal-unit', 'mg/dL'); p.type('dc-p-outlier-unit', 'mg/dL'); p.type('dc-t-temporal-anchor', '0'); p.type('dc-t-temporal-lab', '1'); p.type('dc-t-outlier-lab', '1');
+  p.$('dc-run').on.click(); await p.tick2();
+  let b = p.sent[0].body;
+  assert.deepStrictEqual([b.targets.temporal, b.targets.outlier, b.params.temporal.unit, b.params.outlier.kind], [[{ anchor: { system: 'S', code: 'dm2' }, lab: { system: 'S', code: 'hba1c' } }], { lab: { system: 'S', code: 'hba1c' } }, 'mg/dL', 'value']);
+  const q = page(); await q.tick2(); q.choose('outlier'); q.type('dc-p-outlier-kind', 'interval'); q.type('dc-t-outlier-from', '0'); q.type('dc-t-outlier-to', '2');
+  assert.deepStrictEqual([q.$('dc-p-outlier-unit').value, q.$('dc-p-outlier-unit').disabled, q.$('dc-t-outlier-lab').disabled, q.$('dc-run').disabled], ['days', true, true, false]);
+  q.$('dc-run').on.click(); await q.tick2();
+  b = q.sent[0].body;
+  assert.deepStrictEqual([b.params.outlier, b.targets.outlier], [{ z_min: 3.5, min_n: 20, max_items: 100, kind: 'interval', unit: 'days' }, { from: { system: 'S', code: 'dm2' }, to: { system: 'S', code: 'ins' } }]);
+});
+
+test('scope: code groups are read line by line (system|code, a blank line between groups) and a bad group blocks the run', async () => {
+  const p = page(); await p.tick2(); p.choose('association'); p.type('dc-scope', 'groups');
+  assert.match(p.$('dc-errors').textContent, /at least one group/);
+  p.type('dc-groups', 'S|dm2\nS|ins\n\nS|hba1c');
+  assert.match(p.$('dc-errors').textContent, /Group 2 needs 2 or more/);
+  p.type('dc-groups', 'S|dm2\nS|ins\n\nS|hba1c\nbad line'); assert.match(p.$('dc-errors').textContent, /must be system\|code/);
+  p.type('dc-groups', 'S|dm2\nS|ins\n\nS|hba1c\nS|x');
+  p.$('dc-run').on.click(); await p.tick2();
+  assert.deepStrictEqual(p.sent[0].body.scope, { mode: 'groups', groups: [[{ system: 'S', code: 'dm2' }, { system: 'S', code: 'ins' }], [{ system: 'S', code: 'hba1c' }, { system: 'S', code: 'x' }]] });
+});
+
+test('the end of the job: done keeps the masked result for part 2 and says so in plain words; refusal, failure and cancel are explained and the run can be started again', async () => {
+  const p = page(); await p.tick2(); p.choose('association'); p.$('dc-run').on.click(); await p.tick2();
+  p.watched[0].onDone({ state: 'done', result: { run_id: '9', n_tests: 4, results: {} } });
+  assert.deepStrictEqual([p.window.discoverResult.run_id, p.$('dc-run').disabled], ['9', false]);
+  assert.match(p.$('dc-done').textContent, /Run 9 made 4 tests/);
+  p.$('dc-run').on.click(); await p.tick2(); assert.strictEqual(p.window.discoverResult, null, 'a new run clears the old result');
+  p.watched[1].onDone({ state: 'cancelled' }); assert.match(p.$('dc-done').textContent, /Cancelled/);
+  p.$('dc-run').on.click(); await p.tick2(); p.watched[2].onDone({ state: 'failed', error: 'BAD_RUN' }); assert.match(p.$('dc-done').textContent, /failed \(BAD_RUN\)/);
+  const r = page({ start: () => ({ ok: false, j: { success: false, error: 'Too many jobs are running. Wait for one to finish or cancel it.' } }) }); await r.tick2(); r.choose('association'); r.$('dc-run').on.click(); await r.tick2();
+  assert.match(r.$('dc-run-status').textContent, /Too many jobs/); assert.strictEqual(r.$('dc-run').disabled, false); assert.strictEqual(r.watched.length, 0);
+});
+
+test('what the page sends is accepted by the server-side readers (readRunParams, readTargets, readScope), for every kind at once', async () => {
+  const { readRunParams } = require('../run');
+  const D = require('../discover-routes');
+  const p = page(); await p.tick2();
+  for (const k of ['association', 'sequence', 'temporal', 'rate', 'unexpected', 'rare', 'outlier']) p.choose(k);
+  p.type('dc-p-temporal-unit', 'mg/dL'); p.type('dc-p-outlier-unit', 'mg/dL'); p.type('dc-scope', 'groups'); p.type('dc-groups', 'S|dm2\nS|ins');
+  p.$('dc-run').on.click(); await p.tick2();
+  const b = p.sent[0].body, read = readRunParams(b.kinds, b.params);
+  assert.deepStrictEqual([read.demo_values, read.changed], [true, []]);   // only the data-specific settings were added: the rest is still the demo values
+  assert.deepStrictEqual(Object.keys(D.readTargets(b.kinds, b.targets, read.params)).sort(), ['outlier', 'rate', 'temporal']);
+  assert.strictEqual(D.readScope(b.scope).groups.length, 1);
+});
