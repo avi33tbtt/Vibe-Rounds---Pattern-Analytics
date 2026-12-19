@@ -245,3 +245,4 @@
 | 2026-12-19 | O5a | pushed direct | O5a: miner-cascade.js modeResources and resources filter in both queries and buildSequences (one list, n unchanged), 7 tests. Next: O5b. |
 | 2026-12-19 | O5b | pushed direct | O5b: run.js cascade mode param (demo mixed, in changed), resources to source.sequences, mode in result and stored params, 7 tests. Next: O5c. |
 | 2026-12-19 | O5c | pushed direct | O5c: discover-routes.js cascade kind (mode, no targets, groups refused for cascade-only), records NO_DRILLDOWN for cascade, 7 route tests. Next: O5d. |
+| 2026-12-19 | O5d | pushed direct | O5d: Discover tab cascade kind (demo values, mode select, optional gaps, summary line of counts), 4 UI tests, discover-ui tests 2 and 8 green again. Next: O6. |

@@ -1,0 +1,1 @@
+| Q1 | C9 | S | Age and sex strata and novelty ranking on unexpected pairs; test against baseline | DONE | 2026-12-19 | CS3 | miner-unexpected.js: stratumOf, stratifiedExpected (observed vs expected within age and sex strata, crude pooled baseline), rankUnexpectedStrata (evidence tier, then novelty, explained-by-strata list, mask); selftest, 8 tests |

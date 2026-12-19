@@ -154,7 +154,7 @@ function patientOutliers(items, params, opts) {
     flagged: hide(flagged.length), truncated: null, median: null, mad: null, items: null };
 }
 
-module.exports = { pairExpected, rankUnexpected, rareCombinations, applyAnomalyCellRule, patientOutliers, LOW_EXPECTED };
+module.exports = { pairExpected, rankUnexpected, rareCombinations, applyAnomalyCellRule, patientOutliers, keyOf, LOW_EXPECTED };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
