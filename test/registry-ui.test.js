@@ -21,7 +21,7 @@ const tick = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => 
 function page(reply) {
   const ids = {}, calls = [];
   const document = { getElementById: (id) => ids[id] || (ids[id] = new Node('x')), createElement: (t) => new Node(t) };
-  const fetch = async (url, opts) => { calls.push([url, opts]); const a = await reply(); return { ok: a.ok, json: async () => a.j }; };
+  const fetch = async (url, opts) => { calls.push([url, opts]); const a = await reply(url, opts); return { ok: a.ok, json: async () => a.j }; };
   const window = {};
   vm.runInNewContext(script, { document, window, fetch, Promise, String, Number, Math, encodeURIComponent, console });
   return { $: (id) => ids[id] || (ids[id] = new Node('x')), calls, window };
@@ -62,15 +62,15 @@ test('a slow older answer never overwrites a newer one', async () => {
 });
 
 // ---- Row D6c: three separate chips ----
-const chips = (row) => row.children.slice(5).map((td) => td.children[0].textContent);
+const chips = (row) => row.children.slice(5, 8).map((td) => td.children[0].textContent);
 test('D6c: statistical, AI and human status are three separate chips in three cells, never merged', async () => {
   const pat = P('PAT-000001', 'T', { stat_status: 'insufficient_data', ai_status: { state: 'stale' }, human_status: { state: 'verified', current: false } });
   const p = page(async () => ({ ok: true, j: { success: true, total: 1, patterns: [pat] } }));
   p.$('rg-refresh').on.click(); await tick();
   const row = p.$('rg-rows').children[0];
-  assert.strictEqual(row.children.length, 8);
+  assert.strictEqual(row.children.length, 9);   // D7a added the Open cell
   assert.deepStrictEqual(chips(row), ['Statistical: insufficient data', 'AI: stale (run changed)', 'Human: decision on record (older run)']);
-  assert.deepStrictEqual(row.children.slice(5).map((td) => td.children[0].className), ['chip chip-stat', 'chip chip-ai', 'chip chip-human']);
+  assert.deepStrictEqual(row.children.slice(5, 8).map((td) => td.children[0].className), ['chip chip-stat', 'chip chip-ai', 'chip chip-human']);
   assert.ok(panel.includes('<th>Statistical</th><th>AI review</th><th>Human review</th>'));
 });
 test('D6c: missing or unknown statuses are shown as not reviewed, no decision, none or unknown, never as a pass', async () => {
@@ -107,4 +107,46 @@ test('D6d: no match says so; the page itself writes no status word for the filte
   assert.deepStrictEqual([p.$('rg-prev').disabled, p.$('rg-next').disabled], [true, true]);
   for (const id of ['rg-title', 'rg-kind', 'rg-lifecycle', 'rg-limit', 'rg-apply', 'rg-prev', 'rg-next']) assert.ok(panel.includes(`id="${id}"`), id);
   assert.ok(!/Draft|Rejected|Needs Investigation|Revalidation/.test(panel), 'label words come from the server');
+});
+
+// ---- Row D7a: pattern page shell ----
+const FULL = (extra = {}) => ({ ...P('PAT-000003', 'x'), versions: [{ version: 1, title: 'old title' }, { version: 2, title: 'A with B <i>' }], stat_status: 'supported', ai_status: { state: 'reviewed' }, human_status: { state: 'none' }, ...extra });
+async function listed(reply) {
+  const p = page(async (url) => (url === '/api/patterns?limit=50' ? { ok: true, j: { success: true, total: 1, patterns: [FULL()] } } : reply(url)));
+  p.$('tab-registry').on.click(); await tick();
+  return { p, open: () => p.$('rg-rows').children[0].children[8].children[0].on.click() };
+}
+test('D7a: Open reads GET /api/patterns/:id and shows id, title, kind, version, label and the three separate chips; Back returns to the list', async () => {
+  const { p, open } = await listed(async () => ({ ok: true, j: { success: true, pattern: FULL() } }));
+  open(); await tick();
+  assert.strictEqual(p.calls[1][0], '/api/patterns/PAT-000003'); assert.strictEqual(p.calls[1][1].credentials, 'same-origin');
+  assert.strictEqual(p.$('rg-list-view').hidden, true); assert.strictEqual(p.$('rg-page').hidden, false); assert.strictEqual(p.$('rg-head').hidden, false);
+  assert.strictEqual(p.$('rg-head-title').text, 'PAT-000003: A with B <i>');   // the current version's title, markup stays text
+  assert.strictEqual(p.$('rg-head-line').text, 'Kind: hypothesis. Current version: v2. Label: Draft.');
+  assert.deepStrictEqual(p.$('rg-head-chips').children.map((c) => c.text), ['Statistical: supported', 'AI: reviewed', 'Human: no decision']);
+  assert.strictEqual(p.$('rg-page-status').text, '');
+  p.$('rg-back').on.click();
+  assert.deepStrictEqual([p.$('rg-list-view').hidden, p.$('rg-page').hidden, p.$('rg-head').hidden], [false, true, true]);
+});
+test('D7a: loading, not found, refusal and unreachable server are each explained; no label means "no evidence run"', async () => {
+  let r = new Promise(() => {});
+  const { p, open } = await listed(() => r);
+  open(); await tick(); assert.strictEqual(p.$('rg-page-status').text, 'Loading PAT-000003...'); assert.strictEqual(p.$('rg-head').hidden, true);
+  r = Promise.resolve({ ok: false, status: 404, j: { success: false, code: 'NO_PATTERN', error: 'That pattern does not exist.' } }); open(); await tick();
+  assert.strictEqual(p.$('rg-page-status').text, 'That pattern does not exist.'); assert.strictEqual(p.$('rg-head').hidden, true);
+  r = Promise.resolve({ ok: false, status: 403, j: { success: false, error: 'Not allowed.' } }); open(); await tick(); assert.strictEqual(p.$('rg-page-status').text, 'Not allowed.');
+  r = Promise.reject(new Error('x')); open(); await tick(); assert.match(p.$('rg-page-status').text, /could not be reached/);
+  r = Promise.resolve({ ok: true, j: { success: true, pattern: FULL({ lifecycle: { label: null } }) } }); open(); await tick();
+  assert.match(p.$('rg-head-line').text, /Label: no evidence run\./);
+});
+test('D7a: a slow older answer never replaces a newer one, and Back cancels a pending one', async () => {
+  const gates = [];
+  const { p, open } = await listed(() => new Promise((res) => gates.push(res)));
+  open(); open(); await tick();
+  gates[1]({ ok: true, j: { success: true, pattern: FULL({ id: 'PAT-000003', versions: [{ version: 2, title: 'new' }] }) } }); await tick();
+  gates[0]({ ok: true, j: { success: true, pattern: FULL({ versions: [{ version: 2, title: 'old' }] }) } }); await tick();
+  assert.match(p.$('rg-head-title').text, /new/);
+  open(); await tick(); p.$('rg-back').on.click(); gates[2]({ ok: true, j: { success: true, pattern: FULL() } }); await tick();
+  assert.strictEqual(p.$('rg-head').hidden, true); assert.strictEqual(p.$('rg-page').hidden, true);
+  assert.ok(['rg-page', 'rg-back', 'rg-head', 'rg-head-chips'].every((id) => panel.includes(`id="${id}"`)));
 });
