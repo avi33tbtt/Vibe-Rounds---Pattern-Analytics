@@ -8,6 +8,10 @@
 // - Input is not changed; the result is a new object.
 // Row O4a: the cascade kind. Its block (min_patients, max_length 1 to 10, window_days, max_patterns, min_cell, q_max) holds demo values; min_gap_days and max_gap_days are optional with no demo value: leaving them out means any later step, giving one lists it in changed. prefixSpan and cascadeTree (miner-cascade.js) read these names. min_patients and min_cell are never under 5 (refused, not raised).
 // A kind with no runner yet is refused by runDiscovery (BAD_RUN), never run as an empty group; the cascade group comes with row O4e.
+// Row O4b: runCascade(source, params, opts) is the mining step of the cascade kind. source: { sequences(o) => the buildSequences result (miner-cascade.js: { ok, status, stopped, reasons, n, sequences, n_sequences, ... }) } (the caller binds batch and the owner pool; o is { isCancelled, onProgress, scope, params }).
+// params: the cascade block of readRunParams. opts: { scope, mask (default true), isCancelled(), onProgress(done, total) }. Steps: sequences, prefixSpan (min_patients, max_length, gaps), cascadeTree (max_patterns), the cell rule (PD-10: a cascade with fewer than min_cell patients is insufficient_data and not tested), the count of tests.
+// items are the cascades (the maximal patterns of length 2 or more); the whole tree (every kept pattern, masked) is in result.tree. tests = the cascades that pass the cell rule: the m for BH in row O4c and for finishRun. status is null for a tested cascade here (the crude table, q and status come in O4c); no cascade is ever a cause (PD-9).
+// Not ok from the source (too few patients) gives no items and the status insufficient_data; a stop or a cancel throws code 'cancelled', nothing partial. The sequences stay inside this function: the result has counts and element names only, never a patient id or a step time. With mask false (owner) the exact counts are added.
 // Row C11c: the run record in pa_run (run-schema.js). startRun(db, run, opts) inserts the row when a run starts, finishRun(db, id, nTests) sets n_tests and finished_at once, getRun(db, id) reads it back.
 // run: { kind ('discovery' default or 'revalidation'), batches (list of batch ids), algorithm, algo_version, params (the readRunParams result), run_by (who started it: the owner of the run) }.
 // startRun stores dataset_version = one { batch, counts, hash } per batch, from cce-quality.js datasetVersion. That reads every stored resource of the batch: HEAVY (TRACKER rule 10), so it belongs inside the run's job, never inside a request.
@@ -218,6 +222,40 @@ async function runSequence(source, params, opts) {
   return { kind: 'sequence', items, tests: adj.tests, untested: adj.untested, candidates: totals };
 }
 
+async function runCascade(source, params, opts) {
+  const M = require('./miner-cascade'), { hide } = require('./cascade-strength'), o = isObj(opts) ? opts : {};
+  if (!isObj(source) || typeof source.sequences !== 'function') bad('source needs sequences(options)');
+  if (!isObj(params)) bad('params must be the cascade block of readRunParams');
+  const mask = o.mask !== false, cancelled = () => typeof o.isCancelled === 'function' && o.isCancelled();
+  const stop = () => { const e = new Error('run cancelled'); e.code = 'cancelled'; throw e; };
+  if (cancelled()) stop();
+  const seq = await source.sequences({ isCancelled: o.isCancelled, onProgress: o.onProgress, scope: o.scope, params });
+  if (!isObj(seq)) bad('source.sequences must return the buildSequences result');
+  if (seq.stopped || cancelled()) stop();
+  const base = { kind: 'cascade', items: [], tests: 0, untested: 0, tree: null, candidates: { patterns: 0, cascades: 0, truncated: false }, status: null, reasons: [] };
+  if (!seq.ok) return { ...base, status: seq.status || 'insufficient_data', reasons: Array.isArray(seq.reasons) ? [...seq.reasons] : [] };
+  const gaps = {};
+  if (params.min_gap_days !== undefined) gaps.min_gap_days = params.min_gap_days;
+  if (params.max_gap_days !== undefined) gaps.max_gap_days = params.max_gap_days;
+  const found = M.prefixSpan(seq.sequences, { min_patients: params.min_patients, max_length: params.max_length, ...gaps });
+  if (cancelled()) stop();
+  const tree = M.cascadeTree(found, { max_patterns: params.max_patterns });
+  const byId = new Map(tree.nodes.map((n) => [n.id, n]));
+  const shown = (n) => ({ id: n.id, parent: n.parent, pattern: n.pattern, length: n.length, patients: hide(n.patients) });
+  const items = tree.cascades.map((id) => {
+    const n = byId.get(id), ok = n.patients >= params.min_cell;
+    const it = { ...shown(n), rule: { ok, min_cell: params.min_cell }, status: ok ? null : 'insufficient_data', reasons: ok ? [] : ['fewer than min_cell patients'] };
+    if (!mask) it.counts = { patients: n.patients };
+    return it;
+  });
+  const tests = items.filter((it) => it.rule.ok).length;
+  return {
+    ...base, items, tests, untested: items.length - tests,
+    tree: { nodes: tree.nodes.map((n) => ({ ...shown(n), children: [...n.children], branching: n.branching })), roots: [...tree.roots], cascades: [...tree.cascades] },
+    candidates: { patterns: tree.n_patterns, cascades: items.length, truncated: tree.truncated, eligible: hide(found.n) }
+  };
+}
+
 async function eachTarget(opts, who, need, work) {
   const o = isObj(opts) ? opts : {};
   if (!Array.isArray(o.targets) || o.targets.length === 0) bad(`opts.targets must list at least one { anchor, ${need} } for ${who}`);
@@ -358,7 +396,7 @@ async function runDiscovery(job) {
   }
 }
 
-module.exports = { KINDS, DEMO_PARAMS, DATA_SPECIFIC, readRunParams, startRun, finishRun, getRun, listRuns, MAX_RUNS, DEFAULT_RUNS, runOf, RUN_KINDS, runAssociation, runSequence, runTemporal, runRates, runAnomaly, runDiscovery, discoveryTotal, JOB_STEPS };
+module.exports = { KINDS, DEMO_PARAMS, DATA_SPECIFIC, readRunParams, startRun, finishRun, getRun, listRuns, MAX_RUNS, DEFAULT_RUNS, runOf, RUN_KINDS, runAssociation, runSequence, runCascade, runTemporal, runRates, runAnomaly, runDiscovery, discoveryTotal, JOB_STEPS };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
