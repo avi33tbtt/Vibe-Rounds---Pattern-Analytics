@@ -187,3 +187,4 @@
 | 2026-12-19 | C10 | pushed direct | patientOutliers: value and interval outliers on median/MAD; no_spread and min_n guards; masked view counts only, owner detail. 8 tests. Next: C11 (M, split). |
 | 2026-12-19 | C9e | pushed direct | Planted test: DM2/HbA1c has cells of 4 so PD-10 keeps it untested (residual 6/sqrt10 hand-checked); control not listed; 3 never-together; cap; masking. 7 tests. C9 done. Next: C10. |
 | 2026-12-19 | C11 split | pushed direct | Tracker only: C11 (M) split into C11a schema, b params, c run record, d association, e sequence, f temporal and rates, g anomaly, h job (all S). Next: C11a. |
+| 2026-12-19 | C11a | pushed direct | run-schema.js: pa_run (insert, one finishing update, no delete), pa_evidence.run_id FK, step in server.js. Selftest, 3 tests; PostgreSQL 16 part run and passed. Next: C11b. |

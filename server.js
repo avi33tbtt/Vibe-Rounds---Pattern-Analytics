@@ -56,6 +56,7 @@ function createApp({ auditStore, authStore, getPool = () => null, env = process.
   require('./import-routes').register(app, { getPool, getReadonly: () => app.locals.readonly, env, logger });
   require('./elements-routes').register(app, { getReadonly: () => app.locals.readonly, logger });
   require('./cascade-routes').register(app, { getReadonly: () => app.locals.readonly, getPool, logger });
+  require('./discover-routes').register(app, { getReadonly: () => app.locals.readonly, getPool, logger });   // POST /api/discover (row C12c)
   require('./jobs-routes').register(app, { logger });
   require('./populations-routes').register(app, { getReadonly: () => app.locals.readonly, getPool, logger });
   require('./human-review-routes').register(app, { getPool, logger });   // POST /api/patterns/:id/human-review (row F2)

@@ -1,0 +1,135 @@
+// VibeRounds Pattern Analytics: discovery run routes, part 1 (row C12c, plan section 10, TRACKER rule 10).
+// POST /api/discover: body { batch, kinds, params, targets, scope }. Starts ONE discovery run as a job (run.js runDiscovery) and answers 202 with { success, job_id } at once; the masked result comes from GET /api/jobs/:id.
+// - batch: one batch id that has elements. kinds: a list of kinds of run.js (association, sequence, temporal, rate, unexpected, rare, outlier). params: one block per kind; readRunParams refuses typos, bad values and a missing data-specific setting (temporal.unit, outlier.kind, outlier.unit).
+// - targets: what is compared is not a threshold. temporal: [{ anchor, lab }], rate: [{ anchor, event }] (elements { system, code }), outlier: { lab } for kind 'value' or { from, to } for kind 'interval'. A kind that needs targets without them is refused; targets for a kind that is not in the run are refused.
+// - scope: optional, { mode: 'all' } or { mode: 'groups', groups: [[element, ...], ...] } for the pair kinds.
+// Permission patterns:run and the audit rule pattern.run come from security.js. The audit entry keeps the batch, the kinds and demo_values (req.auditDetails), never the parameters, targets or scope. The run is read on the READ-ONLY pool; only the run record is written (owner pool).
+// busy map: the batch counts as busy while the job runs, so populations-routes cannot delete its tables under it. The job is not awaited. 429 at the job limit. The result never holds a patient id: the masked results of run.js are counts only (outlier ids stay inside the job).
+// Part 2 (row C12d) adds GET /api/runs and GET /api/runs/:id.
+'use strict';
+const express = require('express');
+const { validSuffix } = require('./fhir-tables');
+const { BATCHES_SQL } = require('./elements-routes');
+const { createJobs, JobError } = require('./jobs');
+const { readRunParams, runDiscovery, discoveryTotal, JOB_STEPS } = require('./run');
+const { makeRunSource } = require('./run-source');
+
+const ALGORITHM = 'pattern-discovery', ALGO_VERSION = '1';
+const MAX_TARGETS = 50, MAX_GROUPS = 50, MAX_GROUP = 200, MAX_TEXT = 200;
+const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+const isStr = (x) => typeof x === 'string' && x.trim() !== '' && x.length <= MAX_TEXT;
+const bad = (msg) => { const e = new Error(msg); e.code = 'invalid'; throw e; };
+const element = (e, who) => {
+  if (!isObj(e) || !isStr(e.system) || !isStr(e.code)) bad(`${who} needs a system and a code`);
+  if (Object.keys(e).some((k) => k !== 'system' && k !== 'code')) bad(`${who} may only hold system and code`);
+  return { system: e.system, code: e.code };
+};
+const list = (x, who) => {
+  if (!Array.isArray(x) || x.length === 0) bad(`${who} must be a list with at least one entry`);
+  if (x.length > MAX_TARGETS) bad(`${who} may hold at most ${MAX_TARGETS} entries`);
+  return x;
+};
+
+// readTargets(kinds, targets): the checked targets, or an invalid error (code 'invalid') with a plain reason.
+function readTargets(kinds, targets, params) {
+  const t = targets === undefined || targets === null ? {} : targets;
+  if (!isObj(t)) bad('targets must be an object');
+  const need = { temporal: 'temporal', rate: 'rate', outlier: 'outlier' };
+  for (const k of Object.keys(t)) {
+    if (!need[k]) bad(`targets.${k} is not a target list`);
+    if (!kinds.includes(k)) bad(`targets.${k} is given but ${k} is not in this run's kinds`);
+  }
+  const out = {};
+  if (kinds.includes('temporal')) out.temporal = list(t.temporal, 'targets.temporal').map((x, i) => {
+    if (!isObj(x)) bad(`targets.temporal[${i}] must be { anchor, lab }`);
+    return { anchor: element(x.anchor, `targets.temporal[${i}].anchor`), lab: element(x.lab, `targets.temporal[${i}].lab`) };
+  });
+  if (kinds.includes('rate')) out.rate = list(t.rate, 'targets.rate').map((x, i) => {
+    if (!isObj(x)) bad(`targets.rate[${i}] must be { anchor, event }`);
+    return { anchor: element(x.anchor, `targets.rate[${i}].anchor`), event: element(x.event, `targets.rate[${i}].event`) };
+  });
+  if (kinds.includes('outlier')) {
+    const o = t.outlier;
+    if (!isObj(o)) bad('targets.outlier is required for the outlier kind: { lab } or { from, to }');
+    out.outlier = params.outlier.kind === 'value' ? { lab: element(o.lab, 'targets.outlier.lab') } : { from: element(o.from, 'targets.outlier.from'), to: element(o.to, 'targets.outlier.to') };
+  }
+  return out;
+}
+
+function readScope(scope) {
+  if (scope === undefined || scope === null) return undefined;
+  if (!isObj(scope) || !['all', 'groups'].includes(scope.mode)) bad('scope.mode must be "all" or "groups"');
+  if (scope.mode === 'all') return { mode: 'all' };
+  if (!Array.isArray(scope.groups) || scope.groups.length === 0 || scope.groups.length > MAX_GROUPS) bad(`scope.groups must be a list of 1 to ${MAX_GROUPS} groups`);
+  return { mode: 'groups', groups: scope.groups.map((g, i) => {
+    if (!Array.isArray(g) || g.length < 2 || g.length > MAX_GROUP) bad(`scope.groups[${i}] must list 2 to ${MAX_GROUP} elements`);
+    return g.map((e, j) => element(e, `scope.groups[${i}][${j}]`));
+  }) };
+}
+
+function register(app, { getReadonly = () => null, getPool = () => null, logger = console, version } = {}) {
+  const parse = express.json({ limit: '64kb' });
+  const body = (req, res, next) => parse(req, res, (err) => {
+    if (!err) return next();
+    const large = err.type === 'entity.too.large';
+    res.status(large ? 413 : 400).json({ success: false, code: large ? 'TOO_LARGE' : 'BAD_JSON', error: large ? 'The request is too large.' : 'The request is not valid JSON.' });
+  });
+  app.post('/api/discover', body, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const no = (status, code, error) => res.status(status).json({ success: false, code, error });
+    const owner = req.user && typeof req.user.email === 'string' ? req.user.email : null;
+    if (!owner) return no(403, 'NO_USER', 'Jobs need a signed-in user.');
+    const b = isObj(req.body) ? req.body : {};
+    if (!validSuffix(b.batch)) return no(400, 'BAD_BATCH', 'Choose a valid batch.');
+    let read, targets, scope;
+    try {
+      read = readRunParams(b.kinds, b.params);
+      targets = readTargets(read.kinds, b.targets, read.params);
+      scope = readScope(b.scope);
+    } catch (e) {
+      if (e && e.code === 'invalid') return no(400, 'BAD_RUN', e.message);
+      logger.error('Discovery start failed:', (e && e.code) || (e && e.name));
+      return no(500, 'DISCOVERY_FAILED', 'Could not start the discovery run.');
+    }
+    const db = getReadonly(), pool = getPool();
+    if (!db || !pool) return no(503, 'NO_DATABASE', 'The database is not available.');
+    let registry, busy, id = null, held = false;
+    try {
+      const batches = (await db.query(BATCHES_SQL)).rows.map((r) => r.batch).filter(validSuffix);
+      if (!batches.includes(b.batch)) return no(404, 'NO_BATCH', 'This batch has no elements.');
+      registry = app.locals.jobs || (app.locals.jobs = createJobs());
+      busy = app.locals.busyBatches || (app.locals.busyBatches = new Map());
+      id = registry.create({ owner, kind: 'discovery', steps: JOB_STEPS, total: discoveryTotal(read) });
+      const source = makeRunSource(db, b.batch, { outlier: targets.outlier });
+      req.auditDetails = { batch: b.batch, kinds: read.kinds, demo_values: read.demo_values };
+      busy.set(b.batch, (busy.get(b.batch) || 0) + 1); held = true;     // populations-routes busy(): a delete must not drop the tables under a running job
+      const release = () => { const n = (busy.get(b.batch) || 1) - 1; if (n > 0) busy.set(b.batch, n); else busy.delete(b.batch); };
+      runDiscovery({ registry, id, db: pool, readDb: db, version, run: { batches: [b.batch], algorithm: ALGORITHM, algo_version: ALGO_VERSION, run_by: owner }, params: read, source, targets, scope, logger })
+        .catch((e) => { logger.error('Discovery job failed:', (e && e.code) || (e && e.name)); registry.fail(id, 'DISCOVERY_FAILED'); })
+        .finally(release);                                                // not awaited: the reply does not wait for the work
+      held = false;
+      res.status(202).json({ success: true, job_id: id });
+    } catch (e) {
+      if (held) { const n = (busy.get(b.batch) || 1) - 1; if (n > 0) busy.set(b.batch, n); else busy.delete(b.batch); }
+      if (e instanceof JobError && /^JOB_LIMIT/.test(e.code)) return no(429, 'TOO_MANY_JOBS', 'Too many jobs are running. Wait for one to finish or cancel it.');
+      logger.error('Discovery start failed:', (e && e.code) || (e && e.name));
+      no(500, 'DISCOVERY_FAILED', 'Could not start the discovery run.');
+    }
+  });
+}
+
+module.exports = { ALGORITHM, ALGO_VERSION, readTargets, readScope, register };
+
+if (require.main === module && process.argv.includes('--selftest')) {
+  const assert = require('assert');
+  const el = (code) => ({ system: 'S', code });
+  const P = readRunParams(['temporal', 'outlier'], { temporal: { unit: 'mg' }, outlier: { kind: 'value', unit: 'mg' } }).params;
+  const t = readTargets(['temporal', 'outlier'], { temporal: [{ anchor: el('a'), lab: el('l') }], outlier: { lab: el('l') } }, P);
+  assert.deepStrictEqual([t.temporal.length, Object.keys(t.outlier)], [1, ['lab']]);
+  assert.throws(() => readTargets(['temporal'], {}, P), /targets.temporal/);
+  assert.throws(() => readTargets(['association'], { rate: [] }, {}), /not in this run/);
+  assert.throws(() => readTargets(['association'], { oops: 1 }, {}), /not a target list/);
+  assert.throws(() => readScope({ mode: 'x' }), /scope.mode/);
+  assert.strictEqual(readScope(undefined), undefined);
+  console.log('discover-routes.js self-test ok');
+}
