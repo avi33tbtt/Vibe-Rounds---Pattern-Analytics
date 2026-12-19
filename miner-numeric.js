@@ -10,11 +10,19 @@
 // relation(patients, params): numericChanges + both correlations, no per-patient data in the answer. applyNumericCellRule(result, params, opts) is the small-cell rule (PD-10), as applyTemporalCellRule:
 // STATUS insufficient_data when n_pairs is under params.min_pairs (a whole number, 1 or more, never lower than MIN_CELL, 5) or a change does not vary (reason constant_change); every statistic null then.
 // DISPLAY: with opts.mask (the default) a count under 5 shows as '<5' (a 0 too); when one is hidden n_patients and every statistic are null (they would give it away). Only the owner's own signed-in view may pass mask: false.
-// Self-test: node miner-numeric.js --selftest
+// Row O6c: numericQuery(batch, anchor, labA, labB, params) gives { text, values }: ONE parameterised SELECT over cce_<batch> that does numericChanges + both correlations inside the database and returns ONE row of aggregates only:
+// { n_patients, n_pairs, only_a, only_b, neither, pearson_r, spearman_r }. No patient id, date or value leaves the database. SELECT only; run it with the read-only pool (getReadonly). anchor, labA and labB are plain elements { system, code }.
+// Per lab the pre and post value of a patient are chosen exactly as in miner-temporal.js temporalQuery (the anchor is the FIRST dated row of the anchor element, usable at day or instant precision; a value counts when it has a number, the lab's unit,
+// a day or instant time, an equal kind or a listed pair, is not on the anchor day and is at most window_days away; pre = nearest before, post = nearest after). params: window_days, unit_a, unit_b, allow_kind_pairs (as miner-temporal readParams).
+// A change needs both a pre and a post of that lab; a pair needs both labs' changes; Spearman uses average ranks for ties (rank + (ties - 1) / 2). corr() is null for a constant series, so the r is null then.
+// numericSummaryOf(row, params) checks that row (counts whole and adding up, r between -1 and 1 and present only with 3 or more pairs and a varying series) and gives the relation() shape, with p and the Fisher interval worked out here from r and n.
+// numeric(db, ...) runs both. Self-test: node miner-numeric.js --selftest
 'use strict';
 
 const { MIN_CELL, hide } = require('./cascade-strength');
 const { Z95 } = require('./stats');
+const { readParams } = require('./miner-temporal');
+const { validSuffix } = require('./fhir-tables');
 
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const isStr = (x) => typeof x === 'string' && x.trim() !== '';
@@ -81,6 +89,13 @@ function betaI(a, b, x) {
 }
 const none = (n, reason, method) => ({ n, r: null, p: null, ci95: null, p_method: method, reason });
 
+function fromR(n, r0, method, factor) {
+  const r = Math.max(-1, Math.min(1, r0)), df = n - 2;
+  const p = Math.abs(r) === 1 ? 0 : Math.min(1, betaI(df / 2, 0.5, df / (df + (r * r * df) / (1 - r * r))));
+  let ci = null;
+  if (n > 3 && Math.abs(r) < 1) { const z = Math.atanh(r), se = factor / Math.sqrt(n - 3); ci = [Math.tanh(z - Z95 * se), Math.tanh(z + Z95 * se)]; }
+  return { n, r, p, ci95: ci, p_method: method, reason: null };
+}
 function corr(x, y, method, factor) {
   const n = x.length;
   if (n < 3) return none(n, 'too_few', method);
@@ -88,11 +103,7 @@ function corr(x, y, method, factor) {
   let sxx = 0, syy = 0, sxy = 0;
   for (let i = 0; i < n; i++) { sxx += (x[i] - mx) ** 2; syy += (y[i] - my) ** 2; sxy += (x[i] - mx) * (y[i] - my); }
   if (sxx === 0 || syy === 0) return none(n, 'constant', method);
-  const r = Math.max(-1, Math.min(1, sxy / Math.sqrt(sxx * syy))), df = n - 2;
-  const p = Math.abs(r) === 1 ? 0 : Math.min(1, betaI(df / 2, 0.5, df / (df + (r * r * df) / (1 - r * r))));
-  let ci = null;
-  if (n > 3 && Math.abs(r) < 1) { const z = Math.atanh(r), se = factor / Math.sqrt(n - 3); ci = [Math.tanh(z - Z95 * se), Math.tanh(z + Z95 * se)]; }
-  return { n, r, p, ci95: ci, p_method: method, reason: null };
+  return fromR(n, sxy / Math.sqrt(sxx * syy), method, factor);
 }
 function lists(x, y) {
   if (!Array.isArray(x) || !Array.isArray(y) || x.length !== y.length) bad('x and y must be lists of the same length');
@@ -122,7 +133,71 @@ function applyNumericCellRule(result, params, opts) {
     pearson: pick(result.pearson), spearman: pick(result.spearman), cells: ok ? { n_pairs: result.n_pairs } : null };
 }
 
-module.exports = { numericChanges, pearson, spearman, relation, applyNumericCellRule, ranks };
+const real = "NULLIF(btrim(patient), '') IS NOT NULL AND patient <> 'unknown'";
+// the CTEs of one lab: its rows near the anchor, pre and post per patient, and the change; $s = system, $c = code, $u = unit (parameter numbers), $w = window, $k1 and $k2 = the allowed kind pairs
+function labSql(batch, tag, s, c, u, w, k1, k2) {
+  return `lv${tag} AS (SELECT l.patient, l.t, l.value_num AS v, left(l.t, 10)::date - ok.d AS diff FROM cce_${batch} l JOIN ok ON ok.patient = l.patient
+  WHERE ${real.replace(/patient/g, 'l.patient')} AND l.system = $${s} AND l.code = $${c} AND l.value_num IS NOT NULL AND l.unit = $${u}
+    AND l.t IS NOT NULL AND l.t_precision IN ('day', 'instant')
+    AND (l.t_kind = ok.k OR EXISTS (SELECT 1 FROM unnest($${k1}::text[], $${k2}::text[]) AS k2(ak, vk) WHERE k2.ak = ok.k AND k2.vk = l.t_kind))
+    AND left(l.t, 10)::date <> ok.d AND abs(left(l.t, 10)::date - ok.d) <= $${w}::int),
+pre${tag} AS (SELECT DISTINCT ON (patient) patient, v FROM lv${tag} WHERE diff < 0 ORDER BY patient, abs(diff), t COLLATE "C" DESC, v),
+post${tag} AS (SELECT DISTINCT ON (patient) patient, v FROM lv${tag} WHERE diff > 0 ORDER BY patient, abs(diff), t COLLATE "C", v),
+ch${tag} AS (SELECT pre${tag}.patient, round(post${tag}.v - pre${tag}.v, 10)::float8 AS d FROM pre${tag} JOIN post${tag} ON post${tag}.patient = pre${tag}.patient)`;
+}
+function numericQuery(batch, anchor, labA, labB, params) {
+  if (!validSuffix(batch)) bad('Invalid batch id');
+  for (const [who, e] of [['anchor', anchor], ['labA', labA], ['labB', labB]]) {
+    if (!isObj(e) || !isStr(e.system) || !isStr(e.code)) bad(`${who} needs a system and a code`);
+    if (e.value_rule !== undefined || e.min_episodes !== undefined || e.window !== undefined) bad(`${who}: value rules, episode counts and windows are not supported for counts yet`);
+  }
+  const src = isObj(params) ? params : {};
+  if (!isStr(src.unit_a) || !isStr(src.unit_b)) bad('params.unit_a and params.unit_b must be the units of the two labs, as text');
+  const p = readParams(src, false), pairs = [...p.allowed].map((x) => x.split('|'));
+  const text = `WITH pt AS (SELECT patient FROM cce_${batch} WHERE ${real} GROUP BY patient),
+an AS (SELECT DISTINCT ON (patient) patient, t, t_kind, t_precision FROM cce_${batch}
+  WHERE ${real} AND system = $1 AND code = $2
+  ORDER BY patient, (t IS NULL), left(t, 10), t, t_kind, t_precision),
+ok AS (SELECT patient, left(t, 10)::date AS d, t_kind AS k FROM an WHERE t IS NOT NULL AND t_precision IN ('day', 'instant')),
+${labSql(batch, 'a', 3, 4, 5, 9, 10, 11)},
+${labSql(batch, 'b', 6, 7, 8, 9, 10, 11)},
+pr AS (SELECT cha.d AS x, chb.d AS y FROM cha JOIN chb ON chb.patient = cha.patient),
+rk AS (SELECT x, y, rank() OVER (ORDER BY x) + (count(*) OVER (PARTITION BY x) - 1) / 2.0 AS rx, rank() OVER (ORDER BY y) + (count(*) OVER (PARTITION BY y) - 1) / 2.0 AS ry FROM pr)
+SELECT (SELECT count(*) FROM pt)::int AS n_patients,
+  (SELECT count(*) FROM pr)::int AS n_pairs,
+  (SELECT count(*) FROM cha WHERE NOT EXISTS (SELECT 1 FROM chb WHERE chb.patient = cha.patient))::int AS only_a,
+  (SELECT count(*) FROM chb WHERE NOT EXISTS (SELECT 1 FROM cha WHERE cha.patient = chb.patient))::int AS only_b,
+  (SELECT count(*) FROM pt WHERE NOT EXISTS (SELECT 1 FROM cha WHERE cha.patient = pt.patient) AND NOT EXISTS (SELECT 1 FROM chb WHERE chb.patient = pt.patient))::int AS neither,
+  (SELECT corr(x, y) FROM pr) AS pearson_r,
+  (SELECT corr(rx, ry) FROM rk) AS spearman_r`;
+  return { text, values: [anchor.system, anchor.code, labA.system, labA.code, src.unit_a, labB.system, labB.code, src.unit_b, p.window, pairs.map((x) => x[0]), pairs.map((x) => x[1])] };
+}
+
+function numericSummaryOf(row, params) {
+  if (!isObj(row)) bad('the numeric query gave no row');
+  const p = isObj(params) ? params : {};
+  if (!isStr(p.unit_a) || !isStr(p.unit_b)) bad('params.unit_a and params.unit_b must be the units of the two labs, as text');
+  const out = {};
+  for (const k of ['n_patients', 'n_pairs', 'only_a', 'only_b', 'neither']) { const v = Number(row[k]); if (!whole(v, 0)) bad(`count ${k} is not a whole number`); out[k] = v; }
+  if (out.n_pairs + out.only_a + out.only_b + out.neither !== out.n_patients) bad('pairs and the left-out counts do not add up to the patients');
+  const one = (k, method, factor) => {
+    const x = row[k];
+    if (x === null || x === undefined) return none(out.n_pairs, out.n_pairs < 3 ? 'too_few' : 'constant', method);
+    const r = Number(x);
+    if (!Number.isFinite(r) || Math.abs(r) > 1 + 1e-9) bad(`${k} must be a number from -1 to 1`);
+    if (out.n_pairs < 3) bad(`${k} cannot be given with fewer than 3 pairs`);
+    return fromR(out.n_pairs, r, method, factor);
+  };
+  return { ...out, unit_a: p.unit_a, unit_b: p.unit_b, pearson: one('pearson_r', 't_test', 1), spearman: one('spearman_r', 't_test_approx', Math.sqrt(1.06)) };
+}
+
+async function numeric(db, batch, anchor, labA, labB, params) {
+  const q = numericQuery(batch, anchor, labA, labB, params);
+  const r = await db.query(q.text, q.values);
+  return numericSummaryOf(r.rows[0], params);
+}
+
+module.exports = { numericQuery, numericSummaryOf, numeric, numericChanges, pearson, spearman, relation, applyNumericCellRule, ranks };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');

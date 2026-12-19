@@ -392,7 +392,7 @@ function applyRateCellRule(result, params, opts) {
     cells: ok ? { usable: c.usable, up: c.up, down: c.down, tied: c.tied, events_pre: c.events_pre, events_post: c.events_post } : null };
 }
 
-module.exports = { applyRateCellRule, patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, applyTemporalCellRule, eventWindows, eventRates, rateStatus, rateQuery, rateSummaryOf, rates, CLASSES, EVENT_CLASSES };
+module.exports = { readParams, applyRateCellRule, patientWindows, changeSummary, temporalQuery, temporalSummaryOf, temporal, applyTemporalCellRule, eventWindows, eventRates, rateStatus, rateQuery, rateSummaryOf, rates, CLASSES, EVENT_CLASSES };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');

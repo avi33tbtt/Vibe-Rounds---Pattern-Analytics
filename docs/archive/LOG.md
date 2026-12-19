@@ -236,3 +236,6 @@
 | 2026-12-19 | O3c | pushed direct | O3c: miner-cascade.js prefixSpan min_gap_days and max_gap_days (every end position kept), equals holds patient by patient, 8 tests. Next: O3d. |
 | 2026-12-19 | O3d | pushed direct | O3d: miner-cascade.js cascadeTree (parent links, branching, maximal cascades, max_patterns and truncated, masked counts), planted test, 6 tests. O3 done. Next: O4. |
 | 2026-12-19 | O4 | pushed direct | Tracker only: O4 split into O4a (cascade params), O4b (mine and count tests), O4c (crude table, FDR), O4d (strata), O4e (runDiscovery wiring). Next: O4a. |
+| 2026-12-19 | O4c | pushed direct | O4c: runCascade crude table per tested cascade, BH q over the tested m, status from q_max and OR interval, masked; progress shapes fixed. 14 tests. Next: O4d. |
+| 2026-12-19 | O4b | pushed direct | O4b: run.js runCascade (sequences, prefixSpan, cascadeTree, cell rule, test count, masked, cancel), planted test, 9 tests. Next: O4c. |
+| 2026-12-19 | O4a | pushed direct | O4a: run.js cascade kind (demo values, optional gaps, refused typos), runDiscovery refuses a kind with no runner, 5 tests; miners read the names. Next: O4b. |
