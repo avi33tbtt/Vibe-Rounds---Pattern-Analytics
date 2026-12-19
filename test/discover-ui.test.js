@@ -31,7 +31,7 @@ const ELEMENTS = [{ system: 'S', code: 'dm2', display: 'Diabetes' }, { system: '
 function page({ start, job, dict, labs } = {}) {
   const ids = {}, sent = [], watched = [];
   REG = ids;
-  const document = { getElementById: (id) => ids[id] || (ids[id] = new Node('x')), createElement: (t) => new Node(t) };
+  const document = { getElementById: (id) => ids[id] || (ids[id] = new Node('x')), createElement: (t) => new Node(t), createElementNS: (ns, t) => new Node(t) };
   const ElementData = { batches: async () => ({ batches: ['demo'] }), dictionary: async () => ({ elements: dict || ELEMENTS, truncated: false }), ...(labs ? { labs: async () => ({ labs }) } : {}), missingness: async (b) => { if (MISS_FAIL) throw new Error('no'); MISS_ASKED.push(b); return { missingness: MISS }; } };
   const fetch = async (url, opts) => { sent.push({ url, body: JSON.parse(opts.body) }); const a = start ? start(url, JSON.parse(opts.body)) : { ok: true, j: { success: true, job_id: 'j1' } }; return { ok: a.ok, json: async () => a.j }; };
   const window = { ElementData, watchJob: (id, onDone, o) => { watched.push({ id, onDone, o }); return { stop() {} }; } };
@@ -436,6 +436,56 @@ test('R1: the quality report is the batch missingness of the run (the batch the 
   const b = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)] } });
   b.click('cascade'); await b.p.tick2();
   assert.match(b.card(), /The batch report could not be read\./); MISS_FAIL = false;
+  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
+});
+
+// ---- Row R2b: the cascade graph (SVG drawing and its text list) ----
+const gn = (id, parent, keys, patients) => ({ id, parent, pattern: keys.map((k) => 'S|' + k), length: keys.length, patients, children: [], branching: false });
+const GTREE = { nodes: [gn(1, null, ['dm2'], 100), gn(2, 1, ['dm2', 'ins'], 60), gn(3, 1, ['dm2', 'hba1c'], 20), gn(4, 2, ['dm2', 'ins', 'hba1c'], 30)], roots: [1], cascades: [2, 3, 4] };
+const walk = (n) => [n, ...n.children.flatMap(walk)];
+const gparts = (p) => { const all = walk(p.$('dc-graph')); return { svg: all.find((n) => n.tag === 'svg'), circles: all.filter((n) => n.tag === 'circle'), lines: all.filter((n) => n.tag === 'line'), li: all.filter((n) => n.tag === 'li').map((n) => n.textContent.replace(/\s+/g, ' ')), all }; };
+test('R2b: the graph is an SVG with role img and a label; node size follows patients, edge width follows strength, arrowhead on every edge', async () => {
+  const { p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree: GTREE } });
+  const g = gparts(p);
+  assert.strictEqual(g.svg.attrs.role, 'img'); assert.match(g.svg.attrs['aria-label'], /4 patterns in 3 layers of steps, 3 links/);
+  const r = g.circles.map((c) => Number(c.attrs.r)); assert.strictEqual(r.length, 4);
+  assert.ok(r[0] > r[1] && r[1] > r[3] && r[3] > r[2], 'size follows patients: 100 > 60 > 30 > 20');   // order of nodes: 1, 2, 3, 4 by layer then row, so 1 (100), 2 (60), 3 (20), 4 (30)
+});
+test('R2b: edge width follows strength (60%, 20%, 50%); every edge has an arrowhead and a title', async () => {
+  const { p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree: GTREE } });
+  const g = gparts(p), w = g.lines.map((l) => Number(l.attrs['stroke-width']));
+  assert.strictEqual(w.length, 3);
+  assert.ok(Math.abs(w[0] - (1 + 7 * 0.6)) < 1e-9 && Math.abs(w[1] - (1 + 7 * 0.2)) < 1e-9 && Math.abs(w[2] - (1 + 7 * 0.5)) < 1e-9, w.join());
+  g.lines.forEach((l) => { assert.match(l.attrs['marker-end'], /dc-arrow/); assert.strictEqual(l.attrs['stroke-dasharray'], 'none'); assert.ok(l.children.some((c) => c.tag === 'title')); });
+});
+test('R2b: the text alternative has one line per edge, with the counts by hand, and names from the dictionary', async () => {
+  const { p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree: GTREE } });
+  const g = gparts(p);
+  assert.deepStrictEqual(g.li, [
+    'Diabetes (dm2) goes on to Insulin (ins): 60 of 100 patients (60%).',
+    'Diabetes (dm2) goes on to HbA1c (hba1c): 20 of 100 patients (20%).',
+    'Diabetes (dm2) then Insulin (ins) goes on to HbA1c (hba1c): 30 of 60 patients (50%).']);
+  const t = p.$('dc-graph').textContent.replace(/\s+/g, ' ');
+  assert.match(t, /No number is hidden in this graph\./); assert.match(t, /never a cause/); assert.ok(!/cause[sd]? by|because|leads to|drives/i.test(t.replace('never a cause', '')));
+});
+test('R2b: a hidden number is drawn at the smallest size and width, dashed, and said so; no share and no zero is invented', async () => {
+  const tree = { nodes: [gn(1, null, ['dm2'], 100), gn(2, 1, ['dm2', 'ins'], '<5'), gn(3, 1, ['dm2', 'hba1c'], null), gn(4, 2, ['dm2', 'ins', 'hba1c'], 8)] };
+  const { p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree } });
+  const g = gparts(p);
+  assert.deepStrictEqual(g.circles.map((c) => Number(c.attrs.r)).slice(1, 3), [8, 8]);     // the two hidden nodes (smallest size)
+  assert.deepStrictEqual(g.lines.map((l) => [Number(l.attrs['stroke-width']), l.attrs['stroke-dasharray']]), [[1, '4 3'], [1, '4 3'], [1, '4 3']]);
+  assert.strictEqual(g.li.length, 3); g.li.forEach((x) => { assert.match(x, /patients hidden \(a group is under 5\), so the share is not shown\./); assert.ok(!/\d+%|\b0 of|of 0/.test(x)); });
+  const t = p.$('dc-graph').textContent.replace(/\s+/g, ' ');
+  assert.match(t, /Counts under 5 patients are hidden\. A hidden pattern is drawn at the smallest size/);
+  assert.ok(g.circles.some((c) => c.children.some((k) => /patients hidden \(under 5\)/.test(k.textContent))));
+});
+test('R2b: no tree, no graph; a new run clears it; a tree with no edge says so; nothing is written as markup', async () => {
+  const none = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)] } });
+  assert.strictEqual(none.p.$('dc-graph').textContent, ''); assert.strictEqual(gparts(none.p).svg, undefined);
+  const one = await withResult({ cascade: { items: [], tree: { nodes: [gn(1, null, ['dm2'], 100)] } } });
+  assert.deepStrictEqual(gparts(one.p).li, ['No pattern in this run has a longer pattern after it.']);
+  const { p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree: GTREE } });
+  assert.ok(gparts(p).svg); p.$('dc-run').on.click(); await p.tick2(); assert.strictEqual(p.$('dc-graph').textContent, '');
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
 });
 

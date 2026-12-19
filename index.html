@@ -252,6 +252,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <p id="dc-cascade-line" role="status"></p>
 <p id="dc-numeric-line" role="status"></p>
 <div id="dc-cands" aria-live="polite"></div>
+<div id="dc-graph" aria-live="polite"></div>
 <div id="dc-evidence" aria-live="polite"></div>
 </section>
 <!-- END:discover -->
@@ -1911,6 +1912,55 @@ window.ElementData = (function () {
     return { layers: layers.map(function (l) { return l.map(function (g) { return g.id; }); }), nodes: layers.reduce(function (a, l) { return a.concat(l); }, []), edges: edges, max_patients: max };
   }
   /* END:cascade-graph */
+  // Row R2b: the drawing of graphOf (plan CS5 view 2). node size = patients, edge width = strength, arrowhead = order (step 1 then step 2), never a cause.
+  // A hidden number (\"<5\" or null) is drawn at the smallest size or width and said so. Every word goes in with textContent; the picture has role=\"img\" and a label, and a text list with one line per edge says the same.
+  var SVGNS = 'http://www.w3.org/2000/svg', GX = 220, GY = 64, GPAD = 40;
+  function svgEl(tag, attrs) {
+    var e = document.createElementNS ? document.createElementNS(SVGNS, tag) : document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function (k) { e.setAttribute(k, String(attrs[k])); });
+    return e;
+  }
+  function stepName(key) { var i = String(key).indexOf('|'); return i < 0 ? String(key) : nameOf({ system: String(key).slice(0, i), code: String(key).slice(i + 1) }); }
+  function nodeName(g) { return g.pattern.length ? g.pattern.map(stepName).join(' then ') : 'pattern ' + g.id; }
+  function nodeRadius(g, max) { return 8 + (g.patients !== null && max > 0 ? 20 * Math.sqrt(g.patients / max) : 0); }
+  function edgeWidth(e) { return 1 + (e.strength === null ? 0 : 7 * Math.min(1, e.strength)); }
+  function drawGraph(tree) {
+    var box = $('dc-graph'); box.textContent = '';
+    var g = graphOf(tree);
+    if (!g.nodes.length) return;
+    var byId = {}; g.nodes.forEach(function (n) { byId[n.id] = n; });
+    var anyHidden = g.nodes.some(function (n) { return n.hidden; }) || g.edges.some(function (e) { return e.strength === null; });
+    var sec = el('section'); sec.id = 'dc-graph-card'; sec.appendChild(el('h3', 'Cascade graph'));
+    sec.appendChild(el('p', 'Each circle is a pattern of steps; its size is the number of patients. A line goes from a pattern to the same pattern with one more step; its width is the share of the first pattern\'s patients who go on to that step, and the arrow shows the order. It shows order and counts only, never a cause.'));
+    var width = GPAD * 2 + (g.layers.length - 1) * GX + 160, most = g.layers.reduce(function (m, l) { return Math.max(m, l.length); }, 1), height = GPAD * 2 + (most - 1) * GY;
+    var label = 'Cascade graph: ' + g.nodes.length + ' patterns in ' + g.layers.length + ' layers of steps, ' + g.edges.length + ' links. The list below gives the same facts in words.';
+    var svg = svgEl('svg', { id: 'dc-graph-svg', role: 'img', 'aria-label': label, viewBox: '0 0 ' + width + ' ' + height, width: width, height: height });
+    var defs = svgEl('defs'), mk = svgEl('marker', { id: 'dc-arrow', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto-start-reverse' });
+    mk.appendChild(svgEl('path', { d: 'M 0 0 L 10 5 L 0 10 z', fill: 'currentColor' })); defs.appendChild(mk); svg.appendChild(defs);
+    var pos = {}; g.nodes.forEach(function (n) { pos[n.id] = { x: GPAD + n.layer * GX, y: GPAD + n.row * GY, r: nodeRadius(n, g.max_patients) }; });
+    g.edges.forEach(function (e) {
+      var a = pos[e.from], b = pos[e.to], line = svgEl('line', { x1: a.x + a.r, y1: a.y, x2: b.x - b.r - 4, y2: b.y, stroke: 'currentColor', 'stroke-width': edgeWidth(e), 'marker-end': 'url(#dc-arrow)', 'stroke-dasharray': e.strength === null ? '4 3' : 'none', 'class': 'dc-edge' });
+      var t = svgEl('title'); t.textContent = nodeName(byId[e.from]) + ' then ' + stepName(byId[e.to].pattern[byId[e.to].pattern.length - 1]) + ': ' + edgeText(e, byId); line.appendChild(t); svg.appendChild(line);
+    });
+    g.nodes.forEach(function (n) {
+      var p = pos[n.id], c = svgEl('circle', { cx: p.x, cy: p.y, r: p.r, fill: 'currentColor', 'fill-opacity': n.hidden ? 0.25 : 0.6, stroke: 'currentColor', 'class': 'dc-node' });
+      var t = svgEl('title'); t.textContent = nodeName(n) + ': ' + (n.hidden ? 'patients hidden (under 5)' : n.patients + ' patients'); c.appendChild(t); svg.appendChild(c);
+      var tx = svgEl('text', { x: p.x + p.r + 6, y: p.y + 4, 'font-size': 12, fill: 'currentColor' }); tx.textContent = stepName(n.pattern[n.pattern.length - 1] || n.id); svg.appendChild(tx);
+    });
+    var wrap = el('div'); wrap.style.overflowX = 'auto'; wrap.appendChild(svg); sec.appendChild(wrap);
+    sec.appendChild(el('h4', 'The same graph as a list'));
+    var ul = el('ul'); ul.id = 'dc-graph-list';
+    g.edges.forEach(function (e) { ul.appendChild(el('li', nodeName(byId[e.from]) + ' goes on to ' + stepName(byId[e.to].pattern[byId[e.to].pattern.length - 1]) + ': ' + edgeText(e, byId))); });
+    if (!g.edges.length) ul.appendChild(el('li', 'No pattern in this run has a longer pattern after it.'));
+    sec.appendChild(ul);
+    sec.appendChild(el('p', anyHidden ? 'Counts under 5 patients are hidden. A hidden pattern is drawn at the smallest size and a hidden share at the thinnest, dashed line; the drawing says nothing more about them.' : 'No number is hidden in this graph.'));
+    box.appendChild(sec);
+  }
+  function edgeText(e, byId) {
+    var a = byId[e.from], b = byId[e.to];
+    if (a.hidden || b.hidden || e.strength === null) return 'patients hidden (a group is under 5), so the share is not shown.';
+    return b.patients + ' of ' + a.patients + ' patients (' + Math.round(e.strength * 100) + '%).';
+  }
   function groupsOf(r) {
     var g = [], res = r && r.results ? r.results : {};
     if (res.association) g.push(['association', res.association.items.map(function (x) { return candidate(pairLabel(x, ' with '), x); })]);
@@ -2111,6 +2161,7 @@ window.ElementData = (function () {
   }
   function showCandidates(r) {
     var box = $('dc-cands'); box.textContent = ''; $('dc-evidence').textContent = '';
+    drawGraph(r && r.results && r.results.cascade ? r.results.cascade.tree : null);
     var groups = groupsOf(r), everyone = [];
     groups.forEach(function (pair) { pair[1].forEach(function (c) { c.kind = pair[0]; everyone.push(c); }); });
     saveAllBox(box, everyone);
@@ -2159,7 +2210,7 @@ window.ElementData = (function () {
   }
   function run() {
     var made = build(); if (made.errors.length || watcher) return;
-    var mine = ++asked; ranBody = made.body; window.discoverResult = null; $('dc-done').textContent = ''; $('dc-cascade-line').textContent = ''; $('dc-numeric-line').textContent = ''; $('dc-cands').textContent = ''; $('dc-evidence').textContent = ''; $('dc-run').disabled = true; $('dc-run-status').textContent = 'Starting...';
+    var mine = ++asked; ranBody = made.body; window.discoverResult = null; $('dc-done').textContent = ''; $('dc-cascade-line').textContent = ''; $('dc-numeric-line').textContent = ''; $('dc-cands').textContent = ''; $('dc-graph').textContent = ''; $('dc-evidence').textContent = ''; $('dc-run').disabled = true; $('dc-run-status').textContent = 'Starting...';
     fetch('/api/discover', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(made.body) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (a) {
