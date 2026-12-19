@@ -161,3 +161,12 @@ test('PF5a: a failed fetch is not cached, and cached JSON is read-only', async (
   assert.strictEqual(await ED.labs('b'), j);                          // now served from the cache
   assert.strictEqual(n, 2);
 });
+
+// Drill-down: click a dictionary row to list its case ids.
+test('the panel has a hidden case-id list with load more and close; rows are clickable and the list is written with textContent', () => {
+  for (const id of ['el-cases', 'el-cases-status', 'el-cases-list', 'el-cases-more', 'el-cases-close']) assert.ok(panel.includes(`id="${id}"`), id);
+  assert.match(panel, /id="el-cases"[^>]*hidden/);
+  assert.match(html, /\/api\/elements\/cases\?batch=/);
+  assert.match(html, /openCases\(batch, els\[i\]\)/);
+  assert.match(html, /td\.textContent = v;/);
+});

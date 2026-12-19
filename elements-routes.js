@@ -12,6 +12,7 @@ const { labScan, labEntries, SEED_NOTE } = require('./cce-flags');
 const { attach } = require('./perf');
 
 const LIMIT = 2000;   // dictionary rows per answer; `truncated` says when there are more
+const CASES_DEFAULT = 100, CASES_MAX = 500;   // case ids per page of the drill-down
 
 const BATCHES_SQL = `SELECT substr(c.relname, 5) AS batch FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = 'public' AND c.relkind = 'v' AND left(c.relname, 4) = 'cce_' ORDER BY c.relname COLLATE "C"`;
@@ -25,6 +26,22 @@ function dictionarySql(batch) {
 FROM cce_${batch} GROUP BY resource, system, code
 ORDER BY count DESC, resource COLLATE "C", system COLLATE "C", code COLLATE "C" LIMIT ${LIMIT + 1}`;
 }
+
+// Drill-down: the distinct case ids (patients) that have one element, in byte order so the pages are stable.
+// Owner's signed-in session only (elements.view is audited with its query string). One extra row is read to know whether there is a next page.
+function casesSql(batch) {
+  if (!validSuffix(batch)) throw new Error('Invalid batch id');
+  return `SELECT DISTINCT patient AS case_id FROM cce_${batch}
+WHERE resource = $1 AND system = $2 AND code = $3 AND NULLIF(btrim(patient), '') IS NOT NULL AND patient <> 'unknown'
+ORDER BY patient COLLATE "C" LIMIT $4::int OFFSET $5::int`;
+}
+const oneText = (v) => (typeof v === 'string' && v !== '' && v.length <= 500 ? v : null);
+const wholeNum = (v, dflt, min, max) => {
+  if (v === undefined) return dflt;
+  if (typeof v !== 'string' || !/^\d{1,9}$/.test(v)) return null;
+  const n = Number(v);
+  return n >= min && n <= max ? n : null;
+};
 
 function register(app, { getReadonly = () => null, logger = console } = {}) {
   const route = (path, handler) => app.get(path, async (req, res) => {
@@ -80,6 +97,19 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
     res.json({ success: true, batch, parts: ['dictionary'], elements: rows.slice(0, LIMIT), truncated: rows.length > LIMIT, ...when(null) });
   });
 
+  // Row: drill-down from one dictionary row to its case ids. Read-only pool, checked batch, codes travel as values.
+  route('/api/elements/cases', async (req, res, db) => {
+    const { resource, system, code } = req.query;
+    const limit = wholeNum(req.query.limit, CASES_DEFAULT, 1, CASES_MAX), offset = wholeNum(req.query.offset, 0, 0, 1e9);
+    if (!oneText(resource) || !oneText(system) || !oneText(code) || limit === null || offset === null) {
+      return res.status(400).json({ success: false, code: 'BAD_ELEMENT', error: `Give resource, system and code, and a limit from 1 to ${CASES_MAX}.` });
+    }
+    const batch = await checked(req, res, db);
+    if (!batch) return;
+    const { rows } = await res.locals.timed('cases', () => db.query(casesSql(batch), [resource, system, code, limit + 1, offset]));
+    res.json({ success: true, batch, resource, system, code, cases: rows.slice(0, limit).map((r) => r.case_id), offset, limit, has_more: rows.length > limit });
+  });
+
   // One entry per lab element: its flag counts and where each range came from. A screen joins it to the dictionary by system and code.
   route('/api/elements/labs', async (req, res, db) => {
     const batch = await checked(req, res, db);
@@ -98,4 +128,4 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
   });
 }
 
-module.exports = { LIMIT, BATCHES_SQL, dictionarySql, register };
+module.exports = { LIMIT, CASES_DEFAULT, CASES_MAX, BATCHES_SQL, dictionarySql, casesSql, register };

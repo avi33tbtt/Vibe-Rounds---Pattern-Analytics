@@ -226,3 +226,53 @@ test('PF9: PostgreSQL: the routes answer the same cached and live; a change make
     await pool.end();
   }
 });
+
+// Drill-down: case ids of one element.
+test('cases: bad input never reaches SQL; the element travels as values; pages say has_more', async () => {
+  const seen = [];
+  const db = { query: async (sql, params) => {
+    seen.push({ sql, params });
+    if (/pg_class/.test(sql)) return { rows: [{ batch: 'demo' }] };
+    return { rows: [{ case_id: 'p1' }, { case_id: 'p2' }, { case_id: 'p3' }] };
+  } };
+  await withApp(db, async (get) => {
+    const base = '/api/elements/cases?batch=demo&resource=Condition&system=urn%3At&code=x1';
+    assert.strictEqual((await get('/api/elements/cases?batch=demo&system=s&code=c')).status, 400);          // no resource
+    assert.strictEqual((await get(`${base}&limit=501`)).status, 400);
+    assert.strictEqual((await get(`${base}&limit=0`)).status, 400);
+    assert.strictEqual((await get(`${base}&offset=-1`)).status, 400);
+    assert.strictEqual((await get('/api/elements/cases?batch=x%3Bdrop&resource=R&system=s&code=c')).status, 400);
+    assert.strictEqual((await get('/api/elements/cases?batch=other&resource=R&system=s&code=c')).status, 404);
+    assert.ok(!seen.some((q) => /cce_x|cce_other/.test(q.sql)));
+    const r = await get(`${base}&limit=2&offset=4`);
+    assert.strictEqual(r.status, 200);
+    assert.deepStrictEqual([r.json.cases, r.json.has_more, r.json.offset, r.json.limit], [['p1', 'p2'], true, 4, 2]);
+    const q = seen[seen.length - 1];
+    assert.deepStrictEqual(q.params, ['Condition', 'urn:t', 'x1', 3, 4]);
+    assert.ok(!q.sql.includes('x1') && !q.sql.includes('urn:t'));
+  });
+});
+
+test('cases on PostgreSQL: distinct case ids of the clicked element only', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+  const { Client } = require('pg');
+  const batch = `casetest_${process.pid}`;
+  const db = new Client({ connectionString: url });
+  await db.connect();
+  try {
+    for (const sql of ddlFor(batch)) await db.query(sql);
+    const mk = (c) => JSON.stringify({ code: { coding: [{ system: 'urn:test', code: c }] }, onsetDateTime: '2020-01-02' });
+    for (const [id, patient, c] of [['c1', 'p2', 'x1'], ['c2', 'p1', 'x1'], ['c3', 'p1', 'x1'], ['c4', 'p3', 'y1']]) {
+      await db.query(`INSERT INTO fhir_diagnosis_${batch} (fhir_resource_id, patient_id, json_content) VALUES ($1, $2, $3)`, [id, patient, mk(c)]);
+    }
+    await db.query(viewSql(batch));
+    await withApp(db, async (get) => {
+      const r = (await get(`/api/elements/cases?batch=${batch}&resource=Condition&system=urn%3Atest&code=x1`)).json;
+      assert.deepStrictEqual([r.cases, r.has_more], [['p1', 'p2'], false]);
+    });
+  } finally {
+    await db.query(`DROP VIEW IF EXISTS cce_${batch}`);
+    const t = await db.query('SELECT tablename FROM pg_tables WHERE tablename LIKE $1', [`%${batch}`]);
+    for (const r of t.rows) await db.query(`DROP TABLE ${r.tablename} CASCADE`);
+    await db.end();
+  }
+});

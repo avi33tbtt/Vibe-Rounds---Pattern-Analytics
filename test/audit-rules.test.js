@@ -17,6 +17,7 @@ const TABLE = [
   ['GET', '/api/elements/batches', 'elements.view', 'data', null],
   ['GET', '/api/elements/labs', 'elements.view', 'data', null],
   ['GET', '/api/elements/missingness', 'elements.view', 'data', null],
+  ['GET', '/api/elements/cases', 'elements.view', 'data', null],
   ['POST', '/api/import/fhir', 'data.import', 'data', 'fhir'],
   ['POST', '/api/import', 'data.import', 'data', null],
   ['POST', '/api/cascade/test/start', 'cascade.test.start', 'pattern', null],

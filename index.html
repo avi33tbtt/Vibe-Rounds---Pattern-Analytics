@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>VibeRounds Pattern Analytics</title>
-<style>
+<style>tr.drill{cursor:pointer}tr.drill:hover,tr.drill:focus{outline:2px solid #888}
+
 :root { --bg:#fff; --fg:#1b1f24; --muted:#59636e; --line:#d0d7de; --accent:#0b5cad; --banner:#fff8c5; --bannerfg:#4d2d00; }
 @media (prefers-color-scheme: dark) { :root { --bg:#0f1318; --fg:#e6edf3; --muted:#9aa4af; --line:#30363d; --accent:#58a6ff; --banner:#3b2e00; --bannerfg:#f2e2a8; } }
 * { box-sizing: border-box; }
@@ -121,7 +122,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <!-- BEGIN:elements -->
 <section role="tabpanel" id="panel-elements" aria-labelledby="tab-elements" class="imp" hidden>
 <h2>Elements</h2>
-<p>Contextual element dictionary of one batch: counts only.</p>
+<p>Contextual element dictionary of one batch. Click a row to list the case ids that have that element.</p>
 <label for="el-batch">Batch</label>
 <select id="el-batch"></select>
 <button type="button" id="el-reload">Reload</button>
@@ -130,6 +131,13 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <p class="hint" id="el-note" hidden></p>
 <p class="hint" id="el-labs-status" role="status"></p>
 <div class="wide"><table><thead><tr><th>Resource</th><th>System</th><th>Code</th><th>Display</th><th>Count</th><th>Patients</th><th>Time kinds</th><th>Precision</th><th>Lab flags</th><th>Range source</th></tr></thead><tbody id="el-dict"></tbody></table></div>
+<section id="el-cases" aria-labelledby="el-cases-title" hidden>
+<h3 id="el-cases-title">Case ids</h3>
+<p id="el-cases-status" role="status"></p>
+<div class="wide"><table><thead><tr><th>#</th><th>Case id</th></tr></thead><tbody id="el-cases-list"></tbody></table></div>
+<button type="button" id="el-cases-more" hidden>Load more</button>
+<button type="button" id="el-cases-close">Close</button>
+</section>
 <h3>Missingness</h3>
 <p class="hint" id="el-miss-status" role="status"></p>
 <div class="wide"><table><thead><tr><th>Resource</th><th>Total</th><th>No time</th><th>No code</th><th>Numeric values</th><th>Numeric without unit</th></tr></thead><tbody id="el-miss"></tbody></table></div>
@@ -611,23 +619,53 @@ window.ElementData = (function () {
   var latest = 0;   // a slow answer for an earlier choice is dropped
   function read(r) { return r.ok ? r.json() : r.json().catch(function () { return {}; }).then(function (j) { return Promise.reject({ status: r.status, code: j.code, db: j.db_code }); }); }
   function why(e) { return e && e.status ? ' (HTTP ' + e.status + (e.code ? ', ' + e.code : '') + (e.db ? ', database code ' + e.db : '') + ')' : ''; }
-  function fill(id, rows) {
+  function fill(id, rows, onRow) {
     var body = document.getElementById(id);
     body.textContent = '';
-    rows.forEach(function (cells) {
+    rows.forEach(function (cells, i) {
       var tr = document.createElement('tr');
+      if (onRow) { tr.tabIndex = 0; tr.className = 'drill'; tr.title = 'Show case ids'; tr.addEventListener('click', function () { onRow(i); }); tr.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); onRow(i); } }); }
       cells.forEach(function (v) { var td = document.createElement('td'); td.textContent = v === null ? '' : v; tr.appendChild(td); });
       body.appendChild(tr);
     });
   }
   var note = document.getElementById('el-note');
   function tally(o) { return Object.keys(o || {}).sort().map(function (k) { return k + ' ' + o[k]; }).join(', '); }
+  // Drill-down: the case ids of the clicked element, 100 at a time. A newer click drops a slow answer for an older one.
+  var casesBox = document.getElementById('el-cases'), casesNote = document.getElementById('el-cases-status'), casesMore = document.getElementById('el-cases-more'), casesTitle = document.getElementById('el-cases-title');
+  var casesFor = null, casesShown = 0, casesTick = 0;
+  function casesUrl(b, e, offset) { return '/api/elements/cases?batch=' + encodeURIComponent(b) + '&resource=' + encodeURIComponent(e.resource) + '&system=' + encodeURIComponent(e.system) + '&code=' + encodeURIComponent(e.code) + '&offset=' + offset; }
+  function closeCases() { casesTick++; casesFor = null; casesBox.hidden = true; casesMore.hidden = true; fill('el-cases-list', []); casesNote.textContent = ''; }
+  function pageCases(first) {
+    var f = casesFor, mine = ++casesTick;
+    if (!f) return;
+    casesNote.textContent = 'Loading...'; casesMore.hidden = true;
+    fetch(casesUrl(f.batch, f.el, first ? 0 : casesShown), { credentials: 'same-origin' }).then(read).then(function (j) {
+      if (mine !== casesTick) return;
+      var rows = j.cases.map(function (c, i) { return [(first ? 0 : casesShown) + i + 1, c]; });
+      var body = document.getElementById('el-cases-list');
+      if (first) { casesShown = 0; body.textContent = ''; }
+      rows.forEach(function (cells) { var tr = document.createElement('tr'); cells.forEach(function (v) { var td = document.createElement('td'); td.textContent = v; tr.appendChild(td); }); body.appendChild(tr); });
+      casesShown += rows.length;
+      casesMore.hidden = !j.has_more;
+      casesNote.textContent = casesShown ? casesShown + ' case ids shown' + (j.has_more ? ' (more available)' : '') + '.' : 'No case ids for this element.';
+    }).catch(function (e) { if (mine === casesTick) casesNote.textContent = 'The case ids could not be read' + why(e) + '.'; });
+  }
+  function openCases(batch, e) {
+    casesFor = { batch: batch, el: e };
+    casesTitle.textContent = 'Case ids: ' + (e.display || e.code) + ' (' + e.resource + ', ' + e.code + ')';
+    casesBox.hidden = false; fill('el-cases-list', []);
+    pageCases(true);
+    if (casesBox.scrollIntoView) casesBox.scrollIntoView({ block: 'nearest' });
+  }
+  casesMore.addEventListener('click', function () { pageCases(false); });
+  document.getElementById('el-cases-close').addEventListener('click', closeCases);
   var labsNote = document.getElementById('el-labs-status'), missNote = document.getElementById('el-miss-status');
   // PF4: the dictionary is drawn as soon as it arrives. Lab flags and missingness are separate requests that fill in later,
   // each with its own "calculating" and error note, so a slow part never hides the rest.
   function show() {
     var mine = ++latest, batch = pick.value, els = [], labs = null, labsState = 'pending';
-    fill('el-dict', []); fill('el-miss', []); note.hidden = true; labsNote.textContent = ''; missNote.textContent = '';
+    closeCases(); fill('el-dict', []); fill('el-miss', []); note.hidden = true; labsNote.textContent = ''; missNote.textContent = '';
     if (!batch) return;
     status.textContent = 'Loading...';
     labsNote.textContent = 'Calculating lab flags...'; missNote.textContent = 'Calculating missingness...';
@@ -636,7 +674,7 @@ window.ElementData = (function () {
         var l = e.resource === 'Observation' ? (labsState === 'pending' ? 'calculating...' : labsState === 'failed' ? 'not available' : labs[e.system + '\n' + e.code]) : null;
         var flags = typeof l === 'string' ? l : l ? tally(l.flags) : '', ranges = typeof l === 'string' ? '' : l ? tally(l.range_sources) : '';
         return [e.resource, e.system, e.code, e.display, e.count, e.patients, e.time_kinds.join(', '), e.precisions.join(', '), flags, ranges];
-      }));
+      }), function (i) { openCases(batch, els[i]); });
     }
     ElementData.dictionary(batch).then(function (j) {
       if (mine !== latest) return;
