@@ -246,3 +246,4 @@
 | 2026-12-19 | O5b | pushed direct | O5b: run.js cascade mode param (demo mixed, in changed), resources to source.sequences, mode in result and stored params, 7 tests. Next: O5c. |
 | 2026-12-19 | O5c | pushed direct | O5c: discover-routes.js cascade kind (mode, no targets, groups refused for cascade-only), records NO_DRILLDOWN for cascade, 7 route tests. Next: O5d. |
 | 2026-12-19 | O5d | pushed direct | O5d: Discover tab cascade kind (demo values, mode select, optional gaps, summary line of counts), 4 UI tests, discover-ui tests 2 and 8 green again. Next: O6. |
+| 2026-12-19 | O6 | pushed direct | O6: miner-numeric.js (Pearson, Spearman on within-patient changes, units checked, cell rule and mask), 7 tests; SQL and run wiring split to O6b. Next: O6b. |
