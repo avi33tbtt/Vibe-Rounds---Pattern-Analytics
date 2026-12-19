@@ -150,3 +150,43 @@ test('D7a: a slow older answer never replaces a newer one, and Back cancels a pe
   assert.strictEqual(p.$('rg-head').hidden, true); assert.strictEqual(p.$('rg-page').hidden, true);
   assert.ok(['rg-page', 'rg-back', 'rg-head', 'rg-head-chips'].every((id) => panel.includes(`id="${id}"`)));
 });
+
+// ---- Row D7b: definition in words and version list ----
+const S1 = (c) => ({ system: 'http://snomed.info/sct', code: c });
+const V = (version, title, definition, more = {}) => ({ version, title, definition, definition_hash: 'abcdef0123456789'.replace('abcdef01', 'a1b2c3d' + version), created_by: 'sita@example.org', created_at: '2026-12-19T08:30:00.000Z', ...more });
+const SEQ = { kind: 'sequence', steps: [S1('A'), S1('B'), S1('C')], window: 365, max_gap_days: 90, scope: { require: [S1('DM')], age_min: 18, sex: 'female' }, parameters: { min_exposed: 20, q_max: 0.05 } };
+const ASSOC = { kind: 'association', a: S1('A'), b: S1('B'), scope: {}, parameters: {} };
+async function opened(pattern) {
+  const { p, open } = await listed(async () => ({ ok: true, j: { success: true, pattern } }));
+  open(); await tick(); return p;
+}
+const lines = (p) => p.$('rg-def').children.map((c) => c.text);
+test('D7b: the current version is shown in words, element names as coded, and nothing is added', async () => {
+  const p = await opened(FULL({ current_version: 2, versions: [V(1, 'first', ASSOC), V(2, 'A then B then C', SEQ)] }));
+  assert.strictEqual(p.$('rg-def-h').text, 'Definition of version 2 (current)');
+  assert.deepStrictEqual(lines(p), ['Kind: sequence.', 'Steps, in the order listed: 1. http://snomed.info/sct A; 2. http://snomed.info/sct B; 3. http://snomed.info/sct C.',
+    'Order rule: each step is looked for after the one before it, within the window.', 'Window: 365 days.', 'Longest gap between steps: 90 days.',
+    'Cohort: has all of http://snomed.info/sct DM, age from 18, sex female.', 'Settings: min exposed 20, q max 0.05.']);
+  assert.ok(!/cause|because|leads to|drives|risk|treat/i.test(lines(p).join(' ')), 'no cause or clinical wording is added');
+});
+test('D7b: the version list has number, title, who, when and a short hash, newest first; a click shows that version\'s definition', async () => {
+  const p = await opened(FULL({ current_version: 2, versions: [V(1, 'first <b>', ASSOC), V(2, 'second', SEQ)] }));
+  const rows = p.$('rg-versions').children;
+  assert.deepStrictEqual(rows[0].children.slice(0, 5).map((c) => c.text), ['v2 (current)', 'second', 'sita@example.org', '2026-12-19 08:30', 'a1b2c3d2']);
+  assert.deepStrictEqual(rows[1].children.slice(0, 5).map((c) => c.text), ['v1', 'first <b>', 'sita@example.org', '2026-12-19 08:30', 'a1b2c3d1']);
+  rows[1].children[5].children[0].on.click();
+  assert.strictEqual(p.$('rg-def-h').text, 'Definition of version 1');
+  assert.deepStrictEqual(lines(p).slice(0, 3), ['Kind: association.', 'Pair: http://snomed.info/sct A with http://snomed.info/sct B.', 'Order rule: none. An association has no order.']);
+  assert.strictEqual(lines(p).at(-2), 'Cohort: all patients.'); assert.strictEqual(lines(p).at(-1), 'Settings: none.');
+  rows[0].children[5].children[0].on.click(); assert.strictEqual(p.$('rg-def-h').text, 'Definition of version 2 (current)');
+});
+test('D7b: anomaly and temporal definitions are worded from their fields; a missing definition or version list says so', async () => {
+  const an = { kind: 'anomaly', mode: 'pair', elements: [S1('A'), S1('B')], scope: {}, parameters: {} };
+  let p = await opened(FULL({ current_version: 1, versions: [V(1, 't', an)] }));
+  assert.deepStrictEqual(lines(p).slice(0, 2), ['Kind: anomaly.', 'Mode: pair.']); assert.match(lines(p)[2], /^Elements: http:\/\/snomed\.info\/sct A; /);
+  p = await opened(FULL({ current_version: 1, versions: [V(1, 't', { kind: 'temporal', anchor: S1('A'), measure: S1('L'), pre_days: 30, post_days: 60, scope: {}, parameters: {} })] }));
+  assert.deepStrictEqual(lines(p).slice(1, 3).map((x) => x.replace(/http:\/\/snomed\.info\/sct /g, '')), ['Anchor: A. Measure: L.', 'Days before: 30. Days after: 60.']);
+  p = await opened(FULL({ current_version: 1, versions: [V(1, 't', null)] })); assert.deepStrictEqual(lines(p), ['No definition is stored for this version.']);
+  p = await opened(FULL({ current_version: 3, versions: [V(1, 't', ASSOC)] })); assert.strictEqual(p.$('rg-def-h').text, 'Definition'); assert.deepStrictEqual(lines(p), []);
+  assert.ok(['rg-def', 'rg-versions', 'rg-def-h'].every((id) => panel.includes(`id="${id}"`)));
+});

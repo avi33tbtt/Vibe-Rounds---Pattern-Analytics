@@ -251,7 +251,10 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <div id="rg-page" hidden>
 <p><button type="button" id="rg-back">Back to the list</button></p>
 <p id="rg-page-status" role="status"></p>
-<div id="rg-head" hidden><h3 id="rg-head-title"></h3><p id="rg-head-line"></p><p id="rg-head-chips"></p></div>
+<div id="rg-head" hidden><h3 id="rg-head-title"></h3><p id="rg-head-line"></p><p id="rg-head-chips"></p>
+<h4 id="rg-def-h">Definition</h4><ul id="rg-def"></ul>
+<h4 id="rg-ver-h">Versions</h4><div class="wide"><table><thead><tr><th>Version</th><th>Title</th><th>Saved by</th><th>When</th><th>Hash</th><th>Definition</th></tr></thead><tbody id="rg-versions"></tbody></table></div>
+</div>
 </div>
 </section>
 <!-- END:registry -->
@@ -1927,6 +1930,7 @@ window.ElementData = (function () {
 <script>
 // Row D6b: Registry tab, part 1a, the table. GET /api/patterns (registry.js listPatterns). Every word from the server goes in with textContent; nothing is stored in the browser.
 // Row D7a adds the pattern page shell: Open on a row reads GET /api/patterns/:id and shows the header (id, title, kind, current version, label) with the three status chips; Back to the list.
+// Row D7b adds the definition in words (only what the definition holds: element names as coded, no clinical meaning added) and the version list; a click on a version shows that version's definition.
 // Row D6c adds the three status chips. Row D6d adds the filters (title, kind, label) and paging (limit, offset); the label list comes from the server, so no status word is written in this page.
 (function () {
   'use strict';
@@ -1947,6 +1951,57 @@ window.ElementData = (function () {
       'Human: ' + words(HUMAN, h.state) + (h.state && h.state !== 'none' && h.current === false ? ' (older run)' : '')];
   }
   // Row D7a: the pattern page shell. A newer Open wins over a slower older one; a missing pattern, a refusal and an unreachable server are each explained.
+  // Row D7b: the definition in words and the version list. Every line comes from a field of the definition; nothing is explained, nothing is added. An unknown field is shown as it is.
+  var shownVersions = [];
+  function elText(e) { return e && typeof e === 'object' ? String(e.system) + ' ' + String(e.code) : String(e); }
+  function winText(w) { return typeof w === 'number' ? w + ' days' : String(w); }
+  function defWords(d) {
+    var out = [];
+    if (!d || typeof d !== 'object') return ['No definition is stored for this version.'];
+    out.push('Kind: ' + d.kind + '.');
+    if (d.kind === 'sequence') {
+      out.push('Steps, in the order listed: ' + (d.steps || []).map(function (e, i) { return (i + 1) + '. ' + elText(e); }).join('; ') + '.');
+      out.push('Order rule: each step is looked for after the one before it, within the window.');
+      if (d.window !== undefined) out.push('Window: ' + winText(d.window) + '.');
+      if (d.max_gap_days !== undefined) out.push('Longest gap between steps: ' + d.max_gap_days + ' days.');
+    } else if (d.kind === 'association') {
+      out.push('Pair: ' + elText(d.a) + ' with ' + elText(d.b) + '.');
+      out.push('Order rule: none. An association has no order.');
+      if (d.window !== undefined) out.push('Window: ' + winText(d.window) + '.');
+    } else if (d.kind === 'anomaly') {
+      out.push('Mode: ' + d.mode + '.');
+      if (d.elements) out.push('Elements: ' + d.elements.map(elText).join('; ') + '.');
+    } else if (d.kind === 'temporal') {
+      out.push('Anchor: ' + elText(d.anchor) + '. Measure: ' + elText(d.measure) + '.');
+      out.push('Days before: ' + d.pre_days + '. Days after: ' + d.post_days + '.');
+    }
+    var sc = d.scope || {}, cohort = [];
+    if (sc.require && sc.require.length) cohort.push('has all of ' + sc.require.map(elText).join('; '));
+    if (sc.age_min !== undefined) cohort.push('age from ' + sc.age_min); if (sc.age_max !== undefined) cohort.push('age up to ' + sc.age_max);
+    if (sc.sex !== undefined) cohort.push('sex ' + sc.sex);
+    out.push('Cohort: ' + (cohort.length ? cohort.join(', ') : 'all patients') + '.');
+    var ps = d.parameters || {};
+    out.push('Settings: ' + (Object.keys(ps).length ? Object.keys(ps).map(function (k) { return k.replace(/_/g, ' ') + ' ' + ps[k]; }).join(', ') : 'none') + '.');
+    return out;
+  }
+  function showDefinition(v, current) {
+    $('rg-def-h').textContent = 'Definition of version ' + v.version + (v.version === current ? ' (current)' : '');
+    var ul = $('rg-def'); ul.textContent = '';
+    defWords(v.definition).forEach(function (t) { var li = document.createElement('li'); li.textContent = t; ul.appendChild(li); });
+  }
+  function ts(x) { return typeof x === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(x) ? x.slice(0, 10) + ' ' + x.slice(11, 16) : (x ? String(x) : ''); }
+  function showVersions(p) {
+    var body = $('rg-versions'); body.textContent = ''; shownVersions = (p.versions || []).slice().sort(function (a, b) { return b.version - a.version; });
+    shownVersions.forEach(function (v) {
+      var tr = document.createElement('tr');
+      cell(tr, 'v' + v.version + (v.version === p.current_version ? ' (current)' : '')); cell(tr, v.title || ''); cell(tr, v.created_by || ''); cell(tr, ts(v.created_at));
+      cell(tr, typeof v.definition_hash === 'string' ? v.definition_hash.slice(0, 8) : '');
+      var td = document.createElement('td'), b = document.createElement('button'); b.type = 'button'; b.textContent = 'Show definition of v' + v.version;
+      b.addEventListener('click', function () { showDefinition(v, p.current_version); }); td.appendChild(b); tr.appendChild(td); body.appendChild(tr);
+    });
+    var cur = shownVersions.filter(function (v) { return v.version === p.current_version; })[0];
+    if (cur) showDefinition(cur, p.current_version); else { $('rg-def-h').textContent = 'Definition'; $('rg-def').textContent = ''; }
+  }
   var pageAsked = 0;
   function backToList() { pageAsked++; $('rg-page').hidden = true; $('rg-list-view').hidden = false; $('rg-head').hidden = true; }
   function openPattern(id) {
@@ -1964,6 +2019,7 @@ window.ElementData = (function () {
         $('rg-head-line').textContent = 'Kind: ' + (p.kind || '') + '. Current version: v' + p.current_version + '. Label: ' + (p.lifecycle && p.lifecycle.label ? p.lifecycle.label : 'no evidence run') + '.';
         var chips = $('rg-head-chips'), t = chipTexts(p); chips.textContent = '';
         ['stat', 'ai', 'human'].forEach(function (k, i) { chips.appendChild(chipSpan(k, t[i])); });
+        showVersions(p);
         $('rg-head').hidden = false;
       })
       .catch(function () { if (mine === pageAsked) $('rg-page-status').textContent = 'The server could not be reached.'; });
