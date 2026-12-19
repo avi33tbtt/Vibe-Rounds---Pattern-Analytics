@@ -436,7 +436,7 @@ async function runAnomaly(source, params, opts) {
 }
 
 const JOB_STEPS = Object.freeze(['start', 'discover', 'finish']);
-const GROUPS = Object.freeze({ association: ['association'], sequence: ['sequence'], temporal: ['temporal'], rate: ['rate'], anomaly: ['unexpected', 'rare', 'outlier'], cascade: ['cascade'] });
+const GROUPS = Object.freeze({ association: ['association'], sequence: ['sequence'], temporal: ['temporal'], numeric: ['numeric'], rate: ['rate'], anomaly: ['unexpected', 'rare', 'outlier'], cascade: ['cascade'] });
 const groupsOf = (kinds) => Object.keys(GROUPS).filter((g) => GROUPS[g].some((k) => kinds.includes(k)));
 const discoveryTotal = (params) => groupsOf(isObj(params) && Array.isArray(params.kinds) ? params.kinds : []).length + 2;   // start, one per group, finish
 
@@ -459,6 +459,7 @@ async function runDiscovery(job) {
       association: () => runAssociation(source, P.association, o('association')),
       sequence: () => runSequence(source, P.sequence, o('sequence')),
       temporal: () => runTemporal(source, P.temporal, o('temporal', { targets: T.temporal })),
+      numeric: () => runNumeric(source, P.numeric, o('numeric', { targets: T.numeric })),
       rate: () => runRates(source, P.rate, o('rate', { targets: T.rate })),
       anomaly: () => runAnomaly(source, Object.fromEntries(GROUPS.anomaly.filter((k) => P[k]).map((k) => [k, P[k]])), o('anomaly')),
       cascade: () => runCascade(source, P.cascade, o('cascade'))

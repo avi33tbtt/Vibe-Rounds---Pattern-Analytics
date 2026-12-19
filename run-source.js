@@ -9,6 +9,7 @@
 // kind 'value': target { lab } (an element { system, code }): per patient ONE number, the latest dated row of that lab with a number (a row in the run's unit first, so a mixed-unit patient is not counted as a mismatch for nothing; ties: later time text, then the smaller value). A row in another unit keeps its own unit (never converted) and patientOutliers counts it unit_mismatch.
 // kind 'interval': target { from, to } (two elements): per patient the days from the FIRST dated row of `from` to the FIRST dated row of `to` (as in miner-seq.js and miner-temporal.js). The value is null (counted no_value, never guessed) when a row is missing, a time is coarser than day, the two time kinds differ (PD-12) or `to` is before `from` (an interval is never negative). The unit is 'days'.
 // Every real patient of the batch is one item (patients with nothing to measure have value null). The ids are the patients' own ids: they go to patientOutliers INSIDE the job and the masked result shows none of them. They are not logged and not audited. The read is cut into BUCKETS patient buckets (one statement each, a yield between) so no statement scans everything at once; a patient is in one bucket only, so the pieces add up to the whole.
+// Row O6e: numeric(anchor, labA, labB, params) is the aggregate row of numericQuery (miner-numeric.js), ONE statement, whole numbers and correlations only.
 // Row O4e: the cascade source. sequences({ isCancelled, onProgress, scope, params, resources (row O5b: the types of the mode, miner-cascade.js modeResources) }) is buildSequences (miner-cascade.js: chunked, progress, cancel) over the batch; cascadeTable(hypothesis, { isCancelled }) is testBatchChunked (cascade-test.js) and gives the cascade-test result (patient rows stay inside the job); cascadeStrata(hypothesis, { isCancelled, mask }) loads the batch bucket by bucket and gives the cascade-strata.js stratify result. All reads are parameterised SELECTs on the read-only pool; a cancel throws code 'cancelled' (the runner of run.js knows it). Heavy: only inside a job.
 // Heavy work (TRACKER rule 10): one statement per pair, so a run's job calls these one after another with a yield between kinds, never inside a request.
 // Self-test: node run-source.js --selftest
@@ -19,6 +20,7 @@ const { dictionarySql, LIMIT } = require('./elements-routes');
 const A = require('./miner-assoc');
 const S = require('./miner-seq');
 const T = require('./miner-temporal');
+const N = require('./miner-numeric');
 
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const bad = (msg) => { const e = new Error(msg); e.code = 'invalid'; throw e; };
@@ -91,6 +93,7 @@ function makeRunSource(db, batch, opts) {
     seqCounts: async (pair, params) => S.seqCountsOf(await one(S.seqCountsQuery(batch, pair, params))),
     temporal: async (anchor, lab, params) => one(T.temporalQuery(batch, anchor, lab, params)),
     rates: async (anchor, event, params) => one(T.rateQuery(batch, anchor, event, params)),
+    numeric: async (anchor, labA, labB, params) => N.numericSummaryOf(await one(N.numericQuery(batch, anchor, labA, labB, params)), params),   // row O6e: ONE aggregate row, checked here and again by the runner
     async sequences(q) {
       const x = isObj(q) ? q : {};
       const stop = typeof x.isCancelled === 'function' ? x.isCancelled : undefined;
