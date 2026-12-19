@@ -24,11 +24,16 @@
 // Result { ok, status, stopped, reasons, n (eligible patients), min_patients, kept: [{ element, system, code, patients }], dropped, sequences, n_sequences, no_steps_patients, n_events, n_episodes, undated_events, coarse_episodes, coarse_events }.
 // sequences: one entry per patient with at least one step, each a list of steps { elements, t, t_precision }: NO patient id (nor any order by patient) is in it. It stays in the server's memory for the miner (O3); the owner-only result of the job shows counts, never these. A patient whose events all lack a usable day is counted in no_steps_patients.
 // Not ok: stopped (cancelled, nothing returned but the progress), or insufficient_data (too few patients, or no element has enough patients): then there are no sequences. Order of recording in this dataset, crude: never a cause (PD-9).
+// Row O3a: the plain reference matcher. holds(sequence, pattern, params) says whether ONE patient's steps (the shape buildSequences gives: [{ elements, t, t_precision }, ...] in time order) contain the pattern (a list of element names, 'system|code') in order:
+// each pattern element matches an element of a step, each next one in a LATER step (one step never matches twice, so A then A needs two steps; two elements of one step are at the same time, not in order). params (optional): min_gap_days (whole, 0 or more) and max_gap_days (whole, at least min_gap_days):
+// the whole days from one matched step to the next (day counts of cce-time.js diffDays; steps made by episodeSequence are day precision or finer, anything coarser is refused). No gap parameter: any later step does.
+// With a maximum gap the EARLIEST match is not enough (an early match can break the gap while a later one holds), so every step where each pattern prefix can end is tracked (dynamic programming over the steps, not a guess); endPositions(sequence, pattern, params) gives those step numbers for the whole pattern, holds is endPositions non-empty.
+// The miner (O3b, O3c) is checked against this. Order of recording in this dataset: an association in time, never a cause (PD-9). Pure: no database, no patient data.
 // Self-test: node miner-cascade.js --selftest
 'use strict';
 
 const CT = require('./cascade-time');
-const { compare, parseTime } = require('./cce-time');
+const { compare, parseTime, diffDays } = require('./cce-time');
 
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const whole = (x, lo) => Number.isInteger(x) && x >= lo;
@@ -208,7 +213,38 @@ async function buildSequences(db, batch, params, opts) {
   return { ok: true, status: null, stopped: false, reasons: [], n: keep.n, min_patients: keep.min_patients, kept: keep.kept, dropped: keep.dropped, sequences: r.sequences, n_sequences: r.sequences.length, ...Object.fromEntries(SUMS.map((k) => [k, r[k]])) };
 }
 
-module.exports = { buildSequences, episodeSequence, sequenceRowsQuery, rowsByPatient, elementPatientCountsQuery, elementCountsOf, elementPatientCounts, keepFrequent };
+function gapRules(params) {
+  const p = isObj(params) ? params : {};
+  if (p.min_gap_days !== undefined && !whole(p.min_gap_days, 0)) bad('params.min_gap_days must be a whole number, 0 or more');
+  if (p.max_gap_days !== undefined && !whole(p.max_gap_days, 0)) bad('params.max_gap_days must be a whole number, 0 or more');
+  if (p.max_gap_days !== undefined && p.min_gap_days !== undefined && p.max_gap_days < p.min_gap_days) bad('params.max_gap_days must not be below min_gap_days');
+  return { min: p.min_gap_days === undefined ? 0 : p.min_gap_days, max: p.max_gap_days === undefined ? Infinity : p.max_gap_days, any: p.min_gap_days === undefined && p.max_gap_days === undefined };
+}
+
+function endPositions(sequence, pattern, params) {
+  if (!Array.isArray(sequence)) bad('sequence must be a list of steps');
+  if (!Array.isArray(pattern) || pattern.length < 1 || pattern.some((e) => typeof e !== 'string' || e === '')) bad('pattern must be a non-empty list of element names');
+  const g = gapRules(params);
+  sequence.forEach((st, i) => {
+    if (!isObj(st) || !Array.isArray(st.elements) || st.elements.length < 1 || typeof st.t !== 'string') bad(`sequence[${i}] must be { elements, t, t_precision }`);
+    if (i > 0 && compare(sequence[i - 1], st) !== 'before') bad(`sequence[${i}] must be later than the step before it`);
+  });
+  const gap = (i, j) => { const d = diffDays(sequence[i], sequence[j]); if (d === null) bad('step times must be day precision or finer'); return d; };
+  let ends = sequence.map((st, i) => i).filter((i) => sequence[i].elements.includes(pattern[0]));
+  for (let k = 1; k < pattern.length && ends.length; k++) {
+    const next = [];
+    for (let j = 0; j < sequence.length; j++) {
+      if (!sequence[j].elements.includes(pattern[k])) continue;
+      if (ends.some((i) => i < j && (g.any || (gap(i, j) >= g.min && gap(i, j) <= g.max)))) next.push(j);
+    }
+    ends = next;
+  }
+  return ends;
+}
+
+const holds = (sequence, pattern, params) => endPositions(sequence, pattern, params).length > 0;
+
+module.exports = { holds, endPositions, buildSequences, episodeSequence, sequenceRowsQuery, rowsByPatient, elementPatientCountsQuery, elementCountsOf, elementPatientCounts, keepFrequent };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -222,5 +258,8 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.deepStrictEqual([kf.kept.map((k) => k.element), kf.dropped, kf.min_patients], [['S|a'], 2, 5]);
   const g = rowsByPatient([{ patient: 'p2', system: 'S', code: 'a', t: '2020-01-01', t_precision: 'day', resource: 'Observation' }, { patient: 'p1', system: 'S', code: 'b', t: null }, { patient: 'unknown', system: 'S', code: 'a' }]);
   assert.deepStrictEqual([g.n_patients, g.n_events, g.patients[0][0].element, JSON.stringify(g).includes('p1')], [2, 2, 'S|b', false]);
+  const S = (d, ...e) => ({ elements: e, t: `2020-01-${String(d).padStart(2, '0')}`, t_precision: 'day' });
+  assert.ok(holds([S(1, 'a'), S(5, 'b')], ['a', 'b']) && !holds([S(1, 'a', 'b')], ['a', 'b']) && !holds([S(1, 'b'), S(5, 'a')], ['a', 'b']));
+  assert.ok(holds([S(1, 'a'), S(2, 'b'), S(20, 'b'), S(25, 'c')], ['a', 'b', 'c'], { max_gap_days: 10 }) === false && holds([S(1, 'a'), S(2, 'b'), S(20, 'b'), S(25, 'c')], ['a', 'b', 'c'], { max_gap_days: 19 }));
   console.log('miner-cascade self-test ok');
 }

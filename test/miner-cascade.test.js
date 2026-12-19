@@ -298,3 +298,57 @@ test('O2d on PostgreSQL: the same planted fixture, 1 bucket and 4 buckets give t
     assert.deepStrictEqual([four.n_events, four.undated_events, four.coarse_episodes], [24, 2, 1]);
   } finally { await pool.query('DROP TABLE IF EXISTS cce_o2dtest').catch(() => {}); await pool.end(); }
 });
+
+// ---- O3a: holds, the reference matcher ----
+const { holds, endPositions } = require('../miner-cascade');
+const D = (n) => { const d = new Date(Date.UTC(2020, 0, 1) + (n - 1) * 86400000); return d.toISOString().slice(0, 10); };   // day 1 = 2020-01-01
+const St = (day, ...elements) => ({ elements, t: D(day), t_precision: 'day' });
+
+test('O3a holds: order, not at the same time, repeats need two steps', () => {
+  assert.ok(holds([St(1, 'a'), St(5, 'b')], ['a', 'b']));
+  assert.ok(!holds([St(1, 'b'), St(5, 'a')], ['a', 'b']));          // wrong order
+  assert.ok(!holds([St(1, 'a', 'b')], ['a', 'b']) && !holds([St(1, 'a', 'b')], ['b', 'a']));   // one step is one time: neither order
+  assert.ok(!holds([St(1, 'a')], ['a', 'a']) && holds([St(1, 'a'), St(9, 'a')], ['a', 'a']));
+  assert.ok(holds([St(1, 'a'), St(5, 'x'), St(9, 'b'), St(20, 'c')], ['a', 'b', 'c']));          // other steps in between are fine
+  assert.ok(holds([St(3, 'a', 'z')], ['a']) && !holds([], ['a']) && !holds([St(1, 'x')], ['a']));
+});
+
+test('O3a holds: a maximum gap, and a late match after an early one that broke the gap', () => {
+  const P = ['a', 'b'];
+  assert.ok(holds([St(1, 'a'), St(31, 'b')], P, { max_gap_days: 30 }) && !holds([St(1, 'a'), St(32, 'b')], P, { max_gap_days: 30 }));   // inclusive
+  assert.ok(holds([St(1, 'a'), St(100, 'a'), St(110, 'b')], P, { max_gap_days: 30 }));          // the first a is too far, the second holds
+  // the earliest b is not the one that works: a(1) b(5) b(30) c(60), gap 35
+  const seq = [St(1, 'a'), St(5, 'b'), St(30, 'b'), St(60, 'c')];
+  assert.ok(holds(seq, ['a', 'b', 'c'], { max_gap_days: 35 }));
+  assert.ok(!holds(seq, ['a', 'b', 'c'], { max_gap_days: 29 }));                                 // b(30) to c(60) is 30 days
+  assert.ok(!holds([St(1, 'a'), St(5, 'b'), St(50, 'b'), St(80, 'c')], ['a', 'b', 'c'], { max_gap_days: 35 }));   // every route breaks the gap somewhere
+});
+
+test('O3a holds: a minimum gap, and instants on one day (gap 0)', () => {
+  assert.ok(!holds([St(1, 'a'), St(5, 'b')], ['a', 'b'], { min_gap_days: 7 }) && holds([St(1, 'a'), St(10, 'b')], ['a', 'b'], { min_gap_days: 7 }));
+  assert.ok(holds([St(1, 'a'), St(10, 'b')], ['a', 'b'], { min_gap_days: 9, max_gap_days: 9 }));
+  const inst = (t, e) => ({ elements: [e], t, t_precision: 'instant' });
+  const same = [inst('2020-03-01T10:00:00Z', 'a'), inst('2020-03-01T12:00:00Z', 'b')];
+  assert.ok(holds(same, ['a', 'b']) && holds(same, ['a', 'b'], { max_gap_days: 0 }) && !holds(same, ['a', 'b'], { min_gap_days: 1 }));
+});
+
+test('O3a endPositions: every step where the whole pattern can end', () => {
+  const seq = [St(1, 'a'), St(5, 'b'), St(30, 'b'), St(60, 'c')];
+  assert.deepStrictEqual(endPositions(seq, ['a', 'b']), [1, 2]);
+  assert.deepStrictEqual(endPositions(seq, ['a', 'b'], { max_gap_days: 10 }), [1]);   // b(30) is 29 days after a
+  assert.deepStrictEqual(endPositions(seq, ['a', 'b', 'c']), [3]);
+  assert.deepStrictEqual(endPositions(seq, ['c', 'a']), []);
+});
+
+test('O3a holds: bad input is refused, not guessed', () => {
+  assert.throws(() => holds('x', ['a']), /list of steps/);
+  assert.throws(() => holds([St(1, 'a')], []), /pattern/);
+  assert.throws(() => holds([St(1, 'a')], ['a', '']), /pattern/);
+  assert.throws(() => holds([{ elements: [], t: D(1) }], ['a']), /sequence\[0\]/);
+  assert.throws(() => holds([St(5, 'a'), St(1, 'b')], ['a']), /later than/);
+  assert.throws(() => holds([St(1, 'a'), St(1, 'b')], ['a']), /later than/);   // same day, same precision: one step, not two
+  assert.throws(() => holds([St(1, 'a')], ['a'], { max_gap_days: -1 }), /max_gap_days/);
+  assert.throws(() => holds([St(1, 'a')], ['a'], { min_gap_days: 1.5 }), /min_gap_days/);
+  assert.throws(() => holds([St(1, 'a')], ['a'], { min_gap_days: 5, max_gap_days: 2 }), /not be below/);
+  assert.throws(() => holds([{ elements: ['a'], t: '2020-01-01', t_precision: 'month' }, St(40, 'b')], ['a', 'b'], { max_gap_days: 9 }), /day precision/);
+});
