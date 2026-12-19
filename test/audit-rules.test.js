@@ -30,6 +30,8 @@ const TABLE = [
   ['POST', '/api/revalidate', 'pattern.revalidate', 'pattern', null],
   ['POST', '/api/patterns', 'pattern.save', 'pattern', null],
   ['POST', '/api/patterns/', 'pattern.save', 'pattern', null],
+  ['GET', '/api/patterns', 'pattern.list', 'pattern', null],
+  ['GET', '/api/patterns/PAT-000001', 'pattern.view', 'pattern', 'PAT-000001'],
   ['POST', '/api/patterns/PAT-1/ai-preview', 'pattern.review.ai', 'external', 'PAT-1'],
   ['POST', '/api/patterns/PAT-1/ai-result', 'pattern.review.ai', 'pattern', 'PAT-1'],
   ['POST', '/api/patterns/PAT-1/human-review', 'pattern.review.human', 'pattern', 'PAT-1'],
@@ -59,7 +61,7 @@ test('every action the row names has a rule', () => {
 });
 
 test('reads that are not exports are not audited by a rule, and cohort routes are gone', () => {
-  for (const [m, p] of [['GET', '/api/patterns'], ['GET', '/api/patterns/PAT-1'], ['GET', '/api/relations'], ['GET', '/api/external-evals'],
+  for (const [m, p] of [['GET', '/api/relations'], ['GET', '/api/external-evals'],
     ['POST', '/api/import-fhir'], ['DELETE', '/api/batches/b1'], ['POST', '/api/pbuilder/run'], ['POST', '/api/analytics/custom/run'], ['POST', '/api/patterns/PAT-1/status'], ['POST', '/api/market/install'], ['GET', '/api/explorer/patient']]) {
     assert.strictEqual(classify(m, p), null, `${m} ${p}`);
   }

@@ -60,6 +60,7 @@ function createApp({ auditStore, authStore, getPool = () => null, env = process.
   require('./discover-routes').registerRuns(app, { getPool, logger });   // GET /api/runs, GET /api/runs/:id (row C12d)
   require('./jobs-routes').register(app, { logger });
   require('./populations-routes').register(app, { getReadonly: () => app.locals.readonly, getPool, logger });
+  require('./patterns-routes').register(app, { getPool, logger });      // POST/GET /api/patterns, GET /api/patterns/:id (row D4)
   require('./human-review-routes').register(app, { getPool, logger });   // POST /api/patterns/:id/human-review (row F2)
   require('./ai-review-routes').register(app, { getPool, logger });      // POST /api/patterns/:id/ai-preview (row E2c)
   // initDatabase() calls `ready()` once the pool exists (creates the sign-in and audit tables and the first admin).

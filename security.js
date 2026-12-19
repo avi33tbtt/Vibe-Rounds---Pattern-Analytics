@@ -691,7 +691,9 @@ const RULES = [
   ['GET',    /^\/api\/runs\/?$/, 'run.list', 'pattern', { throttle: 30000 }],                       // row C12d: the count only (req.auditDetails), never the parameters
   ['GET',    /^\/api\/runs\/([^/]+)$/, 'run.view', 'pattern', { throttle: 30000 }],                // row C12d: the run id is the target; finished flag only
   ['POST',   /^\/api\/revalidate(?:\/.*)?$/, 'pattern.revalidate', 'pattern'],
-  ['POST',   /^\/api\/patterns\/?$/, 'pattern.save', 'pattern'],
+  ['POST',   /^\/api\/patterns\/?$/, 'pattern.save', 'pattern'],                                   // row D4: pattern id, version and evidence id only (req.auditDetails)
+  ['GET',    /^\/api\/patterns\/?$/, 'pattern.list', 'pattern', { throttle: 30000 }],               // row D4: counts only
+  ['GET',    /^\/api\/patterns\/(PAT-[0-9]+)$/, 'pattern.view', 'pattern', { throttle: 30000 }],    // row D4: the pattern id is the target
   ['POST',   /^\/api\/patterns\/([^/]+)\/ai-preview$/, 'pattern.review.ai', 'external'],           // aggregate pattern data is prepared for a model (PD-13); the path tells preview from result
   ['POST',   /^\/api\/patterns\/([^/]+)\/ai-result$/, 'pattern.review.ai', 'pattern'],
   ['POST',   /^\/api\/patterns\/([^/]+)\/human-review$/, 'pattern.review.human', 'pattern'],
@@ -965,7 +967,7 @@ module.exports.selftest = () => {
       ['POST', '/api/patterns/PAT-1/ai-result', 'pattern.review.ai'], ['POST', '/api/patterns/PAT-1/human-review', 'pattern.review.human'], ['POST', '/api/relations', 'relation.change'],
       ['POST', '/api/packages', 'package.export'], ['POST', '/api/packages/cases', 'package.export.cases'], ['POST', '/api/external-evals', 'eval.record']]) assert.strictEqual(classify(m, p).action, action, m + ' ' + p);
     assert.strictEqual(classify('DELETE', '/api/relations/my%20rel').target, 'my rel');
-    assert.strictEqual(classify('GET', '/api/hello'), null); assert.strictEqual(classify('GET', '/api/patterns'), null);
+    assert.strictEqual(classify('GET', '/api/hello'), null); assert.strictEqual(classify('GET', '/api/patterns').action, 'pattern.list'); assert.strictEqual(classify('GET', '/api/patterns/PAT-000001').action, 'pattern.view');
     assert.ok(classify('GET', '/api/packages/cases').ignore, 'a case package listing is not an export');
     assert.deepStrictEqual(CAPTURE, {}, 'no per-rule capture: counts and ids only');
     const n1 = normalize({ ts: 't', action: 'x', outcome: 'success', details: { z: 1, a: 'x\u0000y' } });

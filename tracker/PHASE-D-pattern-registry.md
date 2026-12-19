@@ -4,7 +4,6 @@ Status: **OPEN** (flagship, §17, 2026-12-18). Rules: `TRACKER.md`. Ref files: `
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| D4 | D3, C12 | S | Routes `POST/GET /api/patterns`; permission, audit, test | TODO |  | §10 |  |
 | D5 | D4, C14 | S | "Save as Draft" and "save all that pass" in Discover | TODO |  | §8 |  |
 | D6 | D4 | M | Registry tab part 1: table, filters, status chips (three statuses side by side, not merged) | TODO |  | §8 |  |
 | D7 | D6 | M | Registry tab part 2: pattern page (definition, evidence runs, version list) | TODO |  | §8 |  |

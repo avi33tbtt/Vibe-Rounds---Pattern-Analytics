@@ -37,7 +37,7 @@ test('GET / serves the page with all eleven sections and matching markers', asyn
 });
 
 test('no data routes exist yet', async () => {
-  for (const p of ['/api/patterns', '/api/discover']) {   // /api/runs exists since row C12d
+  for (const p of ['/api/discover', '/api/relations']) {   // /api/runs exists since row C12d, /api/patterns since row D4
     assert.strictEqual((await fetch(base + p)).status, 404, p);
   }
 });
