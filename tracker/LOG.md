@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | O3c | pushed direct | O3c: miner-cascade.js prefixSpan min_gap_days and max_gap_days (every end position kept), equals holds patient by patient, 8 tests. Next: O3d. |
 | 2026-12-19 | O3b | pushed direct | O3b: miner-cascade.js prefixSpan (distinct patients, min 5, max_length, pruning, repeats), 8 tests incl. exhaustive check against holds. Next: O3c. |
 | 2026-12-19 | O3a | pushed direct | O3a: miner-cascade.js holds and endPositions, the reference matcher (order, min and max gap, every end position tracked), 5 tests. Next: O3b. |
 | 2026-12-19 | O3 | pushed direct | Tracker only: O3 split into O3a (holds, reference matcher), O3b (prefixSpan, order), O3c (gap rules), O3d (cascadeTree, planted test). Next: O3a. |
@@ -12,4 +13,3 @@
 | 2026-12-19 | O2 | pushed direct | Tracker only: O2 split into O2a (episode steps per patient), O2b (frequent elements), O2c (rows per bucket), O2d (buildSequences, chunked). Next: O2a. |
 | 2026-12-19 | O1b | pushed direct | O1b: SQL counts of the six outcomes of one pair (miner-seq.js), 6 tests, checked on PostgreSQL against followOutcome in 6 windows. Next: O2 (M, split first). |
 | 2026-12-19 | O1 | pushed direct | O1 (windows, six follow-up outcomes, masked outcomeTable in miner-seq.js; SQL counts split to O1b). Also: Discover shows pairs n of N inside a group (was stuck at 1 of 3). 5 tests. Next: O1b. |
-| 2026-12-19 | G4 | pushed direct | Revalidate tab: pick batch and patterns, job with progress, comparison of earlier and new run as saved, skipped list, Re-decide link to Review. 8 UI tests. Phase G done. Next: O1. |

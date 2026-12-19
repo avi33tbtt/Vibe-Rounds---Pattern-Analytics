@@ -417,3 +417,79 @@ test('O3b: bad input is refused', () => {
   assert.throws(() => prefixSpan([[{ elements: [''] }]], { min_patients: 5, max_length: 3 }), /sequences\[0\]\[0\]/);
   assert.throws(() => prefixSpan([[{ elements: 'a' }]], { min_patients: 5, max_length: 3 }), /element names/);
 });
+
+// ---- O3c: prefixSpan with min_gap_days and max_gap_days ----
+const countHolds = (seqs, pt, gp) => seqs.filter((sq) => holds(sq, pt, gp)).length;
+
+test('O3c: a late match after a broken early one still counts (every end position is kept)', () => {
+  // a at day 1, b at day 2 and day 20, c at day 25: with max gap 10 the early b breaks (2 to 25 is 23 days), the late b holds (20 to 25 is 5)
+  const seq = [St(1, 'a'), St(2, 'b'), St(20, 'b'), St(25, 'c')];
+  const seqs = rep(6, () => seq);
+  const g = { max_gap_days: 19 };
+  const r = prefixSpan(seqs, { min_patients: 5, max_length: 3, ...g });
+  assert.ok(show(r).includes('a>b:6') && show(r).includes('b>c:6'));
+  // earliest-end only would pick the b of day 2 (23 days from c) and lose the pattern; the b of day 20 is 19 days from a and 5 from c
+  assert.strictEqual(countHolds(seqs, ['a', 'b', 'c'], g), 6);
+  assert.ok(show(r).includes('a>b>c:6'));
+  assert.ok(!show(prefixSpan(seqs, { min_patients: 5, max_length: 3, max_gap_days: 18 })).includes('a>b>c:6'));   // 18: day 1 to the late b is 19, too far
+});
+
+test('O3c: the same fixture with a gap that breaks every match gives no cascade', () => {
+  const seqs = rep(6, () => [St(1, 'a'), St(2, 'b'), St(20, 'b'), St(25, 'c')]);
+  const r = prefixSpan(seqs, { min_patients: 5, max_length: 3, max_gap_days: 3 });
+  assert.deepStrictEqual(show(r).filter((x) => x.includes('>')), ['a>b:6']);   // a to the early b (1 day); no b>c (5 days from day 20), no a>c (24 days)
+  assert.strictEqual(countHolds(seqs, ['a', 'b', 'c'], { max_gap_days: 3 }), 0);
+});
+
+test('O3c: min_gap_days drops pairs that are too close; equal times are one step, never a pair', () => {
+  const near = rep(6, () => [St(1, 'a'), St(3, 'b')]), far = rep(6, () => [St(1, 'a'), St(40, 'b')]);
+  const r = prefixSpan([...near, ...far], { min_patients: 5, max_length: 2, min_gap_days: 10 });
+  assert.deepStrictEqual([show(r).filter((x) => x.includes('>')), r.min_gap_days, r.max_gap_days], [['a>b:6'], 10, null]);
+  const same = rep(6, () => [St(1, 'a', 'b')]);   // a and b on one day: one step
+  assert.deepStrictEqual(show(prefixSpan(same, { min_patients: 5, max_length: 2, min_gap_days: 0, max_gap_days: 30 })), ['a:6', 'b:6']);
+  const edge = rep(6, () => [St(1, 'a'), St(11, 'b')]);   // exactly 10 days: both limits are inclusive
+  assert.deepStrictEqual(show(prefixSpan(edge, { min_patients: 5, max_length: 2, min_gap_days: 10, max_gap_days: 10 })).filter((x) => x.includes('>')), ['a>b:6']);
+  assert.deepStrictEqual(show(prefixSpan(edge, { min_patients: 5, max_length: 2, min_gap_days: 11 })).filter((x) => x.includes('>')), []);
+});
+
+test('O3c: no gap parameter gives the O3b answer and no gap fields in the result', () => {
+  const seqs = [...rep(8, () => [T('a'), T('b'), T('c')]), ...rep(2, () => [T('b'), T('a')])];
+  const r = prefixSpan(seqs, { min_patients: 5, max_length: 3 });
+  assert.ok(!('min_gap_days' in r) && !('max_gap_days' in r));
+  assert.deepStrictEqual(show(r), ['a:10', 'b:10', 'c:8', 'a>b:8', 'a>c:8', 'b>c:8', 'a>b>c:8']);
+});
+
+test('O3c: checked against holds with gaps on pseudo-random patients: every pattern, patient by patient', () => {
+  let seed = 987; const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };
+  const ALPHA = ['a', 'b', 'c', 'd'];
+  const mk = () => rep(90, () => { let day = 1; return rep(rnd(7), () => { day += 1 + rnd(9); return St(day, ...new Set(rep(1 + rnd(2), () => ALPHA[rnd(4)]))); }); });
+  for (const gp of [{ max_gap_days: 6 }, { min_gap_days: 4 }, { min_gap_days: 3, max_gap_days: 9 }, { max_gap_days: 0 }, { min_gap_days: 0, max_gap_days: 25 }]) {
+    const seqs = mk(), min = 5;
+    const r = prefixSpan(seqs, { min_patients: min, max_length: 3, ...gp });
+    const all = [];
+    const gen = (prefix) => { if (prefix.length) all.push(prefix); if (prefix.length < 3) for (const e of ALPHA) gen([...prefix, e]); };
+    gen([]);
+    const want = all.map((pt) => [pt.join('>'), countHolds(seqs, pt, gp)]).filter((x) => x[1] >= min).sort();
+    assert.deepStrictEqual(r.patterns.map((x) => [x.pattern.join('>'), x.patients]).sort(), want, JSON.stringify(gp));
+  }
+  // the fixture must be rich: a gap run with length 3 patterns
+  const rich = prefixSpan(mk(), { min_patients: 5, max_length: 3, max_gap_days: 12 });
+  assert.ok(rich.patterns.some((x) => x.length === 3));
+});
+
+test('O3c: the same patients in any order give the same answer with a gap', () => {
+  const seqs = [...rep(6, () => [St(1, 'a'), St(4, 'b'), St(30, 'c')]), ...rep(6, () => [St(2, 'b'), St(9, 'a')])];
+  const gp = { min_patients: 5, max_length: 3, min_gap_days: 1, max_gap_days: 10 };
+  assert.deepStrictEqual(prefixSpan(seqs, gp), prefixSpan([...seqs].reverse(), gp));
+});
+
+test('O3c: bad gap input and unusable times are refused, not guessed', () => {
+  const ok = { min_patients: 5, max_length: 3 };
+  assert.throws(() => prefixSpan([], { ...ok, max_gap_days: -1 }), /max_gap_days/);
+  assert.throws(() => prefixSpan([], { ...ok, min_gap_days: 1.5 }), /min_gap_days/);
+  assert.throws(() => prefixSpan([], { ...ok, min_gap_days: 5, max_gap_days: 2 }), /not be below/);
+  assert.throws(() => prefixSpan([[T('a')]], { ...ok, max_gap_days: 5 }), /time t/);   // no time, a gap asked for
+  assert.throws(() => prefixSpan([[St(5, 'a'), St(1, 'b')]], { ...ok, max_gap_days: 5 }), /later than/);
+  const coarse = rep(6, () => [{ elements: ['a'], t: '2020-01-01', t_precision: 'month' }, St(40, 'b')]);
+  assert.throws(() => prefixSpan(coarse, { ...ok, max_gap_days: 9 }), /day precision/);
+});

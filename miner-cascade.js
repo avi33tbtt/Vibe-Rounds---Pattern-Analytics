@@ -34,6 +34,8 @@
 // the same rule as keepFrequent; elements repeat (A then A is allowed, it needs two steps); two elements of one step are at the same time and never form an ordered pattern. Order only here: no gap rules yet (O3c), so the earliest end of a pattern is enough.
 // Result { patterns: [{ pattern: ['system|code', ...], length, patients }], n (patients), min_patients (the one used), max_length }, ordered by length, then most patients, then name: the same input in any order gives the same answer. Length 1 patterns are the single elements; a cascade is length 2 or more.
 // Checked against holds (O3a) in the tests: every pattern's patients equal the holds count, and no pattern over the minimum is missing. These count order of recording in this dataset, crude: support is not a risk and not a cause (PD-9).
+// Row O3c: prefixSpan also takes params.min_gap_days and params.max_gap_days (the same rules and checks as holds, O3a: whole days from one matched step to the next, day precision or finer). With a gap the EARLIEST end of a pattern is not enough, so the projection keeps EVERY step where the pattern so far can end, per patient;
+// an extension is kept when ANY kept end has the next element at a later step inside the gap. Support is still distinct patients, and low support is still pruned (a pattern that holds still holds for its prefix with the same gap, so pruning stays sound). No gap parameter: the earliest end only, as in O3b. Counts equal holds patient by patient (checked in the tests).
 // Self-test: node miner-cascade.js --selftest
 'use strict';
 
@@ -257,21 +259,39 @@ function prefixSpan(sequences, params) {
   if (!whole(p.min_patients, 1)) bad('params.min_patients must be a whole number, 1 or more');
   if (!whole(p.max_length, 1) || p.max_length > MAX_PATTERN_LENGTH) bad(`params.max_length must be a whole number from 1 to ${MAX_PATTERN_LENGTH}`);
   const min = Math.max(MIN_CELL, p.min_patients);
-  const seqs = sequences.map((sq, i) => {
+  const g = gapRules(p);
+  const steps = sequences.map((sq, i) => {
     if (!Array.isArray(sq)) bad(`sequences[${i}] must be a list of steps`);
-    return sq.map((st, j) => {
+    sq.forEach((st, j) => {
       if (!isObj(st) || !Array.isArray(st.elements) || st.elements.some((e) => typeof e !== 'string' || e === '')) bad(`sequences[${i}][${j}] must have a list of element names`);
-      return new Set(st.elements);
+      if (g.any) return;   // no gap rule: only the order of the steps is read
+      if (typeof st.t !== 'string') bad(`sequences[${i}][${j}] must have a time t when a gap is set`);
+      if (j > 0 && compare(sq[j - 1], st) !== 'before') bad(`sequences[${i}][${j}] must be later than the step before it`);
     });
+    return sq;
   });
+  const seqs = steps.map((sq) => sq.map((st) => new Set(st.elements)));
+  const gapOk = (s, i, j) => {
+    const d = diffDays(steps[s][i], steps[s][j]);
+    if (d === null) bad('step times must be day precision or finer');
+    return d >= g.min && d <= g.max;
+  };
   const patterns = [];
-  // proj: [{ s: index of a sequence, end: the earliest step where the pattern so far ends }]
+  // proj: [{ s: index of a sequence, ends: ascending steps where the pattern so far ends (no gap rule: the earliest alone) }]
   const grow = (prefix, proj) => {
-    const seen = new Map();   // element -> projected sequences that have it after the end
-    for (const { s, end } of proj) {
-      const first = new Map();
-      for (let j = end + 1; j < seqs[s].length; j++) for (const e of seqs[s][j]) if (!first.has(e)) first.set(e, j);
-      for (const [e, j] of first) { if (!seen.has(e)) seen.set(e, []); seen.get(e).push({ s, end: j }); }
+    const seen = new Map();   // element -> projected sequences that have it after an end
+    for (const { s, ends } of proj) {
+      const found = new Map();   // element -> steps where the extended pattern ends
+      for (let j = ends[0] + 1; j < seqs[s].length; j++) {
+        const reached = g.any || ends.some((i) => i < j && (i < 0 || gapOk(s, i, j)));   // i = -1 is the start: any step
+        if (!reached) continue;
+        for (const e of seqs[s][j]) {
+          if (g.any && found.has(e)) continue;
+          if (!found.has(e)) found.set(e, []);
+          found.get(e).push(j);
+        }
+      }
+      for (const [e, js] of found) { if (!seen.has(e)) seen.set(e, []); seen.get(e).push({ s, ends: js }); }
     }
     for (const e of [...seen.keys()].sort()) {
       const next = seen.get(e);
@@ -281,9 +301,9 @@ function prefixSpan(sequences, params) {
       if (pattern.length < p.max_length) grow(pattern, next);
     }
   };
-  grow([], seqs.map((_, s) => ({ s, end: -1 })));
+  grow([], seqs.map((_, s) => ({ s, ends: [-1] })));
   patterns.sort((a, b) => a.length - b.length || b.patients - a.patients || (a.pattern.join('\u0000') < b.pattern.join('\u0000') ? -1 : 1));
-  return { patterns, n: seqs.length, min_patients: min, max_length: p.max_length };
+  return { patterns, n: seqs.length, min_patients: min, max_length: p.max_length, ...(g.any ? {} : { min_gap_days: g.min, max_gap_days: g.max === Infinity ? null : g.max }) };
 }
 
 module.exports = { prefixSpan, holds, endPositions, buildSequences, episodeSequence, sequenceRowsQuery, rowsByPatient, elementPatientCountsQuery, elementCountsOf, elementPatientCounts, keepFrequent };
