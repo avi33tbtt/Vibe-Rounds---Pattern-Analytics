@@ -1595,7 +1595,8 @@ window.ElementData = (function () {
     temporal: { window_days: 365, min_pairs: 20, tolerance: 0 }, rate: { window_days: 365, min_usable_time_share: 0.7, min_usable: 20, q_max: 0.05, lift_min: 1.5, lift_max: 0.67 },
     unexpected: { min_exposed: 20, min_cell: 5, min_residual: 3, q_max: 0.05, max_items: 100 }, rare: { min_exposed: 20, rare_ratio: 0.25, min_expected: 5, max_items: 100 },
     outlier: { z_min: 3.5, min_n: 20, max_items: 100 },
-    cascade: { min_patients: 20, max_length: 4, window_days: 365, max_patterns: 500, min_cell: 5, q_max: 0.05, mode: 'mixed' } };
+    cascade: { min_patients: 20, max_length: 4, window_days: 365, max_patterns: 500, min_cell: 5, q_max: 0.05, mode: 'mixed' },
+    numeric: { window_days: 365, min_pairs: 20, q_max: 0.05, r_min: 0.3 } };   // numeric: demo values only; its inputs come with row O6f
   /* END:discover-demo */
   var NAMES = { association: 'Association', sequence: 'Sequence (order)', temporal: 'Temporal change of a lab', rate: 'Event rate before and after', unexpected: 'Unexpected pairs', rare: 'Rare combinations', outlier: 'Patient outliers', cascade: 'Cascade (steps in order)' };
   var ORDER = ['association', 'sequence', 'temporal', 'rate', 'unexpected', 'rare', 'outlier', 'cascade'];

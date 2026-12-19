@@ -41,6 +41,10 @@
 // Steps per target: the kind's cell rule (applyTemporalCellRule: min_pairs; applyRateCellRule: 70% usable dates and min_usable), then BH q across the targets that can be tested (the m for finishRun); a target with nothing to test (no change either way) is listed untested with reason nothing_to_test.
 // runRates adds rateStatus (q_max, lift_min, lift_max). The temporal block has no q_max or lift in its parameters, so runTemporal reports the median change, quartiles, sign test p and q as a description: its status is null when tested and insufficient_data when not, never supported.
 // Masking as in the miners: with the default, hidden counts show '<5' and everything that rests on them (totals, medians, rates, ratio, p, q) is null. q and p are worked out on the true counts first, and only the display is masked. mask false (owner) adds nothing hidden and the raw summary.
+// Row O6d: runNumeric(source, params, opts): the numeric kind, the correlation of the within-patient changes of two labs around an anchor (miner-numeric.js, row O6). Same options and result shape as runTemporal; opts.targets [{ anchor, a, b }] (elements { system, code }), at least one.
+// params: the numeric block of readRunParams (window_days, min_pairs, q_max, r_min, unit_a, unit_b, optional allow_kind_pairs; the units have no demo value and are never converted). source.numeric(anchor, a, b, params) gives the aggregate row of numericQuery; the runner checks it again (numericSummaryOf).
+// Steps per target: applyNumericCellRule (min_pairs, never under 5; a change that does not vary is insufficient_data), then BH q across the targets that can be tested (the m for finishRun) on the SPEARMAN p (rank based, so one odd value does not decide it); Pearson is shown beside it as a description.
+// Status: supported (q at most q_max AND |Spearman r| at least r_min), weak (one of the two), unsupported (neither), insufficient_data. Masking as runTemporal: hidden counts show '<5' and everything that rests on them (stats, q) is null; q is worked out on the true counts first. Not a cause (PD-9): a correlation of changes, crude and unadjusted.
 // Row C11g: runAnomaly(source, params, opts): the three lead lists of the anomaly kinds, from ONE pass of association counts. params is the readRunParams result's params object (not one block): it runs the blocks it holds, among unexpected, rare and outlier.
 // source: { dictionary, pairCounts(pair) } as for runAssociation, and outlierItems(outlierParams) => [{ id, value, unit }] (one per patient; only when the outlier block is given). Pairs: candidates() at the lowest min_exposed of the unexpected and rare blocks (opts.max_candidates caps, opts.scope narrows); each pair is counted once for both lists.
 // unexpected: applyCellRule (PD-10) then rankUnexpected (Fisher p, BH q over all tested pairs, residual and q cuts, cap); its tests is the m for finishRun. rare: rareCombinations on the raw counts (no p, no q). outlier: patientOutliers. Each kept item then goes through applyAnomalyCellRule / patientOutliers masking (default mask true; false is the owner's view).
@@ -95,6 +99,11 @@ const SPEC = {
     max_patterns: [whole(1, 5000), 'a whole number from 1 to 5000', 500], min_cell: [whole(MIN_CELL), `a whole number, ${MIN_CELL} or more`, 5], q_max: [range(0, 1, true, false), 'above 0 and at most 1', 0.05],
     mode: [(x) => x === 'conditions' || x === 'observations' || x === 'mixed', "'conditions', 'observations' or 'mixed'", 'mixed']
   },
+  numeric: {
+    window_days: [whole(1), 'a whole number, 1 or more', 365], min_pairs: [whole(MIN_CELL), `a whole number, ${MIN_CELL} or more`, 20], q_max: [range(0, 1, true, false), 'above 0 and at most 1', 0.05],
+    r_min: [range(0, 1, false, false), 'from 0 to 1', 0.3], unit_a: [text, 'the unit of the first lab, as text (no demo value)', undefined], unit_b: [text, 'the unit of the second lab, as text (no demo value)', undefined],
+    allow_kind_pairs: [(x) => Array.isArray(x) && x.every((p) => Array.isArray(p) && p.length === 2 && p.every(text)), 'a list of [anchorKind, valueKind]', undefined]
+  },
   outlier: {
     kind: [(x) => x === 'value' || x === 'interval', "'value' or 'interval' (no demo value)", undefined], unit: [text, 'the unit, as text (no demo value)', undefined], z_min: [range(0, Infinity, true, true), 'above 0', 3.5],
     min_n: [whole(MIN_CELL), `a whole number, ${MIN_CELL} or more`, 20], max_items: [whole(1), 'a whole number, 1 or more', 100]
@@ -102,8 +111,8 @@ const SPEC = {
 };
 const KINDS = Object.freeze(Object.keys(SPEC));
 const DEMO_PARAMS = Object.freeze(Object.fromEntries(KINDS.map((k) => [k, Object.freeze(Object.fromEntries(Object.entries(SPEC[k]).filter(([, v]) => v[2] !== undefined).map(([n, v]) => [n, v[2]])))])));
-const DATA_SPECIFIC = new Set(['temporal.unit', 'temporal.allow_kind_pairs', 'outlier.kind', 'outlier.unit']);
-const OPTIONAL = new Set(['temporal.allow_kind_pairs', 'cascade.min_gap_days', 'cascade.max_gap_days']);   // may be left out; a gap that is given counts as a change from the demo values (no gap)
+const DATA_SPECIFIC = new Set(['temporal.unit', 'temporal.allow_kind_pairs', 'numeric.unit_a', 'numeric.unit_b', 'numeric.allow_kind_pairs', 'outlier.kind', 'outlier.unit']);
+const OPTIONAL = new Set(['temporal.allow_kind_pairs', 'numeric.allow_kind_pairs', 'cascade.min_gap_days', 'cascade.max_gap_days']);   // may be left out; a gap that is given counts as a change from the demo values (no gap)
 
 function readRunParams(kinds, params) {
   if (!Array.isArray(kinds) || kinds.length === 0) bad('kinds must be a list with at least one kind');
@@ -317,11 +326,11 @@ async function runCascade(source, params, opts) {
 }
 
 async function eachTarget(opts, who, need, work) {
-  const o = isObj(opts) ? opts : {};
-  if (!Array.isArray(o.targets) || o.targets.length === 0) bad(`opts.targets must list at least one { anchor, ${need} } for ${who}`);
+  const o = isObj(opts) ? opts : {}, needs = [].concat(need);   // need: one name, or a list (runNumeric: a and b)
+  if (!Array.isArray(o.targets) || o.targets.length === 0) bad(`opts.targets must list at least one { anchor, ${needs.join(', ')} } for ${who}`);
   const out = [];
   for (const t of o.targets) {
-    if (!isObj(t) || !isObj(t.anchor) || !isObj(t[need])) bad(`each target needs an anchor and a ${need}`);
+    if (!isObj(t) || !isObj(t.anchor) || !needs.every((n) => isObj(t[n]))) bad(needs.length > 1 ? `each target needs an anchor and the elements ${needs.join(' and ')}` : `each target needs an anchor and a ${needs[0]}`);
     if (typeof o.isCancelled === 'function' && o.isCancelled()) { const e = new Error('run cancelled'); e.code = 'cancelled'; throw e; }
     out.push(await work(t));
     if (typeof o.onProgress === 'function') o.onProgress(out.length, o.targets.length);
@@ -370,6 +379,27 @@ async function runRates(source, params, opts) {
     if (x.rule.ok && adjRule.ok) { const st = T.rateStatus({ ...x.result, q }, params); status = st.status; reasons = st.reasons; }
     else if (x.rule.ok) reasons = ['nothing_to_test'];
     return { anchor: x.target.anchor, event: x.target.event, rule: d, stats: d.ok && !hidden ? { rate_pre: d.rate_pre, rate_post: d.rate_post, ratio: d.ratio, p: d.p, direction: d.direction, cells: d.cells } : null, q: hidden ? null : q, status, reasons, ...(mask ? {} : { summary: x.result }) };
+  });
+}
+
+async function runNumeric(source, params, opts) {
+  const N = require('./miner-numeric'), mask = !(isObj(opts) && opts.mask === false);
+  if (!isObj(source) || typeof source.numeric !== 'function') bad('source needs numeric(anchor, labA, labB, params)');
+  if (!isObj(params)) bad('params must be the numeric block of readRunParams');
+  const raw = await eachTarget(opts, 'runNumeric', ['a', 'b'], async (t) => {
+    const result = N.numericSummaryOf(await source.numeric(t.anchor, t.a, t.b, params), params), rule = N.applyNumericCellRule(result, params, { mask: false });
+    return { target: { anchor: t.anchor, a: t.a, b: t.b }, rule, p: rule.spearman ? rule.spearman.p : null, result, show: N.applyNumericCellRule(result, params, { mask }) };
+  });
+  return finishTargets('numeric', raw, (x, q, adjRule) => {
+    const d = x.show, hidden = d.n_patients === null && x.rule.ok;
+    let status = 'insufficient_data', reasons = x.rule.reasons;
+    if (x.rule.ok && adjRule.ok && q !== null) {
+      const r = x.rule.spearman.r, strong = q <= params.q_max, big = Math.abs(r) >= params.r_min;
+      status = strong && big ? 'supported' : strong || big ? 'weak' : 'unsupported';
+      reasons = [...(strong ? [] : ['q above q_max']), ...(big ? [] : ['correlation below r_min'])];
+    } else if (x.rule.ok) reasons = ['nothing_to_test'];
+    const stats = d.ok && !hidden ? { pearson: d.pearson, spearman: d.spearman, direction: x.rule.spearman.r > 0 ? 'positive' : x.rule.spearman.r < 0 ? 'negative' : 'none', cells: d.cells } : null;
+    return { anchor: x.target.anchor, a: x.target.a, b: x.target.b, unit_a: params.unit_a, unit_b: params.unit_b, rule: d, stats, q: hidden ? null : q, status, reasons, ...(mask ? {} : { summary: x.result }) };
   });
 }
 
@@ -457,7 +487,7 @@ async function runDiscovery(job) {
   }
 }
 
-module.exports = { KINDS, DEMO_PARAMS, DATA_SPECIFIC, readRunParams, startRun, finishRun, getRun, listRuns, MAX_RUNS, DEFAULT_RUNS, runOf, RUN_KINDS, runAssociation, runSequence, runCascade, runTemporal, runRates, runAnomaly, runDiscovery, discoveryTotal, JOB_STEPS };
+module.exports = { KINDS, DEMO_PARAMS, DATA_SPECIFIC, readRunParams, startRun, finishRun, getRun, listRuns, MAX_RUNS, DEFAULT_RUNS, runOf, RUN_KINDS, runAssociation, runSequence, runCascade, runTemporal, runRates, runNumeric, runAnomaly, runDiscovery, discoveryTotal, JOB_STEPS };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');

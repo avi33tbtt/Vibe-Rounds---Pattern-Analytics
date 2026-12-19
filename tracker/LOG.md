@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | O6d | pushed direct | O6d: run.js numeric kind (settings, units required), runNumeric (cell rule, BH q on Spearman p, status, mask), 6 tests; page demo block added. Next: O6e. |
 | 2026-12-19 | O6c | pushed direct | O6c: miner-numeric.js numericQuery (aggregates only, ranks and corr in SQL), numericSummaryOf, numeric; 5 tests, SQL run on PostgreSQL 16. Next: O6d. |
 | 2026-12-19 | O6b | pushed direct | Tracker only: O6b split into O6c (SQL aggregate), O6d (run.js numeric kind), O6e (run-source and runDiscovery group), O6f (routes and Discover tab). Next: O6c. |
 | 2026-12-19 | O6b | pushed direct | Tracker only: O6b split into O6b1 (SQL aggregate), O6b2 (run.js numeric kind), O6b3 (run-source and runDiscovery group), O6b4 (routes and Discover tab). Next: O6b1. |
@@ -12,4 +13,3 @@
 | 2026-12-19 | O5a | pushed direct | O5a: miner-cascade.js modeResources and resources filter in both queries and buildSequences (one list, n unchanged), 7 tests. Next: O5b. |
 | 2026-12-19 | O5 | pushed direct | Tracker only: O5 split into O5a (resources filter, modeResources), O5b (cascade mode param), O5c (discover routes), O5d (Discover tab). Next: O5a. |
 | 2026-12-19 | O4e | pushed direct | O4e: runDiscovery cascade group (progress, cancel, masked result, tests in n_tests), run-source cascade methods, min_gap_days refused, 7 tests. O4 done. Next: O5. |
-| 2026-12-19 | O4d | pushed direct | O4d: runCascade strata per tested cascade (source.cascadeStrata), disagreeing strata listed, unmasked small counts refused; real age-confounder test, 4 tests. Next: O4e. |

@@ -239,3 +239,4 @@
 | 2026-12-19 | O4c | pushed direct | O4c: runCascade crude table per tested cascade, BH q over the tested m, status from q_max and OR interval, masked; progress shapes fixed. 14 tests. Next: O4d. |
 | 2026-12-19 | O4b | pushed direct | O4b: run.js runCascade (sequences, prefixSpan, cascadeTree, cell rule, test count, masked, cancel), planted test, 9 tests. Next: O4c. |
 | 2026-12-19 | O4a | pushed direct | O4a: run.js cascade kind (demo values, optional gaps, refused typos), runDiscovery refuses a kind with no runner, 5 tests; miners read the names. Next: O4b. |
+| 2026-12-19 | O4d | pushed direct | O4d: runCascade strata per tested cascade (source.cascadeStrata), disagreeing strata listed, unmasked small counts refused; real age-confounder test, 4 tests. Next: O4e. |

@@ -9,7 +9,7 @@ const S = require('../miner-seq');
 const T = require('../miner-temporal');
 const Z = require('../miner-anomaly');
 
-const ALL = { temporal: { unit: 'mg/dL' }, outlier: { kind: 'value', unit: 'mg/dL' } };
+const ALL = { temporal: { unit: 'mg/dL' }, numeric: { unit_a: 'mg/dL', unit_b: 'kg' }, outlier: { kind: 'value', unit: 'mg/dL' } };
 
 test('all seven kinds with only the data-specific settings given: demo values, nothing changed, every threshold present', () => {
   const r = readRunParams(KINDS, ALL);
