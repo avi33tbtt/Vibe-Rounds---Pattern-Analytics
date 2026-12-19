@@ -1572,7 +1572,7 @@ window.ElementData = (function () {
   var ORDER = ['association', 'sequence', 'temporal', 'rate', 'unexpected', 'rare', 'outlier'];
   // What a kind compares is a target, not a threshold: element pickers per kind (id suffix, label).
   var PICKS = { temporal: [['anchor', 'Anchor event (a diagnosis or a drug start)'], ['lab', 'Lab']], rate: [['anchor', 'Anchor event'], ['event', 'Event counted']], outlier: [['lab', 'Lab (kind value)'], ['from', 'From event (kind interval)'], ['to', 'To event (kind interval)']] };
-  var elements = [], asked = 0, watcher = null;
+  var elements = [], asked = 0, watcher = null, ranBody = null, recAsked = 0;
   window.discoverResult = null;
   function el(tag, text) { var e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e; }
   function field(box, kind, name, label, value) {
@@ -1722,7 +1722,39 @@ window.ElementData = (function () {
     row(card, 'Run', r.run_id === undefined ? 'not recorded' : String(r.run_id));
     row(card, 'Settings', r.demo_values ? 'Demo values (not tuned for real data).' : 'Changed from the demo values: ' + ((r.changed || []).join(', ') || 'see the run record') + '.');
     card.appendChild(el('p', 'A lead to investigate, not a finding. It shows order or difference in the counts only; it never shows a cause.'));
+    drillBox(card, kind, x);
     box.appendChild(card);
+  }
+  // Row C14e: "Show source records" asks POST /api/discover/records (read only, capped, owner's session). Text only: a resource type and the record's own reference. No record content, no patient id, no date, no value.
+  // Temporal, rate and outlier leads have no drill-down (counts only). A group under 5 patients shows none (PD-10); the server decides, and the page says why.
+  var DRILL = ['association', 'sequence', 'unexpected', 'rare'];
+  function plain(e) { return { system: e.system, code: e.code }; }
+  function drillBox(card, kind, x) {
+    var box = el('div'); box.id = 'dc-rec'; box.appendChild(el('h4', 'Source records'));
+    if (DRILL.indexOf(kind) < 0 || !x.pair || !x.pair.a || !x.pair.b || !ranBody) {
+      box.appendChild(el('p', DRILL.indexOf(kind) < 0 ? 'This kind shows counts only, so it has no source records.' : 'Source records are not available for this lead.'));
+      card.appendChild(box); return;
+    }
+    var btn = el('button', 'Show source records'), msg = el('p'), ul = el('ul'); btn.type = 'button'; btn.id = 'dc-rec-btn'; msg.id = 'dc-rec-msg'; ul.id = 'dc-rec-list';
+    ++recAsked; var body = { batch: ranBody.batch, kind: kind, pair: { a: plain(x.pair.a), b: plain(x.pair.b) }, params: {} };
+    body.params[kind] = ranBody.params[kind];
+    btn.addEventListener('click', function () {
+      var again = ++recAsked; btn.disabled = true; ul.textContent = ''; msg.textContent = 'Loading...';
+      fetch('/api/discover/records', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (a) {
+          if (again !== recAsked) return;
+          btn.disabled = false;
+          if (a.ok && a.j.success && Array.isArray(a.j.refs)) {
+            msg.textContent = a.j.refs.length ? 'Showing up to ' + a.j.cap + ' record references (' + a.j.refs.length + ' shown), as a sample. Each is a resource type and a reference only.' : 'No record references were found for this pair.';
+            a.j.refs.forEach(function (r) { ul.appendChild(el('li', String(r.resource) + ' ' + String(r.source_ref))); });
+          } else if (a.j && a.j.code === 'SMALL_CELL') msg.textContent = 'No source records are shown: a group of this pair has fewer than 5 patients, which could identify someone.';
+          else if (a.j && a.j.code === 'NO_DRILLDOWN') msg.textContent = 'This kind shows counts only, so it has no source records.';
+          else msg.textContent = (a.j && a.j.error) || 'The source records could not be read.';
+        })
+        .catch(function () { if (again !== recAsked) return; btn.disabled = false; msg.textContent = 'The server could not be reached.'; });
+    });
+    box.appendChild(btn); box.appendChild(msg); box.appendChild(ul); card.appendChild(box);
   }
   function showCandidates(r) {
     var box = $('dc-cands'); box.textContent = ''; $('dc-evidence').textContent = '';
@@ -1759,7 +1791,7 @@ window.ElementData = (function () {
   }
   function run() {
     var made = build(); if (made.errors.length || watcher) return;
-    var mine = ++asked; window.discoverResult = null; $('dc-done').textContent = ''; $('dc-cands').textContent = ''; $('dc-evidence').textContent = ''; $('dc-run').disabled = true; $('dc-run-status').textContent = 'Starting...';
+    var mine = ++asked; ranBody = made.body; window.discoverResult = null; $('dc-done').textContent = ''; $('dc-cands').textContent = ''; $('dc-evidence').textContent = ''; $('dc-run').disabled = true; $('dc-run-status').textContent = 'Starting...';
     fetch('/api/discover', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(made.body) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (a) {

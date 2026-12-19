@@ -31,7 +31,7 @@ function page({ start, job } = {}) {
   REG = ids;
   const document = { getElementById: (id) => ids[id] || (ids[id] = new Node('x')), createElement: (t) => new Node(t) };
   const ElementData = { batches: async () => ({ batches: ['demo'] }), dictionary: async () => ({ elements: ELEMENTS, truncated: false }) };
-  const fetch = async (url, opts) => { sent.push({ url, body: JSON.parse(opts.body) }); const a = start ? start() : { ok: true, j: { success: true, job_id: 'j1' } }; return { ok: a.ok, json: async () => a.j }; };
+  const fetch = async (url, opts) => { sent.push({ url, body: JSON.parse(opts.body) }); const a = start ? start(url, JSON.parse(opts.body)) : { ok: true, j: { success: true, job_id: 'j1' } }; return { ok: a.ok, json: async () => a.j }; };
   const window = { ElementData, watchJob: (id, onDone, o) => { watched.push({ id, onDone, o }); return { stop() {} }; } };
   vm.runInNewContext(script, { document, window, fetch, JSON, Number, isFinite, Promise, String, Object, Array, console });
   const $ = (id) => ids[id] || (ids[id] = new Node('x'));
@@ -156,8 +156,8 @@ test('C14a: top 50 per group, "show all" lists the rest; the script still has no
 });
 
 // ---- Row C14b: evidence card ----
-async function withResult(results, extra = {}) {
-  const p = page(); await p.tick2(); p.choose('association'); await p.tick2(); p.$('dc-run').on.click(); await p.tick2();
+async function withResult(results, extra = {}, start) {
+  const p = page({ start }); await p.tick2(); p.choose('association'); await p.tick2(); p.$('dc-run').on.click(); await p.tick2();
   const result = { run_id: 9, n_tests: 3, demo_values: true, changed: [], results, ...extra };
   p.window.discoverResult = null; p.watched[0].onDone({ state: 'done', result });
   const click = (key, n = 0) => p.$('dc-c-' + key).children[1].children[n].children[0].on.click();
@@ -190,4 +190,40 @@ test('C14b: a new run clears the card; the script keeps textContent only', async
   click('association'); assert.ok(card().length > 0);
   p.$('dc-run').on.click(); await p.tick2(); assert.strictEqual(card(), '');
   assert.ok(panel.includes('id="dc-evidence"') && !/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
+});
+
+// ---- Row C14e: drill-down ----
+const JOB = { ok: true, j: { success: true, job_id: 'j1' } };
+const goodX = () => ({ ...mk('dm2', 'ins', 0.001, { a: 30, b: 12, c: 10, d: 50 }), stats: { lift: 1.9 } });
+test('C14e: "Show source records" posts the pair, kind and run settings, then lists resource type and reference as text with the cap', async () => {
+  const reply = { ok: true, j: { success: true, kind: 'association', cap: 20, refs: [{ resource: 'Condition', source_ref: 'c1' }, { resource: 'Observation', source_ref: 'o2' }] } };
+  const { p, click, card } = await withResult({ association: { items: [goodX()] } }, {}, (url) => (url === '/api/discover' ? JOB : reply));
+  click('association');
+  assert.match(card(), /Source records/);
+  assert.strictEqual(p.sent.length, 1, 'nothing is read before the click');
+  p.$('dc-rec-btn').on.click(); await p.tick2();
+  const s = p.sent[1];
+  assert.strictEqual(s.url, '/api/discover/records');
+  assert.deepStrictEqual(s.body, { batch: 'demo', kind: 'association', pair: { a: { system: 'S', code: 'dm2' }, b: { system: 'S', code: 'ins' } }, params: { association: p.sent[0].body.params.association } });
+  const t = card();
+  assert.match(t, /Showing up to 20 record references \(2 shown\)/); assert.match(t, /Condition c1/); assert.match(t, /Observation o2/);
+  assert.ok(!/patient|date|value/i.test(p.$('dc-rec-list').textContent));
+});
+test('C14e: a small cell shows no list and says why; an error and an empty answer are plain text', async () => {
+  let reply = { ok: false, j: { success: false, code: 'SMALL_CELL', error: 'x' } };
+  const { p, click } = await withResult({ association: { items: [goodX()] } }, {}, (url) => (url === '/api/discover' ? JOB : reply));
+  click('association'); p.$('dc-rec-btn').on.click(); await p.tick2();
+  assert.match(p.$('dc-rec-msg').textContent, /fewer than 5 patients/); assert.strictEqual(p.$('dc-rec-list').textContent.trim(), '');
+  reply = { ok: false, j: { success: false, code: 'RECORDS_FAILED', error: 'Could not read the source records.' } }; p.$('dc-rec-btn').on.click(); await p.tick2();
+  assert.match(p.$('dc-rec-msg').textContent, /Could not read the source records/);
+  reply = { ok: true, j: { success: true, kind: 'association', cap: 20, refs: [] } }; p.$('dc-rec-btn').on.click(); await p.tick2();
+  assert.match(p.$('dc-rec-msg').textContent, /No record references were found/);
+});
+test('C14e: temporal, rate and outlier leads have no button (counts only); a new run clears the card', async () => {
+  const t = { anchor: { system: 'S', code: 'dm2' }, lab: { system: 'S', code: 'hba1c' }, q: null, status: 'needs investigation', table: { pairs: 30 } };
+  const { p, click, card } = await withResult({ temporal: { items: [t] } });
+  click('temporal');
+  assert.match(card(), /This kind shows counts only, so it has no source records/);
+  assert.ok(!p.sent.some((x) => x.url === '/api/discover/records'));
+  assert.ok(/Show source records/.test(script) && !/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
 });
