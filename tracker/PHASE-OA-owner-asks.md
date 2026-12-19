@@ -5,7 +5,8 @@ Explorer model: the Clinical Analytics app's Patient data explorer (list, one pa
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| OA4 | OA2, OA3 | S | Open a case: counts, one table per group, flags, a timeline of the case (the Elements timeline was removed 2026-12-19, so it needs its own drawing code: re-check the size and split first if over S); Open in explorer from Elements and Discover case lists; CSV and copy of the page's ids; UI tests | TODO |  | §8 | UI part 2 |
+| OA4c | OA4a | S | Open in explorer from the Elements and Discover case lists (switch tab, open that case in that batch); UI tests | TODO |  | §8 | UI part 2c |
+| OA4d | OA3 | S | Explorer list: Download CSV and Copy of the case ids on the page (formula-safe, same helpers as Elements); UI tests | TODO |  | §8 | UI part 2d |
 | OA5 | | S | Pure `cascade-anyorder.js` (selftest): patients with all 2 to 4 steps inside the window in any order, the order each followed, tally per order (first occurrences), spread of the whole span; small cells masked (PD-10); tests | TODO |  | CS4 | new method, no cause |
 | OA6 | OA5 | S | Add an `any_order` block to the Test Your Cascade result and job (rule 10), masked, no new endpoint family; 3 route tests, no database | TODO |  | CS4 | heavy: job |
 | OA7 | OA6 | S | Test Your Cascade page: Try any order: patients with all steps in any order next to the ordered result, orders ranked with share, Use this order puts it in the steps (nothing runs by itself); UI tests | TODO |  | CS4 | UI |

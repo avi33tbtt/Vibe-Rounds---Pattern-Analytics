@@ -181,8 +181,27 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <div id="ex-results" hidden>
 <p><span id="ex-total" role="status"></span></p>
 <p><span id="ex-count" role="status">0 case ids ticked.</span> <button type="button" id="ex-untick" disabled>Clear ticks</button></p>
-<div class="wide"><table><thead><tr><th>Tick</th><th>#</th><th>Case id</th><th>Data points</th><th>Per resource type</th></tr></thead><tbody id="ex-list"></tbody></table></div>
+<div class="wide"><table><thead><tr><th>Tick</th><th>#</th><th>Case id</th><th>Data points</th><th>Per resource type</th><th>Open</th></tr></thead><tbody id="ex-list"></tbody></table></div>
 <button type="button" id="ex-prev" disabled>Previous</button> <button type="button" id="ex-next" disabled>Next</button>
+</div>
+<div id="ex-case" hidden>
+<p><button type="button" id="ex-back">Back to the list</button></p>
+<h3 id="ex-case-title"></h3>
+<p id="ex-case-status" role="status"></p>
+<p id="ex-case-summary"></p>
+<p class="hint" id="ex-case-note"></p>
+<div id="ex-case-tl">
+<h4>Timeline</h4>
+<p class="hint" id="ex-case-tl-note"></p>
+<p class="hint" id="ex-case-tl-legend"></p>
+<div class="wide" id="ex-case-tl-svg"></div>
+<details><summary>Timeline as a list</summary>
+<ol id="ex-case-tl-list"></ol>
+<p id="ex-case-tl-undated-title"></p>
+<ul id="ex-case-tl-undated"></ul>
+</details>
+</div>
+<div id="ex-case-groups"></div>
 </div>
 </section>
 <!-- END:explorer -->
@@ -3128,13 +3147,14 @@ window.ElementData = (function () {
 </script>
 <script>
 /* BEGIN:explorer */
-// Explorer, list (row OA3): GET /api/explorer/patients. One page at a time; the query that made the page is kept, so Previous and Next never use text typed after it.
+// Explorer, list (row OA3), one case (row OA4a) and its timeline (row OA4b): GET /api/explorer/patients, GET /api/explorer/patient. One page at a time; the query that made the page is kept, so Previous and Next never use text typed after it.
 // Case ids ticked here stay ticked across pages (window.Explorer.ticked()) and are dropped when the batch changes. Everything is written with textContent.
 (function () {
   var $ = function (id) { return document.getElementById(id); };
   var pick = $('ex-batch'), status = $('ex-status'), box = $('ex-results'), list = $('ex-list'), total = $('ex-total'), count = $('ex-count');
   var prev = $('ex-prev'), next = $('ex-next'), untick = $('ex-untick');
-  var ticked = [], boxes = {}, asked = 0, last = null, shown = 0, off = 0;
+  var caseBox = $('ex-case'), caseStatus = $('ex-case-status'), caseGroups = $('ex-case-groups');
+  var ticked = [], boxes = {}, asked = 0, last = null, shown = 0, off = 0, caseAsked = 0;
   function read(r) { return r.ok ? r.json() : r.json().catch(function () { return {}; }).then(function (j) { return Promise.reject({ status: r.status, code: j.code, db: j.db_code }); }); }
   function why(e) { return e && e.status ? ' (HTTP ' + e.status + (e.code ? ', ' + e.code : '') + (e.db ? ', database code ' + e.db : '') + ')' : ''; }
   function tickBar() { count.textContent = ticked.length + (ticked.length === 1 ? ' case id ticked.' : ' case ids ticked.'); untick.disabled = ticked.length === 0; }
@@ -3145,6 +3165,151 @@ window.ElementData = (function () {
     b.addEventListener('change', function () { ticked = ticked.filter(function (x) { return x !== id; }); if (b.checked) ticked.push(id); tickBar(); });
     boxes[id] = b; td.appendChild(b); return td;
   }
+  function openCell(id) {
+    var td = document.createElement('td'), b = document.createElement('button');
+    b.type = 'button'; b.textContent = 'Open';
+    if (b.setAttribute) b.setAttribute('aria-label', 'Open case ' + id);
+    b.addEventListener('click', function () { openCase(last ? last.batch : pick.value, id); });
+    td.appendChild(b); return td;
+  }
+  // One case (row OA4a): counts, then one table per group, oldest first. Duplicates are shown once and Copies says how many there were.
+  var GROUP_NAME = { conditions: 'Conditions', medications: 'Medications', labs: 'Labs and observations', procedures: 'Procedures', encounters: 'Encounters', allergies: 'Allergies', other: 'Other' };
+  function cellOf(tr, v, tag) { var td = document.createElement(tag || 'td'); td.textContent = v; tr.appendChild(td); }
+  function timeText(it) {
+    if (!it.t) return 'no time';
+    var kind = [it.t_kind, it.t_precision].filter(Boolean).join(', ');
+    return it.t + (it.t_end ? ' to ' + it.t_end : '') + (kind ? ' (' + kind + ')' : '');
+  }
+  function valueText(it) { return it.value !== null && it.value !== undefined ? String(it.value) + (it.unit ? ' ' + it.unit : '') : (it.value_code || ''); }
+  function rangeText(r) {
+    if (!r || (r.low === null && r.high === null)) return '';
+    var t = r.low !== null && r.high !== null ? r.low + ' to ' + r.high : r.low !== null ? 'from ' + r.low : 'up to ' + r.high;
+    return t + (r.unit ? ' ' + r.unit : '') + (r.source ? ' (' + r.source + ')' : '');
+  }
+  // The case timeline (row OA4b): the dated data points of the case on one time line, one lane per group, one shape per resource type (so colour is not needed).
+  // A data point with no readable time is listed, never drawn. A period gets a bar to its end. Marks that would touch move to the next row of their lane. Only attributes and textContent are used.
+  var SHAPE = { Condition: 'circle', Observation: 'square', Encounter: 'diamond', Procedure: 'triangle', MedicationStatement: 'plus', MedicationRequest: 'plus', Immunization: 'cross', AllergyIntolerance: 'down' };
+  var TL = { padL: 150, padR: 20, top: 22, row: 12, r: 4, minSpan: 86400000, width: 900 };
+  function shapeOf(resource) { return SHAPE[resource] || 'circle'; }
+  function whenOf(e) {   // only as precise as the data point is (PD-12)
+    if (!e.t) return 'no time';
+    var t = String(e.t), p = e.t_precision;
+    return p === 'year' ? t.slice(0, 4) : p === 'month' ? t.slice(0, 7) : p === 'day' ? t.slice(0, 10) : t.slice(0, 16).replace('T', ' ') + ' UTC';
+  }
+  function whatOf(e) { return (e.display || e.code || 'no code') + ' (' + e.resource + (e.code ? ', ' + e.code : '') + ')'; }
+  function lineOf(e) { var v = valueText(e); return whenOf(e) + ': ' + whatOf(e) + (v ? ', ' + v : '') + (e.t_kind ? ' (' + e.t_kind + ')' : '') + (e.copies > 1 ? ', ' + e.copies + ' copies' : ''); }
+  function layout(events, lanesWanted) {
+    var dated = [], undated = [], from = Infinity, to = -Infinity;
+    events.forEach(function (e, i) {
+      var ms = e.t ? Date.parse(e.t) : NaN, end = e.t_end ? Date.parse(e.t_end) : NaN, ok = !isNaN(end) && end >= ms;
+      if (isNaN(ms)) { undated.push(i); return; }
+      dated.push({ i: i, ms: ms, end: ok ? end : null }); from = Math.min(from, ms); to = Math.max(to, ok ? end : ms);
+    });
+    if (!dated.length) return { lanes: [], marks: [], ticks: [], undated: undated, order: [], width: TL.width, height: 0 };
+    if (to - from < TL.minSpan) to = from + TL.minSpan;
+    var span = to - from, plotW = TL.width - TL.padL - TL.padR, byKey = {}, marks = [], y = TL.top, r2 = 2 * TL.r + 2;
+    function x(ms) { return TL.padL + (ms - from) / span * plotW; }
+    var lanes = lanesWanted.filter(function (k) { return dated.some(function (d) { return events[d.i].grp === k; }); }).map(function (k) { return (byKey[k] = { key: k, rows: [], y: 0, h: 0 }); });
+    dated.sort(function (a, b) { return a.ms - b.ms || a.i - b.i; });
+    dated.forEach(function (d) {
+      var lane = byKey[events[d.i].grp], px = x(d.ms), px2 = d.end === null ? px : Math.max(px, x(d.end)), r = 0;
+      while (r < lane.rows.length && px - lane.rows[r] < r2) r++;
+      lane.rows[r] = px2; marks.push({ i: d.i, x: px, x2: d.end === null ? null : px2, lane: lane, row: r, cy: 0 });
+    });
+    lanes.forEach(function (l) { l.y = y; l.h = Math.max(1, l.rows.length) * TL.row + 8; y += l.h; });
+    marks.forEach(function (m) { m.cy = m.lane.y + 4 + m.row * TL.row + TL.row / 2; });
+    var ticks = []; for (var k = 0; k <= 4; k++) { var ms = from + span * k / 4; ticks.push({ x: x(ms), label: new Date(ms).toISOString().slice(0, 10) }); }
+    return { lanes: lanes, marks: marks, ticks: ticks, undated: undated, order: dated.map(function (d) { return d.i; }), width: TL.width, height: y + 24 };
+  }
+  function shapeNode(kind, cx, cy) {   // [tag, attributes] of one mark
+    var r = TL.r, p = function () { return Array.prototype.join.call(arguments, ' '); };
+    if (kind === 'square') return ['rect', { x: cx - r, y: cy - r, width: 2 * r, height: 2 * r }];
+    if (kind === 'diamond') return ['path', { d: 'M' + p(cx, cy - r) + 'L' + p(cx + r, cy) + 'L' + p(cx, cy + r) + 'L' + p(cx - r, cy) + 'Z' }];
+    if (kind === 'triangle') return ['path', { d: 'M' + p(cx, cy - r) + 'L' + p(cx + r, cy + r) + 'L' + p(cx - r, cy + r) + 'Z' }];
+    if (kind === 'down') return ['path', { d: 'M' + p(cx - r, cy - r) + 'L' + p(cx + r, cy - r) + 'L' + p(cx, cy + r) + 'Z' }];
+    if (kind === 'plus') return ['path', { d: 'M' + p(cx - r, cy) + 'H' + (cx + r) + 'M' + p(cx, cy - r) + 'V' + (cy + r), fill: 'none', 'stroke-width': 2 }];
+    if (kind === 'cross') return ['path', { d: 'M' + p(cx - r, cy - r) + 'L' + p(cx + r, cy + r) + 'M' + p(cx - r, cy + r) + 'L' + p(cx + r, cy - r), fill: 'none', 'stroke-width': 2 }];
+    return ['circle', { cx: cx, cy: cy, r: r }];
+  }
+  function drawSvg(host, events, m) {
+    var NS = 'http://www.w3.org/2000/svg';
+    function n(tag, attrs, parent) { var e = document.createElementNS(NS, tag); Object.keys(attrs).forEach(function (a) { e.setAttribute(a, String(attrs[a])); }); if (parent) parent.appendChild(e); return e; }
+    host.textContent = '';
+    if (!m.marks.length) return null;
+    var svg = n('svg', { id: 'ex-case-tl-fig', role: 'img', 'aria-label': 'Timeline of this case: ' + m.marks.length + ' data points with a time', viewBox: '0 0 ' + m.width + ' ' + m.height, width: m.width, height: m.height, style: 'max-width:100%;height:auto' }, host);
+    n('line', { x1: TL.padL, y1: TL.top - 6, x2: m.width - TL.padR, y2: TL.top - 6, stroke: 'currentColor' }, svg);
+    m.ticks.forEach(function (t, k) {
+      n('line', { x1: t.x, y1: TL.top - 10, x2: t.x, y2: TL.top - 6, stroke: 'currentColor' }, svg);
+      n('text', { x: t.x, y: TL.top - 12, 'text-anchor': k === m.ticks.length - 1 ? 'end' : 'middle', 'font-size': 10, fill: 'currentColor' }, svg).textContent = t.label;
+    });
+    m.lanes.forEach(function (l) {
+      n('line', { x1: 0, y1: l.y + l.h, x2: m.width, y2: l.y + l.h, stroke: 'currentColor', 'stroke-opacity': 0.2 }, svg);
+      n('text', { x: 4, y: l.y + 4 + TL.row / 2 + 3, 'font-size': 11, fill: 'currentColor' }, svg).textContent = GROUP_NAME[l.key] || l.key;
+    });
+    m.marks.forEach(function (k) {
+      var e = events[k.i], g = n('g', { 'class': 'ex-case-tl-mark', fill: 'currentColor', stroke: 'currentColor' }, svg), sh = shapeNode(shapeOf(e.resource), k.x, k.cy);
+      if (k.x2 !== null) n('line', { x1: k.x, y1: k.cy, x2: k.x2, y2: k.cy, stroke: 'currentColor', 'stroke-width': 3, 'stroke-opacity': 0.4 }, g);
+      n(sh[0], sh[1], g); n('title', {}, g).textContent = lineOf(e);
+    });
+    return svg;
+  }
+  function drawTimeline(j) {
+    var events = [], seen = {}, ol = $('ex-case-tl-list'), ul = $('ex-case-tl-undated');
+    j.groups.forEach(function (g) { g.items.forEach(function (it) { events.push(Object.assign({}, it, { grp: g.group })); }); });
+    var m = layout(events, j.groups.map(function (g) { return g.group; }));
+    drawSvg($('ex-case-tl-svg'), events, m);
+    ol.textContent = ''; ul.textContent = '';
+    m.order.forEach(function (i) { var li = document.createElement('li'); li.textContent = lineOf(events[i]); ol.appendChild(li); });
+    m.undated.forEach(function (i) { var li = document.createElement('li'); li.textContent = lineOf(events[i]); ul.appendChild(li); });
+    events.forEach(function (e) { seen[e.resource] = 1; });
+    $('ex-case-tl-legend').textContent = events.length ? 'Shapes: ' + Object.keys(seen).sort().map(function (r) { return shapeOf(r) + ' = ' + r; }).join('; ') + '. A bar is a period.' : '';
+    $('ex-case-tl-note').textContent = events.length ? 'Drawn: ' + m.marks.length + ' data points with a time. Not drawn: ' + m.undated.length + ' with no time'
+      + (m.undated.length ? ' (listed below the list).' : '.') + ' Only the data points shown in the tables below are on the timeline.' : 'This case has no data points to draw.';
+    $('ex-case-tl-undated-title').textContent = m.undated.length ? 'No time, not drawn (' + m.undated.length + '):' : '';
+  }
+  function groupTable(g) {
+    var labs = g.group === 'labs', cols = ['Time', 'Resource', 'Code', 'Name', 'Value'].concat(labs ? ['Flag', 'Reference range'] : [], ['Status', 'Copies']);
+    var wrap = document.createElement('div'), table = document.createElement('table'), head = document.createElement('tr'), body = document.createElement('tbody');
+    wrap.className = 'wide';
+    cols.forEach(function (c) { cellOf(head, c, 'th'); });
+    g.items.forEach(function (it) {
+      var tr = document.createElement('tr');
+      [timeText(it), it.resource, it.code, it.display, valueText(it)].forEach(function (v) { cellOf(tr, v === null || v === undefined ? '' : v); });
+      if (labs) { cellOf(tr, it.flag || ''); cellOf(tr, rangeText(it.range)); }
+      cellOf(tr, it.status || ''); cellOf(tr, it.copies);
+      body.appendChild(tr);
+    });
+    table.appendChild(head); table.appendChild(body); wrap.appendChild(table); return wrap;
+  }
+  function drawCase(j) {
+    caseGroups.textContent = '';
+    $('ex-case-title').textContent = 'Case ' + j.case_id + ' (batch ' + j.batch + ')';
+    $('ex-case-summary').textContent = j.total + (j.total === 1 ? ' distinct data point: ' : ' distinct data points: ')
+      + j.groups.map(function (g) { return (GROUP_NAME[g.group] || g.group) + ' ' + g.total; }).join(', ') + '.';
+    $('ex-case-note').textContent = 'Duplicates are shown once; Copies says how many there were. Each group is oldest first, data points with no time last, and shows at most ' + j.per_group_limit + '.';
+    drawTimeline(j);
+    j.groups.forEach(function (g) {
+      var h = document.createElement('h4'); h.textContent = (GROUP_NAME[g.group] || g.group) + ' (' + g.total + ')'; caseGroups.appendChild(h);
+      if (!g.total) { var none = document.createElement('p'); none.textContent = 'None for this case.'; caseGroups.appendChild(none); return; }
+      if (g.truncated) { var cut = document.createElement('p'); cut.textContent = 'Showing the first ' + g.shown + ' of ' + g.total + '.'; caseGroups.appendChild(cut); }
+      caseGroups.appendChild(groupTable(g));
+    });
+  }
+  function clearTimeline() { ['ex-case-tl-svg', 'ex-case-tl-list', 'ex-case-tl-undated', 'ex-case-tl-note', 'ex-case-tl-legend', 'ex-case-tl-undated-title'].forEach(function (k) { $(k).textContent = ''; }); }
+  function openCase(batch, id) {
+    var mine = ++caseAsked;
+    if (!batch || !id) return;
+    box.hidden = true; caseBox.hidden = false; caseGroups.textContent = ''; clearTimeline();
+    $('ex-case-title').textContent = 'Case ' + id; $('ex-case-summary').textContent = ''; $('ex-case-note').textContent = '';
+    caseStatus.textContent = 'Loading...';
+    fetch('/api/explorer/patient?batch=' + encodeURIComponent(batch) + '&id=' + encodeURIComponent(id), { credentials: 'same-origin' }).then(read)
+      .then(function (j) { if (mine !== caseAsked) return; caseStatus.textContent = ''; drawCase(j); })
+      .catch(function (e) {
+        if (mine !== caseAsked) return;
+        caseStatus.textContent = e && e.code === 'NO_CASE' ? 'This batch has no data points for that case id.' : 'The case could not be read' + why(e) + '.';
+      });
+  }
+  function closeCase() { caseAsked++; caseBox.hidden = true; caseGroups.textContent = ''; clearTimeline(); caseStatus.textContent = ''; box.hidden = !last; }
   function perType(by) { return Object.keys(by || {}).sort().map(function (k) { return k + ' ' + by[k]; }).join(', '); }
   function draw(j) {
     list.textContent = ''; boxes = {};
@@ -3152,6 +3317,7 @@ window.ElementData = (function () {
       var tr = document.createElement('tr');
       tr.appendChild(tickCell(p.case_id));
       [j.offset + i + 1, p.case_id, p.points, perType(p.by_resource)].forEach(function (v) { var td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+      tr.appendChild(openCell(p.case_id));
       list.appendChild(tr);
     });
     shown = j.patients.length; off = j.offset;
@@ -3171,9 +3337,10 @@ window.ElementData = (function () {
   function search() {
     if (!pick.value) { status.textContent = 'Choose a batch first.'; return; }
     last = { batch: pick.value, q: $('ex-q').value.trim(), element: $('ex-el').value.trim(), sort: $('ex-sort').value, limit: $('ex-limit').value };
+    caseAsked++; caseBox.hidden = true;   // a new search leaves an open case
     load(0);
   }
-  function reset() { asked++; last = null; off = 0; ticked = []; boxes = {}; list.textContent = ''; box.hidden = true; total.textContent = ''; tickBar(); }
+  function reset() { asked++; caseAsked++; caseBox.hidden = true; caseGroups.textContent = ''; clearTimeline(); caseStatus.textContent = ''; last = null; off = 0; ticked = []; boxes = {}; list.textContent = ''; box.hidden = true; total.textContent = ''; tickBar(); }
   function batches() {   // each time the tab is opened, so a new import shows up
     var keep = pick.value;
     ElementData.batches().then(function (j) {
@@ -3184,12 +3351,13 @@ window.ElementData = (function () {
     }).catch(function (e) { status.textContent = 'The batch list could not be read' + why(e) + '.'; });
   }
   $('ex-go').addEventListener('click', search);
+  $('ex-back').addEventListener('click', closeCase);
   pick.addEventListener('change', function () { reset(); status.textContent = ''; });
   prev.addEventListener('click', function () { if (last) load(Math.max(0, off - Number(last.limit))); });
   next.addEventListener('click', function () { if (last) load(off + Number(last.limit)); });
   untick.addEventListener('click', function () { Object.keys(boxes).forEach(function (k) { boxes[k].checked = false; }); ticked = []; tickBar(); });
   $('tab-explorer').addEventListener('click', batches);
-  window.Explorer = { ticked: function () { return ticked.slice(); } };
+  window.Explorer = { ticked: function () { return ticked.slice(); }, layout: layout };
 })();
 /* END:explorer */
 </script>
