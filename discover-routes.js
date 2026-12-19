@@ -7,6 +7,9 @@
 // busy map: the batch counts as busy while the job runs, so populations-routes cannot delete its tables under it. The job is not awaited. 429 at the job limit. The result never holds a patient id: the masked results of run.js are counts only (outlier ids stay inside the job).
 // Row C12d (part 2), read-only: GET /api/runs?limit=n (the stored run records, newest first, with who ran each; limit 1 to 100, default 20) and GET /api/runs/:id (one stored record: batches, dataset version, parameters, n_tests, times, run_by).
 // A record holds no result: the masked results live only in the job. Permission app:access (the gate). Read on the owner pool (pa_run). Audit rules run.list and run.view (security.js): the run id and counts only, never the parameters.
+// Row C14d (part 3), read-only: POST /api/discover/records, body { batch, pair: { a, b }, kind, params (the block set the pair was found with, checked like /api/discover), limit? (1 to 50, default 20) }.
+// ONE capped statement (drill.js sampleRefs) on the READ-ONLY pool, synchronous. Answer { success, kind, cap, refs: [{ resource, source_ref }] }: a resource type and the record's own reference, never a patient id, a date or a value.
+// 400 SMALL_CELL when any patient cell of the pair is under 5 (PD-10; no reference is read), 400 NO_DRILLDOWN for temporal, rate and outlier (counts only), 400 BAD_RECORDS for anything unreadable, 404 NO_BATCH. Permission patterns:run (the /api/discover prefix); audit rule pattern.records: batch, kind and counts only, never the refs, pair or parameters.
 'use strict';
 const express = require('express');
 const { validSuffix } = require('./fhir-tables');
@@ -14,6 +17,7 @@ const { BATCHES_SQL } = require('./elements-routes');
 const { createJobs, JobError } = require('./jobs');
 const { readRunParams, runDiscovery, discoveryTotal, JOB_STEPS, listRuns, getRun, MAX_RUNS } = require('./run');
 const { makeRunSource } = require('./run-source');
+const { sampleRefs, MAX_LIMIT } = require('./drill');
 
 const ALGORITHM = 'pattern-discovery', ALGO_VERSION = '1';
 const MAX_TARGETS = 50, MAX_GROUPS = 50, MAX_GROUP = 200, MAX_TEXT = 200;
@@ -74,6 +78,45 @@ function register(app, { getReadonly = () => null, getPool = () => null, logger 
     if (!err) return next();
     const large = err.type === 'entity.too.large';
     res.status(large ? 413 : 400).json({ success: false, code: large ? 'TOO_LARGE' : 'BAD_JSON', error: large ? 'The request is too large.' : 'The request is not valid JSON.' });
+  });
+  app.post('/api/discover/records', body, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const no = (status, code, error) => res.status(status).json({ success: false, code, error });
+    const b = isObj(req.body) ? req.body : {};
+    if (!validSuffix(b.batch)) return no(400, 'BAD_BATCH', 'Choose a valid batch.');
+    let pair, kind, limit;
+    try {
+      if (!isObj(b.pair)) bad('pair must be { a, b }');
+      if (Object.keys(b.pair).some((k) => k !== 'a' && k !== 'b')) bad('pair may only hold a and b');
+      pair = { a: element(b.pair.a, 'pair.a'), b: element(b.pair.b, 'pair.b') };
+      kind = b.kind;
+      if (typeof kind !== 'string') bad('kind must be text');
+      if (['association', 'sequence', 'unexpected', 'rare'].includes(kind)) readRunParams([kind], b.params);   // the same checks as a run: typos and bad values are refused
+      limit = b.limit === undefined ? undefined : b.limit;
+      if (limit !== undefined && (!Number.isInteger(limit) || limit < 1 || limit > MAX_LIMIT)) bad(`limit must be a whole number from 1 to ${MAX_LIMIT}`);
+    } catch (e) {
+      if (e && e.code === 'invalid') return no(400, 'BAD_RECORDS', e.message);
+      logger.error('Source records failed:', (e && e.code) || (e && e.name));
+      return no(500, 'RECORDS_FAILED', 'Could not read the source records.');
+    }
+    if (!['association', 'sequence', 'unexpected', 'rare'].includes(kind)) {
+      if (['temporal', 'rate', 'outlier'].includes(kind)) return no(400, 'NO_DRILLDOWN', 'This kind shows counts only; it has no source records.');
+      return no(400, 'BAD_RECORDS', 'kind must be association, sequence, unexpected or rare');
+    }
+    const db = getReadonly();
+    if (!db) return no(503, 'NO_DATABASE', 'The database is not available.');
+    try {
+      const batches = (await db.query(BATCHES_SQL)).rows.map((r) => r.batch).filter(validSuffix);
+      if (!batches.includes(b.batch)) return no(404, 'NO_BATCH', 'This batch has no elements.');
+      const out = await sampleRefs(db, b.batch, pair, { kind, limit });
+      req.auditDetails = { batch: b.batch, kind, refs: out.refs.length };
+      res.json({ success: true, kind: out.kind, cap: out.cap, refs: out.refs });
+    } catch (e) {
+      if (e && e.code === 'small_cell') { req.auditDetails = { batch: b.batch, kind, refs: 0, refused: 'small_cell' }; return no(400, 'SMALL_CELL', e.message); }
+      if (e && e.code === 'invalid') return no(400, 'BAD_RECORDS', e.message);
+      logger.error('Source records failed:', (e && e.code) || (e && e.name));
+      no(500, 'RECORDS_FAILED', 'Could not read the source records.');
+    }
   });
   app.post('/api/discover', body, async (req, res) => {
     res.set('Cache-Control', 'no-store');

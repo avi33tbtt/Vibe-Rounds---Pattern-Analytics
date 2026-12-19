@@ -687,6 +687,7 @@ const RULES = [
   // heavy-work jobs (row PJ3): job id, kind, state and counts only (req.auditDetails); polling is throttled per job
   ['GET',    /^\/api\/jobs\/([^/]+)$/, 'job.view', 'pattern', { throttle: 30000 }],
   ['POST',   /^\/api\/jobs\/([^/]+)\/cancel$/, 'job.cancel', 'pattern'],
+  ['POST',   /^\/api\/discover\/records\/?$/, 'pattern.records', 'pattern'],                      // row C14d: batch, kind and the number of references only; never the references, the pair or the parameters
   ['POST',   /^\/api\/discover(?:\/.*)?$/, 'pattern.run', 'pattern'],
   ['GET',    /^\/api\/runs\/?$/, 'run.list', 'pattern', { throttle: 30000 }],                       // row C12d: the count only (req.auditDetails), never the parameters
   ['GET',    /^\/api\/runs\/([^/]+)$/, 'run.view', 'pattern', { throttle: 30000 }],                // row C12d: the run id is the target; finished flag only

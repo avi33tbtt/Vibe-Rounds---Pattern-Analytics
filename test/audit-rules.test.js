@@ -25,6 +25,7 @@ const TABLE = [
   ['POST', '/api/cascade/report/start', 'cascade.report.start', 'pattern', null],
   ['POST', '/api/cascade/examples/start', 'cascade.examples.start', 'pattern', null],
   ['POST', '/api/discover', 'pattern.run', 'pattern', null],
+  ['POST', '/api/discover/records', 'pattern.records', 'pattern', null],
   ['GET', '/api/runs', 'run.list', 'pattern', null],
   ['GET', '/api/runs/7', 'run.view', 'pattern', '7'],
   ['POST', '/api/revalidate', 'pattern.revalidate', 'pattern', null],
@@ -55,7 +56,7 @@ test('classify names the action, category and target of every audited route', ()
 
 test('every action the row names has a rule', () => {
   const have = new Set(TABLE.map((r) => r[2]));
-  for (const a of ['pattern.run', 'pattern.review.ai', 'pattern.review.human', 'pattern.revalidate', 'package.export', 'package.export.cases', 'eval.record', 'data.import', 'audit.view', 'audit.verify']) {
+  for (const a of ['pattern.run', 'pattern.records', 'pattern.review.ai', 'pattern.review.human', 'pattern.revalidate', 'package.export', 'package.export.cases', 'eval.record', 'data.import', 'audit.view', 'audit.verify']) {
     assert.ok(have.has(a), a);
   }
 });

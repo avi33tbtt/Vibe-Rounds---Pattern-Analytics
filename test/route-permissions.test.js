@@ -23,6 +23,7 @@ const TABLE = [
   // discovery, saving a candidate, revalidation
   ['POST', '/api/discover', 'patterns:run'],
   ['POST', '/api/discover/', 'patterns:run'],
+  ['POST', '/api/discover/records', 'patterns:run'],
   ['POST', '/api/patterns', 'patterns:run'],
   ['POST', '/api/patterns/', 'patterns:run'],
   ['POST', '/api/revalidate', 'patterns:run'],
