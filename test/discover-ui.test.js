@@ -33,7 +33,7 @@ function page({ start, job, dict, labs } = {}) {
   REG = ids;
   const document = { getElementById: (id) => ids[id] || (ids[id] = new Node('x')), createElement: (t) => new Node(t), createElementNS: (ns, t) => new Node(t) };
   const ElementData = { batches: async () => ({ batches: ['demo'] }), dictionary: async () => ({ elements: dict || ELEMENTS, truncated: false }), ...(labs ? { labs: async () => ({ labs }) } : {}), missingness: async (b) => { if (MISS_FAIL) throw new Error('no'); MISS_ASKED.push(b); return { missingness: MISS }; } };
-  const fetch = async (url, opts) => { sent.push({ url, body: JSON.parse(opts.body) }); const a = start ? start(url, JSON.parse(opts.body)) : { ok: true, j: { success: true, job_id: 'j1' } }; return { ok: a.ok, json: async () => a.j }; };
+  const fetch = async (url, opts) => { const sentBody = opts && opts.body ? JSON.parse(opts.body) : null; sent.push({ url, body: sentBody }); const a = start ? start(url, sentBody) : { ok: true, j: { success: true, job_id: 'j1' } }; return { ok: a.ok, json: async () => a.j }; };
   const window = { ElementData, watchJob: (id, onDone, o) => { watched.push({ id, onDone, o }); return { stop() {} }; } };
   vm.runInNewContext(script, { document, window, fetch, JSON, Number, isFinite, Promise, String, Object, Array, console });
   const $ = (id) => ids[id] || (ids[id] = new Node('x'));
@@ -592,4 +592,50 @@ test('Try other examples (Discover): off until examples are drawn; a press draws
   assert.strictEqual(after.length, before.length);
   assert.notDeepStrictEqual(after, before, 'the examples that name an event or a lab changed');
   assert.strictEqual(p.$('dc-ex-again').disabled, false);
+});
+
+// ---- Show all case ids (owner ask): the patients who have all the elements of the lead, from /api/elements/cases ----
+const RES = [{ resource: 'Condition', system: 'S', code: 'dm2', display: 'Diabetes' }, { resource: 'MedicationRequest', system: 'S', code: 'ins', display: 'Insulin' }, { resource: 'Observation', system: 'S', code: 'hba1c', display: 'HbA1c' }];
+async function caseCard(results, pages) {
+  const asked = [];
+  const start = (url) => {
+    if (url.startsWith('/api/elements/cases?')) { asked.push(url); const r = pages.shift(); return r.err ? { ok: false, j: { success: false, error: r.err } } : { ok: true, j: { success: true, ...r } }; }
+    return { ok: true, j: { success: true, job_id: 'j1' } };
+  };
+  const p = page({ start, dict: RES }); await p.tick2(); p.choose('association'); await p.tick2(); p.$('dc-run').on.click(); await p.tick2();
+  p.watched[0].onDone({ state: 'done', result: { run_id: 9, n_tests: 1, demo_values: true, changed: [], results } });
+  return { p, asked, click: (key) => { p.$('dc-c-' + key).children[1].children[0].children[0].on.click(); } };
+}
+test('Show all case ids: asks for the patients with all of the lead\'s elements (resource found from the dictionary), 500 a page, and Load more continues', async () => {
+  const { p, asked, click } = await caseCard({ association: { items: [mk('dm2', 'ins', 0.001, { a: 30, b: 5, c: 10, d: 50 })] } }, [{ cases: ['c1', 'c2'], has_more: true }, { cases: ['c3'], has_more: false }]);
+  click('association'); await p.tick2();
+  assert.match(p.$('dc-rec').textContent, /Source records/); assert.ok(p.$('dc-cases-btn'), 'the button is in the evidence card');
+  assert.match(p.$('dc-evidence').textContent, /Lists the patients who have all 2 of this lead's elements, in any order and at any time/);
+  p.$('dc-cases-btn').on.click(); await p.tick2();
+  const u = new URL('http://x' + asked[0]);
+  assert.deepStrictEqual([u.searchParams.get('batch'), u.searchParams.get('match'), u.searchParams.get('limit'), u.searchParams.get('offset')], ['demo', 'all', '500', '0']);
+  assert.deepStrictEqual(JSON.parse(u.searchParams.get('elements')), [{ resource: 'Condition', system: 'S', code: 'dm2' }, { resource: 'MedicationRequest', system: 'S', code: 'ins' }]);
+  assert.deepStrictEqual(p.$('dc-cases-list').children.map((c) => c.textContent), ['c1', 'c2']);
+  assert.strictEqual(p.$('dc-cases-msg').textContent, '2 case ids shown (more available).'); assert.strictEqual(p.$('dc-cases-more').hidden, false);
+  p.$('dc-cases-more').on.click(); await p.tick2();
+  assert.strictEqual(new URL('http://x' + asked[1]).searchParams.get('offset'), '2');
+  assert.deepStrictEqual(p.$('dc-cases-list').children.map((c) => c.textContent), ['c1', 'c2', 'c3']);
+  assert.strictEqual(p.$('dc-cases-msg').textContent, '3 case ids shown (all of them).'); assert.strictEqual(p.$('dc-cases-more').hidden, true);
+});
+test('Show all case ids: a cascade uses every step; an empty answer and an error are said in words', async () => {
+  const cascadeItem = { id: 1, pattern: ['S|dm2', 'S|ins', 'S|hba1c'], length: 3, patients: 40, rule: { ok: true }, status: 'supported', reasons: [], table: { a: 30, b: 5, c: 5, d: 50 }, left_out: {}, q: 0.01, measures: null };
+  const a = await caseCard({ cascade: { items: [cascadeItem] } }, [{ cases: [], has_more: false }]);
+  a.click('cascade'); await a.p.tick2(); a.p.$('dc-cases-btn').on.click(); await a.p.tick2();
+  assert.deepStrictEqual(JSON.parse(new URL('http://x' + a.asked[0]).searchParams.get('elements')).map((e) => e.code), ['dm2', 'ins', 'hba1c']);
+  assert.strictEqual(a.p.$('dc-cases-msg').textContent, 'No patient has all of these elements.');
+  const b = await caseCard({ association: { items: [mk('dm2', 'ins', 0.001, { a: 30, b: 5, c: 10, d: 50 })] } }, [{ err: 'Sign in again.' }]);
+  b.click('association'); await b.p.tick2(); b.p.$('dc-cases-btn').on.click(); await b.p.tick2();
+  assert.strictEqual(b.p.$('dc-cases-msg').textContent, 'Sign in again.'); assert.strictEqual(b.p.$('dc-cases-btn').disabled, false);
+});
+test('Show all case ids: a lead with an element that is not in the batch element list gets no button, and says why', async () => {
+  const { p, asked, click } = await caseCard({ association: { items: [mk('dm2', 'unknown_code', 0.001, { a: 30, b: 5, c: 10, d: 50 })] } }, []);
+  click('association'); await p.tick2();
+  assert.match(p.$('dc-evidence').textContent, /Case ids are not available for this lead: its elements are not all in the element list of this batch\./);
+  assert.strictEqual(asked.length, 0);
+  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
 });

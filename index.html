@@ -2089,6 +2089,7 @@ window.ElementData = (function () {
     card.appendChild(el('p', 'A lead to investigate, not a finding. It shows order or difference in the counts only; it never shows a cause.'));
     saveBox(card, kind, c);
     drillBox(card, kind, x);
+    caseIdsBox(card, kind, x);
     box.appendChild(card);
   }
   // Row D5b: draftOf(kind, candidate, run, runBody) builds the body of POST /api/patterns from ONE candidate of the masked result, or null when the kind has no definition kind yet
@@ -2171,6 +2172,42 @@ window.ElementData = (function () {
         .catch(function () { if (again !== recAsked) return; btn.disabled = false; msg.textContent = 'The server could not be reached.'; });
     });
     box.appendChild(btn); box.appendChild(msg); box.appendChild(ul); card.appendChild(box);
+  }
+  // Show all case ids (owner ask): the case ids of the patients who have ALL the elements this lead names (a pair, the steps of a cascade, an anchor with its lab or event), from GET /api/elements/cases, 500 a page.
+  // The order, window and values of the lead are not applied, so the list can be longer than the group counted above; the page says so. A code that is not in the batch's element list (cut off at the top) cannot be listed.
+  var CASE_PAGE = 500, caseAsked = 0;
+  function leadElements(x) {
+    var out = [];
+    if (x.pair && x.pair.a && x.pair.b) out.push(x.pair.a, x.pair.b);
+    ['anchor', 'lab', 'event', 'a', 'b'].forEach(function (k) { if (!x.pair && x[k] && x[k].system && x[k].code) out.push(x[k]); });
+    if (Array.isArray(x.pattern)) x.pattern.forEach(function (k) { var i = String(k).indexOf('|'); if (i > 0) out.push({ system: String(k).slice(0, i), code: String(k).slice(i + 1) }); });
+    var seen = {}; return out.filter(function (e) { var k = e.system + '\n' + e.code; if (seen[k]) return false; seen[k] = 1; return true; });
+  }
+  function caseIdsBox(card, kind, x) {
+    var box = el('div'); box.id = 'dc-cases'; box.appendChild(el('h4', 'Case ids'));
+    var els = leadElements(x), batch = ranBody && ranBody.batch, found = [], all = true;
+    els.forEach(function (e) { var hit = null; for (var i = 0; i < elements.length; i++) if (elements[i].system === e.system && elements[i].code === e.code && elements[i].resource) { hit = elements[i]; break; } if (hit) found.push({ resource: hit.resource, system: hit.system, code: hit.code }); else all = false; });
+    if (!batch || !els.length || els.length > 20 || !all) { box.appendChild(el('p', 'Case ids are not available for this lead: its elements are not all in the element list of this batch.')); card.appendChild(box); return; }
+    var btn = el('button', 'Show all case ids'), more = el('button', 'Load more'), msg = el('p'), ul = el('ol'), shownN = 0, mine = 0;
+    btn.type = 'button'; btn.id = 'dc-cases-btn'; more.type = 'button'; more.id = 'dc-cases-more'; more.hidden = true; msg.id = 'dc-cases-msg'; ul.id = 'dc-cases-list';
+    box.appendChild(el('p', 'Lists the patients who have all ' + els.length + ' of this lead\'s elements, in any order and at any time. The order, window and values of the lead are not applied here, so this can be more patients than the groups counted above. Case ids only.'));
+    function page(first) {
+      mine = ++caseAsked; var my = mine; btn.disabled = true; more.disabled = true; msg.textContent = 'Loading...';
+      if (first) { shownN = 0; ul.textContent = ''; }
+      fetch('/api/elements/cases?batch=' + encodeURIComponent(batch) + '&match=all&limit=' + CASE_PAGE + '&offset=' + shownN + '&elements=' + encodeURIComponent(JSON.stringify(found)), { credentials: 'same-origin' })
+        .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (a) {
+          if (my !== caseAsked) return;
+          btn.disabled = false; more.disabled = false;
+          if (!a.ok || !a.j.success || !Array.isArray(a.j.cases)) { msg.textContent = (a.j && a.j.error) || 'The case ids could not be read.'; return; }
+          a.j.cases.forEach(function (c) { ul.appendChild(el('li', String(c))); });
+          shownN += a.j.cases.length; more.hidden = !a.j.has_more;
+          msg.textContent = shownN ? shownN + ' case ids shown' + (a.j.has_more ? ' (more available)' : ' (all of them)') + '.' : 'No patient has all of these elements.';
+        })
+        .catch(function () { if (my !== caseAsked) return; btn.disabled = false; more.disabled = false; msg.textContent = 'The server could not be reached.'; });
+    }
+    btn.addEventListener('click', function () { page(true); }); more.addEventListener('click', function () { page(false); });
+    box.appendChild(btn); box.appendChild(more); box.appendChild(msg); box.appendChild(ul); card.appendChild(box);
   }
   // Row D5d: "Save all that pass" saves every candidate whose statistical status is "supported" (weak, insufficient data and the rest are not saved), one after another, as Drafts (D5c).
   // The answer counts saved, failed and skipped (not supported, no definition yet, or already saved) and the ones not tried. A sign-in or database error, or a lost connection, stops the rest. A new run stops it too.
