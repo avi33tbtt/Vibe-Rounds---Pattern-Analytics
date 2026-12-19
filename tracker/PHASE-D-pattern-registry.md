@@ -5,6 +5,8 @@ Status: **OPEN** (flagship, §17, 2026-12-18). Rules: `TRACKER.md`. Ref files: `
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
 | D5 | D4, C14 | S | "Save as Draft" and "save all that pass" in Discover | TODO |  | §8 |  |
-| D7 | D6 | M | Registry tab part 2: pattern page (definition, evidence runs, version list) | TODO |  | §8 |  |
+| D7a | D6b | S | Registry tab part 2a, pattern page shell: a click on a row loads `GET /api/patterns/:id`; header with id, title, kind, current version, label and the three status chips (separate); Back to the list; loading, not-found and error states; UI test | TODO |  | §8 |  |
+| D7b | D7a | S | Registry tab part 2b, definition and versions: the definition of the shown version in words (steps, window, order rule, as the definition gives them, element names as coded), version list (number, title, who, when, short hash) where a click shows that version's definition; UI test | TODO |  | §8, PD-4 |  |
+| D7c | D7a | S | Registry tab part 2c, evidence runs: one entry per run (run id, version, statistical status, when) with the masked counts, missingness and time summary as saved (no patient ids; hidden stays hidden); newest first; UI test | TODO |  | §8, PD-10 |  |
 | D8 | D7 | S | Provenance block on the pattern page: dataset and version, algorithm and parameters, first and last discovery, supporting statistics | TODO |  | PD-7 |  |
 | D9 | D7 | S | Registry export to JSON and CSV (patterns, statuses, no patient data) | TODO |  | §6 |  |
