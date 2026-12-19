@@ -31,8 +31,8 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 
 ## SNAPSHOT
 
-- Last delivered: P1 (2026-12-19), pushed direct.
-- **Next row: P2.** All phases unlocked 2026-12-18.
+- Last delivered: P2 (2026-12-19), pushed direct.
+- **Next row: P3.** All phases unlocked 2026-12-18.
 - A, B, M, PF, PP, PJ, N, D, F, E, C, G, O done; rest OPEN.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16.
 - PD-23, 25, 31 to 34 accepted 2026-12-19; PD-35, 36 accepted. Phase IS added.

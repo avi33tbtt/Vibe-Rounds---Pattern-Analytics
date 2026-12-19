@@ -9,6 +9,7 @@
 // repeat_window_days (whole, 1 or more, or left out = the whole record): only episodes that START within that many days of the first episode are counted.
 // Class (first hit wins): no_events (nothing), no_time (rows but not one dated: episodes cannot be told), once (fewer rows than min_repeats), one_episode (enough rows but fewer episodes than min_episodes: a repeat inside one episode, NOT a recurrence), recurring (both minimums met).
 // tallyRecurrence(classes) counts a list of classes. Counts describe recurrence in this dataset, not a cause or a prognosis (PD-9). minimum repeats (within a patient) and minimum supporting patients (across patients) never replace each other.
+// Row P2: recurrenceSupport adds the population view (patients and rows side by side, small-cell rule, mask).
 // Self-test: node miner-recur.js --selftest
 'use strict';
 const { groupEpisodes, EPISODE_GAP, DEFAULT_GAP } = require('./cascade-time');
@@ -58,7 +59,35 @@ function tallyRecurrence(classes) {
   return { ...out, n: classes.length, usable: out.once + out.one_episode + out.recurring };
 }
 
-module.exports = { CLASSES, DEMO, readParams, patientRecurrence, tallyRecurrence };
+// Row P2: recurrenceSupport(results, params, opts) is the population view of ONE element: results is one patientRecurrence answer per patient that has the element, params { min_patients (whole, 1 or more: minimum supporting patients), min_cell (optional, whole, 1 or more) }.
+// It gives BOTH numbers PD-25 asks for, side by side and never one for the other: patients (how many patients recur) and rows (readings, diagnoses, repeats and episodes added over the usable patients).
+// `usable` = patients with dated rows (once, one_episode, recurring); `recurring_share` = recurring / usable; `repeaters` = patients with rows >= min_repeats whatever their episodes (the naive count: it is shown so it can be told from recurring_patients).
+// ok is false (status insufficient_data) when usable < min_patients (too_few_patients) or recurring patients < the minimum cell, never under 5 (small_key_cell). With opts.mask (default true) a class count under 5 shows as '<5' (PD-10); sums and shares that would let a hidden count be worked out are null.
+function recurrenceSupport(results, params, opts) {
+  if (!Array.isArray(results)) bad('results must be a list');
+  const p = isObj(params) ? params : {}, o = isObj(opts) ? opts : {}, mask = o.mask !== false;
+  if (!whole(p.min_patients, 1)) bad('params.min_patients must be a whole number, 1 or more');
+  if (p.min_cell !== undefined && !whole(p.min_cell, 1)) bad('params.min_cell must be a whole number, 1 or more');
+  const MIN = 5, minCell = Math.max(MIN, p.min_cell === undefined ? MIN : p.min_cell);
+  for (const r of results) if (!isObj(r) || !CLASSES.includes(r.class) || !['repeats', 'readings', 'diagnoses', 'episodes'].every((k) => whole(r[k], 0))) bad('results must be answers of patientRecurrence');
+  const t = tallyRecurrence(results.map((r) => r.class)), reasons = [];
+  if (t.usable < p.min_patients) reasons.push('too_few_patients');
+  if (t.recurring < minCell) reasons.push('small_key_cell');
+  const hidden = mask && CLASSES.some((k) => t[k] > 0 && t[k] < MIN);   // 1 to 4 patients could identify them; an empty class hides nothing
+  const hide = (v) => (v < MIN ? '<5' : v);   // every count under 5 shows as <5 (PD-10), an empty class too
+  const rows = results.filter((r) => r.class !== 'no_events');
+  const rowSum = (k) => rows.reduce((a, r) => a + r[k], 0), minRepeats = Number.isInteger(p.min_repeats) ? p.min_repeats : DEMO.min_repeats;
+  const ok = reasons.length === 0;
+  return { ok, status: ok ? null : 'insufficient_data', reasons, min_patients: p.min_patients, min_cell: minCell, n: t.n,
+    classes: Object.fromEntries(CLASSES.map((k) => [k, mask ? hide(t[k]) : t[k]])),
+    usable: hidden ? null : t.usable, recurring_patients: mask ? hide(t.recurring) : t.recurring,
+    recurring_share: hidden || t.usable === 0 ? null : t.recurring / t.usable,
+    repeaters: hidden ? null : results.filter((r) => r.repeats >= minRepeats).length,
+    rows: hidden ? null : { repeats: rowSum('repeats'), readings: rowSum('readings'), diagnoses: rowSum('diagnoses'), episodes: rowSum('episodes') },
+    cells: ok ? { ...Object.fromEntries(CLASSES.map((k) => [k, t[k]])) } : null };
+}
+
+module.exports = { CLASSES, DEMO, readParams, patientRecurrence, tallyRecurrence, recurrenceSupport };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');

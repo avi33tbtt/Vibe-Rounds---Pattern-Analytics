@@ -1,0 +1,821 @@
+{
+ "patients": {
+  "pr01": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": "2019-04-11",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-11",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-11",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-11",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-11",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-11",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-11",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-11",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-11",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-11",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr02": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": "2019-04-12",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-12",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-12",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-12",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-12",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-12",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-12",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-12",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-12",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-12",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr03": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": "2019-04-13",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-13",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-13",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-13",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-13",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-13",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-13",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-13",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-13",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-13",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr04": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": "2019-04-14",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-14",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-14",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-14",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-14",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-14",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-14",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-14",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-14",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-14",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr05": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": "2019-04-15",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-15",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-15",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-15",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-15",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-15",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-15",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-15",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-15",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-15",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr06": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": "2019-04-16",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-16",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-16",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-16",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-16",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-16",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-16",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-16",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-16",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-16",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr07": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": "2019-04-17",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-17",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-17",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-17",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-17",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-17",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-17",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-17",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-17",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-17",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr08": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": "2019-04-18",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-18",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-18",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-18",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-18",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-18",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-18",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-18",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-18",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-04-18",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr09": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": "2019-04-11",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-07-20",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2020-02-05",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr10": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": "2019-04-12",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-07-21",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2020-02-06",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr11": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": "2019-04-13",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-07-22",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2020-02-07",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr12": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": "2019-04-14",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-07-23",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2020-02-08",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr13": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": "2019-04-15",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-07-24",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2020-02-09",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr14": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": "2019-04-16",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2019-07-25",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Observation",
+     "t": "2020-02-10",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr15": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": "2019-02-20",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr16": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": "2019-02-21",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr17": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": "2019-02-22",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr18": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": "2019-02-23",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr19": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": "2019-02-24",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr20": {
+   "bp": [
+    {
+     "resource": "Observation",
+     "t": null,
+     "t_precision": null
+    },
+    {
+     "resource": "Observation",
+     "t": null,
+     "t_precision": null
+    }
+   ]
+  },
+  "pr21": {
+   "asthma": [
+    {
+     "resource": "Condition",
+     "t": "2019-01-11",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Condition",
+     "t": "2019-01-21",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Condition",
+     "t": "2019-01-31",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr22": {
+   "asthma": [
+    {
+     "resource": "Condition",
+     "t": "2019-01-12",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Condition",
+     "t": "2019-01-22",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Condition",
+     "t": "2019-02-01",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr23": {
+   "asthma": [
+    {
+     "resource": "Condition",
+     "t": "2019-01-13",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Condition",
+     "t": "2019-01-23",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Condition",
+     "t": "2019-02-02",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr24": {
+   "asthma": [
+    {
+     "resource": "Condition",
+     "t": "2019-01-14",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Condition",
+     "t": "2019-01-24",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Condition",
+     "t": "2019-02-03",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr25": {
+   "asthma": [
+    {
+     "resource": "Condition",
+     "t": "2019-01-15",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Condition",
+     "t": "2019-01-25",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Condition",
+     "t": "2019-02-04",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr26": {
+   "asthma": [
+    {
+     "resource": "Condition",
+     "t": "2019-01-11",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Condition",
+     "t": "2019-09-08",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr27": {
+   "asthma": [
+    {
+     "resource": "Condition",
+     "t": "2019-01-12",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Condition",
+     "t": "2019-09-09",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr28": {
+   "asthma": [
+    {
+     "resource": "Condition",
+     "t": "2019-01-13",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Condition",
+     "t": "2019-09-10",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr29": {
+   "asthma": [
+    {
+     "resource": "Condition",
+     "t": "2019-01-14",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Condition",
+     "t": "2019-09-11",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr30": {
+   "asthma": [
+    {
+     "resource": "Condition",
+     "t": "2019-01-15",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Condition",
+     "t": "2019-09-12",
+     "t_precision": "day"
+    }
+   ]
+  },
+  "pr31": {
+   "asthma": [
+    {
+     "resource": "Condition",
+     "t": "2019-01-16",
+     "t_precision": "day"
+    },
+    {
+     "resource": "Condition",
+     "t": "2019-09-13",
+     "t_precision": "day"
+    }
+   ]
+  }
+ },
+ "expected": {
+  "note": "Synthetic, planted answers (PD-34). Patients pr01..pr31. Nothing here is clinical.",
+  "patients": 31,
+  "bp": {
+   "with_element": 20,
+   "classes": {
+    "no_events": 0,
+    "no_time": 1,
+    "once": 5,
+    "one_episode": 8,
+    "recurring": 6
+   },
+   "readings": 105,
+   "episodes": 31,
+   "repeats": 105,
+   "patients_with_two_or_more_readings": 15,
+   "how": "8 patients x 10 readings in one day (1 episode each); 6 x 3 readings in 3 episodes; 5 x 1; 1 undated pair. 15 patients have 2 or more reading rows (the undated pair too) but only 6 recur. Readings count every Observation row, dated or not (105); episodes only dated ones (31)"
+  },
+  "asthma": {
+   "with_element": 11,
+   "classes": {
+    "no_events": 0,
+    "no_time": 0,
+    "once": 0,
+    "one_episode": 5,
+    "recurring": 6
+   },
+   "diagnoses": 27,
+   "episodes": 17,
+   "repeats": 27,
+   "how": "5 x 3 records 10 days apart (1 episode, gap 30); 6 x 2 records 240 days apart (2 episodes)"
+  }
+ }
+}

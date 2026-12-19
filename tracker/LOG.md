@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | P2 | pushed direct | P2: recurrenceSupport (patients and rows side by side, repeaters vs recurring, cell rule, mask), planted recurrence fixture, 4 tests. Next: P3. |
 | 2026-12-19 | P1 | pushed direct | P1: miner-recur.js patientRecurrence (readings, diagnoses, episodes, repeats apart; once, one_episode, recurring), tallyRecurrence, selftest, 9 tests. Next: P2. |
 | 2026-12-19 | O6f | pushed direct | O6f: discover-routes targets.numeric, Discover tab numeric kind (units, pickers, summary line), 3 route and 2 UI tests; source.numeric returns the raw row. Next: P1. |
 | 2026-12-19 | O6e | pushed direct | O6e: run-source.js numeric (one checked aggregate SELECT), runDiscovery numeric group (targets.numeric, progress, cancel), 4 tests. Next: O6f. |
@@ -12,4 +13,3 @@
 | 2026-12-19 | O6 | pushed direct | O6: miner-numeric.js (Pearson, Spearman on within-patient changes, units checked, cell rule and mask), 7 tests; SQL and run wiring split to O6b. Next: O6b. |
 | 2026-12-19 | O5d | pushed direct | O5d: Discover tab cascade kind (demo values, mode select, optional gaps, summary line of counts), 4 UI tests, discover-ui tests 2 and 8 green again. Next: O6. |
 | 2026-12-19 | O5c | pushed direct | O5c: discover-routes.js cascade kind (mode, no targets, groups refused for cascade-only), records NO_DRILLDOWN for cascade, 7 route tests. Next: O5d. |
-| 2026-12-19 | O5b | pushed direct | O5b: run.js cascade mode param (demo mixed, in changed), resources to source.sequences, mode in result and stored params, 7 tests. Next: O5c. |

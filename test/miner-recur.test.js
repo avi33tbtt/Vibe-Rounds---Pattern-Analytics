@@ -68,3 +68,47 @@ test('the module is pure: no database, no file, no patient data in its source', 
   const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'miner-recur.js'), 'utf8');
   assert.ok(!/require\('(pg|fs|http|child_process)'\)|\.query\(|localStorage/.test(src));
 });
+
+// ---- Row P2: population recurrence support, planted (readings differ from episodes) ----
+const fs = require('fs'), path = require('path');
+const { recurrenceSupport } = require('../miner-recur');
+const FX = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'recurrence-planted.json'), 'utf8'));
+const results = (code) => Object.entries(FX.patients).filter(([, v]) => v[code]).map(([pid, v]) => patientRecurrence(v[code].map((e) => ({ patient: pid, code, ...e })), P));
+const SP = { min_patients: 10 };
+
+test('P2 planted blood pressure: 15 patients have 2 or more reading rows but only 6 recur; readings 105, episodes 31 (not the same number)', () => {
+  const X = FX.expected.bp, r = recurrenceSupport(results('bp'), SP, { mask: false });
+  assert.deepStrictEqual(r.classes, X.classes);
+  assert.deepStrictEqual([r.n, r.usable, r.recurring_patients, r.repeaters], [X.with_element, 19, 6, X.patients_with_two_or_more_readings]);
+  assert.deepStrictEqual(r.rows, { repeats: X.repeats, readings: X.readings, diagnoses: 0, episodes: X.episodes });
+  assert.ok(r.rows.readings !== r.rows.episodes);
+  assert.strictEqual(Math.round(r.recurring_share * 1000), Math.round(6 / 19 * 1000));
+  assert.deepStrictEqual([r.ok, r.status, r.reasons], [true, null, []]);
+});
+
+test('P2 planted asthma (Condition, gap 30): three records 10 days apart are ONE episode; two records far apart are two; diagnoses 27, episodes 17', () => {
+  const X = FX.expected.asthma, r = recurrenceSupport(results('asthma'), SP);
+  assert.deepStrictEqual(r.classes, { no_events: '<5', no_time: '<5', once: '<5', one_episode: 5, recurring: 6 });   // an empty class shows <5 like every count under 5
+  assert.deepStrictEqual([r.n, r.usable, r.recurring_patients, r.repeaters, r.ok], [X.with_element, 11, 6, 11, true]);
+  assert.deepStrictEqual(r.rows, { repeats: X.repeats, readings: 0, diagnoses: X.diagnoses, episodes: X.episodes });
+});
+
+test('P2 masking: the one undated patient is a count of 1, so the masked blood pressure view hides what would let it be worked out', () => {
+  const r = recurrenceSupport(results('bp'), SP);
+  assert.deepStrictEqual([r.classes.no_time, r.classes.once, r.classes.one_episode, r.classes.recurring], ['<5', 5, 8, 6]);
+  assert.deepStrictEqual([r.usable, r.recurring_share, r.repeaters, r.rows], [null, null, null, null]);
+  assert.strictEqual(r.recurring_patients, 6);
+  assert.ok(!JSON.stringify(r).includes('pr0'), 'no patient number in the answer');
+});
+
+test('P2 rules: too few usable patients and a small key cell give insufficient_data; the settings are checked; bad answers are refused', () => {
+  let r = recurrenceSupport(results('bp'), { min_patients: 50 }, { mask: false });
+  assert.deepStrictEqual([r.ok, r.status, r.reasons, r.cells], [false, 'insufficient_data', ['too_few_patients'], null]);
+  r = recurrenceSupport(results('asthma').slice(0, 7), { min_patients: 3 }, { mask: false });   // 5 one_episode + 2 recurring
+  assert.deepStrictEqual([r.ok, r.reasons], [false, ['small_key_cell']]);
+  r = recurrenceSupport(results('asthma'), { min_patients: 3, min_cell: 7 }, { mask: false });
+  assert.deepStrictEqual(r.reasons, ['small_key_cell']);   // 6 recurring is under the chosen minimum cell of 7
+  assert.throws(() => recurrenceSupport([], {}), /min_patients/); assert.throws(() => recurrenceSupport([], { min_patients: 1, min_cell: 0 }), /min_cell/);
+  assert.throws(() => recurrenceSupport([{ class: 'maybe' }], SP), /patientRecurrence/); assert.throws(() => recurrenceSupport('x', SP), /list/);
+  assert.deepStrictEqual(recurrenceSupport([], SP, { mask: false }).reasons, ['too_few_patients', 'small_key_cell']);
+});
