@@ -1,13 +1,13 @@
-// Row C12a tests: makeRunSource binds the read-only pool to the runner's source. Fake pool for the SQL checks; the PostgreSQL part needs SMOKE_DATABASE_URL (a throwaway database).
+// Rows C12a and C12b tests: makeRunSource binds the read-only pool to the runner's source. Fake pool for the SQL checks; the PostgreSQL part needs SMOKE_DATABASE_URL (a throwaway database).
 // Run: node --test test/run-source.test.js
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
 const fs = require('fs');
 const path = require('path');
-const { makeRunSource } = require('../run-source');
+const { makeRunSource, outlierQuery, BUCKETS } = require('../run-source');
 const { LIMIT } = require('../elements-routes');
-const { runAssociation, runSequence, readRunParams } = require('../run');
+const { runAssociation, runSequence, runAnomaly, readRunParams } = require('../run');
 
 const url = process.env.SMOKE_DATABASE_URL;
 if (!url) console.log('SKIP run-source PostgreSQL part: SMOKE_DATABASE_URL is not set, nothing was checked on PostgreSQL.');
@@ -67,6 +67,64 @@ test('the runner works through the source: runAssociation and runSequence on a f
   const a = await runAssociation(src, P.association), q = await runSequence(src, P.sequence);
   assert.deepStrictEqual([a.items.length, a.tests, q.items.length, q.tests], [1, 1, 1, 1]);
   assert.strictEqual(db.calls.filter((c) => !c.text.includes('GROUP BY resource')).length, 2);   // one count statement per pair and kind
+});
+
+const SECRET = (i) => `patient-SECRET-${i}`;
+// 30 patients spread over the buckets: 28 near 5 mg (a little spread), one far out, one in another unit, one with no number.
+function labRows() {
+  return Array.from({ length: 31 }, (_, i) => (i === 28 ? { id: SECRET(i), value: '97.5', unit: 'mg' } : i === 29 ? { id: SECRET(i), value: '5', unit: 'g' } : i === 30 ? { id: SECRET(i), value: null, unit: null } : { id: SECRET(i), value: String(5 + (i % 5) * 0.1), unit: 'mg' }));
+}
+const bucketOf = (values) => values[values.length - 1];
+function labDb() {
+  const rows = labRows(), calls = [];
+  return { calls, query: async (text, values) => { calls.push({ text, values }); return { rows: rows.filter((_, i) => i % BUCKETS === bucketOf(values)) }; } };
+}
+
+test('outlierItems (value): one SELECT per bucket, all values as parameters; every patient comes back once, numbers as numbers', async () => {
+  const db = labDb(), src = makeRunSource(db, 'demo', { outlier: { lab: el('l') } });
+  const items = await src.outlierItems({ kind: 'value', unit: 'mg' });
+  assert.deepStrictEqual([db.calls.length, items.length, new Set(items.map((x) => x.id)).size], [BUCKETS, 31, 31]);
+  assert.deepStrictEqual(db.calls.map((c) => bucketOf(c.values)), [0, 1, 2, 3, 4, 5, 6, 7]);
+  assert.ok(items.every((x) => x.value === null || typeof x.value === 'number'));
+  for (const c of db.calls) {
+    assert.ok(Array.isArray(c.values) && /^\s*(SELECT|WITH)/i.test(c.text) && !/INSERT|UPDATE|DELETE|DROP/i.test(c.text));
+    assert.deepStrictEqual(c.values.slice(0, 3), ['S', 'l', 'mg']);
+    assert.ok(!c.text.includes("'mg'") && !c.text.includes("'l'"), 'the lab and the unit travel as values only');
+  }
+});
+
+test('outlierItems (interval): the two elements travel as values, the unit is days, the value comes back as a number or null', async () => {
+  const db = fake((text, values) => (values[values.length - 1] === 0 ? [{ id: 'p1', value: '12', unit: 'days' }, { id: 'p2', value: null, unit: 'days' }] : []));
+  const items = await makeRunSource(db, 'demo', { outlier: { from: el('a'), to: el('b') } }).outlierItems({ kind: 'interval', unit: 'days' });
+  assert.deepStrictEqual(items, [{ id: 'p1', value: 12, unit: 'days' }, { id: 'p2', value: null, unit: 'days' }]);
+  assert.deepStrictEqual(db.calls[0].values.slice(0, 4), ['S', 'a', 'S', 'b']);
+  const t = outlierQuery('demo', 'interval', { from: el('a'), to: el('b') }, { unit: 'days' }, 0).text;
+  assert.ok(/t_precision IN \('day', 'instant'\)/.test(t) && /fa\.t_kind = fb\.t_kind/.test(t) && />= left\(fa\.t, 10\)::date/.test(t), 'coarse times, other kinds and a negative interval give no value');
+  await assert.rejects(makeRunSource(db, 'demo', { outlier: { from: el('a'), to: el('b') } }).outlierItems({ kind: 'interval', unit: 'weeks' }), /days/);
+});
+
+test('outlierItems refuses what it cannot read: no target, a wrong kind, no unit, an unsupported element, a bad answer row', async () => {
+  const db = labDb(), lab = { outlier: { lab: el('l') } };
+  await assert.rejects(makeRunSource(db, 'demo').outlierItems({ kind: 'value', unit: 'mg' }), /outlier target/);
+  await assert.rejects(makeRunSource(db, 'demo', lab).outlierItems({ kind: 'rate', unit: 'mg' }), /kind/);
+  await assert.rejects(makeRunSource(db, 'demo', lab).outlierItems({ kind: 'value' }), /unit/);
+  await assert.rejects(makeRunSource(db, 'demo', { outlier: { lab: { ...el('l'), value_rule: {} } } }).outlierItems({ kind: 'value', unit: 'mg' }), /not supported/);
+  await assert.rejects(makeRunSource(db, 'demo', { outlier: { from: el('a') } }).outlierItems({ kind: 'interval', unit: 'days' }), /to needs/);
+  await assert.rejects(makeRunSource(fake(() => [{ id: 'p', value: 'abc', unit: 'mg' }]), 'demo', lab).outlierItems({ kind: 'value', unit: 'mg' }), /not a number/);
+  await assert.rejects(makeRunSource(fake(() => [{ id: '', value: 1, unit: 'mg' }]), 'demo', lab).outlierItems({ kind: 'value', unit: 'mg' }), /without a patient/);
+  assert.throws(() => outlierQuery('x;drop', 'value', lab.outlier, { unit: 'mg' }, 0), /Invalid batch id/);
+  assert.throws(() => outlierQuery('demo', 'value', lab.outlier, { unit: 'mg' }, BUCKETS), /bucket/);
+});
+
+test('through runAnomaly: the far value is a lead, and the masked result holds no patient id, no value, no median (a no-id test on the whole result)', async () => {
+  const db = labDb(), src = makeRunSource(db, 'demo', { outlier: { lab: el('l') } });
+  const P = readRunParams(['outlier'], { outlier: { kind: 'value', unit: 'mg', min_n: 20 } }).params;
+  const owner = await runAnomaly(src, P, { mask: false });
+  assert.deepStrictEqual([owner.outliers.counts.unit_mismatch, owner.outliers.counts.no_value, owner.outliers.items.map((x) => x.id), owner.outliers.items[0].direction], [1, 1, [SECRET(28)], 'high']);
+  const masked = await runAnomaly(src, P, {});
+  const text = JSON.stringify(masked);
+  assert.ok(!text.includes('SECRET') && !text.includes('97.5') && !text.includes('patient-'), 'no id and no value in the masked result');
+  assert.deepStrictEqual([masked.result, masked.outliers.masked, masked.outliers.items, masked.outliers.median, masked.outliers.mad], ['needs_investigation', true, null, null, null]);
 });
 
 test('PostgreSQL: the planted bundle in a cce view, counted through the source, equals the counts built in memory', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
