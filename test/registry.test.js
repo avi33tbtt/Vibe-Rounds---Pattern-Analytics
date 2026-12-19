@@ -146,14 +146,14 @@ const CASES = [
   ['a later decision wins: verified then rejected', { version: 1, evidence: ev(1), reviews: { human: [human('verified'), human('rejected', { created_at: T2 })] } }, 'Rejected'],
   ['a later decision wins: rejected then verified', { version: 1, evidence: ev(1), reviews: { human: [human('rejected'), human('verified', { created_at: T2 })] } }, 'Human Verified'],
   ['same time: the later row wins', { version: 1, evidence: ev(1), reviews: { human: [human('rejected'), human('verified')] } }, 'Human Verified'],
-  ['verified, newer run weaker: Revalidation Required', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified')], revalidations: [{ to_evidence: 2, classification: 'weaker' }] } }, 'Revalidation Required'],
-  ['verified, newer run unsupported: Revalidation Required', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified')], revalidations: [{ to_evidence: 2, classification: 'unsupported' }] } }, 'Revalidation Required'],
-  ['verified, newer run remains_supported: still Human Verified', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified')], revalidations: [{ to_evidence: 2, classification: 'remains_supported' }] } }, 'Human Verified'],
-  ['verified, newer run stronger: still Human Verified', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified')], revalidations: [{ to_evidence: 2, classification: 'stronger_or_new_evidence' }] } }, 'Human Verified'],
+  ['verified, newer run weaker: Revalidation Required', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified')], revalidations: [{ from_evidence: 1, to_evidence: 2, classification: 'weaker' }] } }, 'Revalidation Required'],
+  ['verified, newer run unsupported: Revalidation Required', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified')], revalidations: [{ from_evidence: 1, to_evidence: 2, classification: 'unsupported' }] } }, 'Revalidation Required'],
+  ['verified, newer run remains_supported: still Human Verified', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified')], revalidations: [{ from_evidence: 1, to_evidence: 2, classification: 'remains_supported' }] } }, 'Human Verified'],
+  ['verified, newer run stronger: still Human Verified', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified')], revalidations: [{ from_evidence: 1, to_evidence: 2, classification: 'stronger_or_new_evidence' }] } }, 'Human Verified'],
   ['verified, newer run never classified: Revalidation Required', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified')] } }, 'Revalidation Required'],
-  ['verified, newer run insufficient_data: Revalidation Required', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified')], revalidations: [{ to_evidence: 2, classification: 'insufficient_data' }] } }, 'Revalidation Required'],
+  ['verified, newer run insufficient_data: Revalidation Required', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified')], revalidations: [{ from_evidence: 1, to_evidence: 2, classification: 'insufficient_data' }] } }, 'Revalidation Required'],
   ['verified, data changed since: Revalidation Required', { version: 1, evidence: ev(1), reviews: { human: [human('verified')], data_changed: true } }, 'Revalidation Required'],
-  ['re-decided on the newer run: Human Verified again', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified'), human('verified', { evidence_id: 2, created_at: T2 })], revalidations: [{ to_evidence: 2, classification: 'weaker' }] } }, 'Human Verified'],
+  ['re-decided on the newer run: Human Verified again', { version: 1, evidence: ev(1, 2), reviews: { human: [human('verified'), human('verified', { evidence_id: 2, created_at: T2 })], revalidations: [{ from_evidence: 1, to_evidence: 2, classification: 'weaker' }] } }, 'Human Verified'],
   ['verification does not carry to a new version', { version: 2, evidence: ev(3), reviews: { human: [human('verified', { version: 1, evidence_id: 3 })] } }, 'Draft'],
   ['rejection does not carry to a new version', { version: 2, evidence: ev(3), reviews: { human: [human('rejected', { version: 1, evidence_id: 3 })] } }, 'Draft'],
   ['verified without a reviewer name counts for nothing', { version: 1, evidence: ev(1), reviews: { human: [human('verified', { reviewer: '' })] } }, 'Draft'],
@@ -280,4 +280,39 @@ test('D5a: cascade hypotheses are unchanged (no kind, or kind sequence, still us
   assert.strictEqual(checkCandidate(h, 'avi').hash, hypothesisHash(DEF));
   assert.strictEqual(checkCandidate({ ...h, definition: { ...DEF, kind: 'sequence' } }, 'avi').hash, hypothesisHash(DEF));
   assert.throws(() => checkCandidate({ ...h, definition: { steps: [el('A'), el('A')], window: 100, kind: 'sequence' } }, 'avi'), /same element/);
+});
+
+// ---- Row G3: the label follows the comparisons from the verified run to the latest run; the live loader reads pa_revalidation ----
+const rvr = (from, to, classification) => ({ from_evidence: from, to_evidence: to, classification });
+const KEEP = 'remains_supported', UP = 'stronger_or_new_evidence';
+test('G3 a comparison keeps a verification only along an unbroken chain of kept steps back to the verified run', () => {
+  const L = (evidence, revalidations, more = {}) => lifecycle({ version: 1, evidence, reviews: { human: [human('verified')], revalidations, ...more } });
+  assert.strictEqual(L(ev(1, 2, 3), [rvr(1, 2, KEEP), rvr(2, 3, UP)]).label, 'Human Verified');
+  assert.strictEqual(L(ev(1, 2, 3), [rvr(2, 3, KEEP)]).label, 'Revalidation Required');                    // run 2 was never compared with the verified run
+  assert.strictEqual(L(ev(1, 2, 3), [rvr(1, 2, 'weaker'), rvr(2, 3, KEEP)]).label, 'Revalidation Required');  // a weaker step in the chain
+  assert.strictEqual(L(ev(1, 2), [{ to_evidence: 2, classification: KEEP }]).label, 'Revalidation Required');  // no from_evidence: nothing vouches
+  assert.strictEqual(L(ev(1, 2), [rvr(1, 2, KEEP)], { data_changed: true }).label, 'Revalidation Required');
+  assert.strictEqual(L(ev(1, 2, 3), [rvr(3, 2, KEEP), rvr(2, 3, KEEP)]).label, 'Revalidation Required');      // a loop ends, it never hangs
+  const r = L(ev(1, 2), [rvr(1, 2, 'weaker')]);
+  assert.deepStrictEqual([r.label, r.basis.classification, r.basis.latest_evidence_id, r.basis.evidence_id], ['Revalidation Required', 'weaker', '2', '1']);
+  assert.strictEqual(L(ev(1, 2, 3), [rvr(2, 3, KEEP)], {}).label, 'Revalidation Required');
+  const redone = lifecycle({ version: 1, evidence: ev(1, 2), reviews: { human: [human('verified'), human('verified', { evidence_id: 2, created_at: T2 })], revalidations: [rvr(1, 2, 'weaker')] } });
+  assert.strictEqual(redone.label, 'Human Verified');                                                       // a new decision on the latest run counts
+});
+test('G3 revalidationsOf reads ids and words per pattern (no delta); reviewsFor merges it, so the label follows the chain', async () => {
+  const { revalidationsOf, reviewsFor } = require('../patterns-routes');
+  const calls = [], pool = { query: async (sql, v) => {
+    calls.push({ sql, v });
+    if (/FROM pa_revalidation/.test(sql)) return { rows: [{ pattern_id: 'PAT-000001', version: 1, from_evidence: '1', to_evidence: '2', classification: KEEP, created_at: T2 }] };
+    if (/FROM pa_review_human/.test(sql)) return { rows: [{ id: '1', pattern_id: 'PAT-000001', version: 1, evidence_id: '1', decision: 'verified', note: null, limitations_ack: true, reviewer: 'Dr Rai', created_at: T1 }] };
+    return { rows: [] };
+  } };
+  assert.deepStrictEqual(await revalidationsOf(pool, []), {}); assert.strictEqual(calls.length, 0);
+  const one = await revalidationsOf(pool, ['PAT-000001']);
+  assert.deepStrictEqual(one, { 'PAT-000001': { revalidations: [{ version: 1, from_evidence: '1', to_evidence: '2', classification: KEEP, created_at: T2 }] } });
+  assert.ok(/^SELECT/.test(calls[0].sql) && !/delta/.test(calls[0].sql) && JSON.stringify(calls[0].v) === '[["PAT-000001"]]');
+  const merged = await reviewsFor(pool)(['PAT-000001', 'PAT-000002']);
+  assert.deepStrictEqual(Object.keys(merged), ['PAT-000001']);
+  assert.strictEqual(lifecycle({ version: 1, evidence: ev(1, 2), reviews: merged['PAT-000001'] }).label, 'Human Verified');
+  assert.strictEqual(lifecycle({ version: 1, evidence: ev(1, 2, 3), reviews: merged['PAT-000001'] }).label, 'Revalidation Required');   // run 3 has no comparison
 });

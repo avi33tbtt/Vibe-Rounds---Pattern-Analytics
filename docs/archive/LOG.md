@@ -210,3 +210,4 @@
 | 2026-12-19 | D6c | pushed direct | Registry table: three separate chips per row (statistical, AI, human), older-run note, unknown never shown as a pass. 2 UI tests. Next: D6d. |
 | 2026-12-19 | D6d | pushed direct | Registry filters (title, kind, label), paging; labels sent by GET /api/patterns so the page writes no status word. 2 UI tests. D6 done. Next: D7 (M, split first). |
 | 2026-12-19 | C14b | pushed direct | Discover evidence card: counts (2x2 or per kind), effect numbers, status, reasons, run id, demo flag; masked stays masked, no cause wording. 3 UI tests. Next: D7 (M, split first). |
+| 2026-12-19 | D7 split | pushed direct | Tracker only: D7 (M) split into D7a pattern page shell, b definition and versions, c evidence runs (all S). Next: D7a. |

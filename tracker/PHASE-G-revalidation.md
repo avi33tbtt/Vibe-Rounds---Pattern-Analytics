@@ -4,5 +4,4 @@ Status: **OPEN** (waits for "start phase G"). Rules: `TRACKER.md`. Ref files: `P
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| G3 | G2 | S | Lifecycle rule for Revalidation Required wired into `lifecycle()`; test | TODO |  | §5.3 |  |
 | G4 | G3 | S | Revalidate tab: choose patterns and batch, comparison table, re-decide link | TODO |  | §8 |  |

@@ -20,11 +20,20 @@ const EXPORT_COLUMNS = ['id', 'kind', 'title', 'current_version', 'definition_ha
 const EXPORT_PAGE = 200, EXPORT_MAX_PAGES = 25;
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
-// The reviews loader for the derived label: human decisions and AI reviews, merged per pattern.
-const reviewsFor = (pool) => async (ids) => {
-  const [h, a] = await Promise.all([humanReviews(pool, ids), aiReviews(pool, ids)]);
+// Row G3: the comparison rows of pa_revalidation per pattern, oldest first, as { [pattern_id]: { revalidations: [{ version, from_evidence, to_evidence, classification, created_at }] } }. Ids and words only: the delta is not read.
+async function revalidationsOf(pool, ids) {
   const out = {};
-  for (const id of ids) if (h[id] || a[id]) out[id] = { ...(h[id] || {}), ...(a[id] || {}) };
+  if (!Array.isArray(ids) || !ids.length) return out;
+  const r = await pool.query('SELECT pattern_id, version, from_evidence::text AS from_evidence, to_evidence::text AS to_evidence, classification, created_at FROM pa_revalidation WHERE pattern_id = ANY($1::text[]) ORDER BY id', [ids]);
+  for (const { pattern_id, ...row } of r.rows) (out[pattern_id] = out[pattern_id] || { revalidations: [] }).revalidations.push(row);
+  return out;
+}
+
+// The reviews loader for the derived label: human decisions, AI reviews and revalidation comparisons, merged per pattern.
+const reviewsFor = (pool) => async (ids) => {
+  const [h, a, v] = await Promise.all([humanReviews(pool, ids), aiReviews(pool, ids), revalidationsOf(pool, ids)]);
+  const out = {};
+  for (const id of ids) if (h[id] || a[id] || v[id]) out[id] = { ...(h[id] || {}), ...(a[id] || {}), ...(v[id] || {}) };
   return out;
 };
 
@@ -146,7 +155,7 @@ function register(app, { getPool = () => null, logger = console, save = registry
   });
 }
 
-module.exports = { register, readCandidate, readFilters, reviewsFor, exportRow, exportCsv, EXPORT_COLUMNS };
+module.exports = { register, readCandidate, readFilters, reviewsFor, revalidationsOf, exportRow, exportCsv, EXPORT_COLUMNS };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');

@@ -84,8 +84,22 @@ const at = (x) => (x && x.created_at ? new Date(x.created_at).getTime() : 0);
 const latest = (list) => list.map((x, i) => [x, i]).sort((a, b) => at(a[0]) - at(b[0]) || a[1] - b[1]).map((p) => p[0]).pop() || null;
 const whole = (d) => d && text(d.reviewer) && d.created_at && Number.isFinite(new Date(d.created_at).getTime()) && d.evidence_id !== undefined && d.evidence_id !== null && String(d.evidence_id).trim() !== '' && Number.isInteger(d.version);   // F5: a real time and a non-blank run id too
 
+// Row G3: a comparison keeps a verification only along an unbroken chain. links: the revalidation rows by the run they produced (to_evidence); carried(rows, pinnedRun, latestRun) walks from the latest run back to the verified run
+// and needs every step to be remains_supported or stronger_or_new_evidence with a known from_evidence. A newer run nobody compared with the verified run (a discovery run, a missing or weaker step) breaks the chain.
+const links = (rows) => new Map((rows || []).filter((r) => r && r.to_evidence !== undefined && r.to_evidence !== null).map((r) => [String(r.to_evidence), r]));
+function carried(rows, pinnedRun, latestRun) {
+  const by = links(rows), seen = new Set();
+  let cur = latestRun;
+  while (cur !== pinnedRun) {
+    const r = by.get(cur);
+    if (!r || seen.has(cur) || !KEEPS_VERIFICATION.has(r.classification) || r.from_evidence === undefined || r.from_evidence === null) return false;
+    seen.add(cur); cur = String(r.from_evidence);
+  }
+  return true;
+}
+
 // input: { version: current version, evidence: [{ id }] of that version in order, reviews: { ai: [{ version, evidence_id, created_at }], human: [{ version, evidence_id, decision, reviewer, created_at }],
-//   revalidations: [{ to_evidence, classification }], anomaly_pending, data_changed } }. Returns { label, basis } or { label: null } when the version has no evidence run.
+//   revalidations: [{ from_evidence, to_evidence, classification }], anomaly_pending, data_changed } }. Returns { label, basis } or { label: null } when the version has no evidence run.
 // A human decision counts only for the current version, and a decision without reviewer, time, version and run id counts for nothing.
 function lifecycle(input) {
   const { version, evidence = [], reviews = {} } = input || {};
@@ -96,10 +110,8 @@ function lifecycle(input) {
   if (d && d.decision === 'rejected') return { label: 'Rejected', basis: pinned(d) };
   if (d && d.decision === 'needs_investigation') return { label: 'Needs Investigation', basis: pinned(d) };
   if (d && d.decision === 'verified') {
-    const same = String(d.evidence_id) === runId;
-    const rv = (reviews.revalidations || []).find((r) => String(r.to_evidence) === runId);
-    const kept = same || (rv && KEEPS_VERIFICATION.has(rv.classification));
-    if (kept && !reviews.data_changed) return { label: 'Human Verified', basis: pinned(d) };
+    const rv = links(reviews.revalidations).get(runId);
+    if (carried(reviews.revalidations, String(d.evidence_id), runId) && !reviews.data_changed) return { label: 'Human Verified', basis: pinned(d) };
     return { label: 'Revalidation Required', basis: { ...pinned(d), latest_evidence_id: runId, classification: rv ? rv.classification : null, data_changed: !!reviews.data_changed } };
   }
   if (reviews.anomaly_pending) return { label: 'Needs Investigation', basis: { reason: 'flagged, awaiting a decision' } };
