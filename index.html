@@ -1725,6 +1725,33 @@ window.ElementData = (function () {
     drillBox(card, kind, x);
     box.appendChild(card);
   }
+  // Row D5b: draftOf(kind, candidate, run, runBody) builds the body of POST /api/patterns from ONE candidate of the masked result, or null when the kind has no definition kind yet
+  // (temporal, rate, outlier: owner to decide) or the pair is missing. Association: an association definition; sequence: a sequence definition with the run's window; unexpected and rare: an anomaly definition of mode pair.
+  // Evidence holds the masked numbers only, copied as they are (a hidden number stays hidden, a small cell stays "<5"); no sample_refs, no patient id. The run settings go in as definition parameters (only the names a definition knows).
+  var DEF_PARAMS = ['min_exposed', 'min_cell', 'q_max', 'lift_min', 'lift_max'];
+  function clean(v) {
+    if (v === null || typeof v === 'number' || typeof v === 'string') return v;
+    if (Array.isArray(v)) return v.map(clean);
+    if (typeof v === 'object') { var o = {}; Object.keys(v).forEach(function (k) { var c = clean(v[k]); if (c !== undefined) o[k] = c; }); return o; }
+    return undefined;
+  }
+  function draftOf(kind, c, run, runBody) {
+    var x = c && c.raw, rb = runBody || ranBody, r = run || window.discoverResult || {};
+    if (!x || !x.pair || !x.pair.a || !x.pair.b || !rb || !rb.params || !rb.params[kind]) return null;
+    var a = plain(x.pair.a), b = plain(x.pair.b), block = rb.params[kind], parameters = {}, def, patternKind;
+    DEF_PARAMS.forEach(function (n) { if (typeof block[n] === 'number') parameters[n] = block[n]; });
+    if (kind === 'association') { def = { kind: 'association', a: a, b: b }; patternKind = 'association'; }
+    else if (kind === 'sequence') { if (!(typeof block.window_days === 'number' && block.window_days >= 0 && Math.floor(block.window_days) === block.window_days)) return null; def = { kind: 'sequence', steps: [a, b], window: block.window_days }; patternKind = 'sequence'; }
+    else if (kind === 'unexpected' || kind === 'rare') { def = { kind: 'anomaly', mode: 'pair', elements: [a, b] }; patternKind = kind; }
+    else return null;
+    def.parameters = parameters;
+    var table = (x.rule && (x.rule.table || x.rule.cells)) || x.table, st = x.stats && typeof x.stats === 'object' ? x.stats : {};
+    var stats = { counts: clean(table) || {}, effect: clean(st) || {}, q: typeof x.q === 'number' ? x.q : null };
+    var ev = { stats: stats, stat_status: String(c.status) };
+    if (typeof r.run_id === 'number' ? Number.isSafeInteger(r.run_id) : /^[0-9]{1,15}$/.test(String(r.run_id))) ev.run_id = Number(r.run_id);
+    return { kind: patternKind, title: (GROUP_TITLES[kind] || kind) + ': ' + c.label, definition: def, evidence: ev };
+  }
+  window.discoverDraftOf = draftOf;
   // Row C14e: "Show source records" asks POST /api/discover/records (read only, capped, owner's session). Text only: a resource type and the record's own reference. No record content, no patient id, no date, no value.
   // Temporal, rate and outlier leads have no drill-down (counts only). A group under 5 patients shows none (PD-10); the server decides, and the page says why.
   var DRILL = ['association', 'sequence', 'unexpected', 'rare'];

@@ -227,3 +227,39 @@ test('C14e: temporal, rate and outlier leads have no button (counts only); a new
   assert.ok(!p.sent.some((x) => x.url === '/api/discover/records'));
   assert.ok(/Show source records/.test(script) && !/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
 });
+
+// ---- Row D5b: draftOf builder ----
+const { checkCandidate } = require('../registry');
+async function drafts(results, extra = {}) {
+  const { p, click } = await withResult(results, extra);
+  return { p, of: (kind, key = 0, items) => p.window.discoverDraftOf(kind, items || results[kind].items.map((x) => ({ raw: x, label: 'L', status: x.status })) [key]) };
+}
+test('D5b: association, sequence, unexpected and rare candidates build a body the registry accepts', async () => {
+  const assoc = { ...mk('dm2', 'ins', 0.001, { a: 30, b: '<5', c: 10, d: 50 }), stats: { support: 0.3, lift: 1.875, or_ci95: [5.59, 40.2], p: 7.4e-8 } };
+  const seq = { ...mk('dm2', 'hba1c', 0.01, { a_then_b: 30, b_then_a: '<5' }), stats: { ordered: null, direction: 'a_first', p: null } };
+  const un = { ...mk('dm2', 'ins', null, { a: 30, b: 12, c: 10, d: 50 }, 'needs investigation'), residual: 4 };
+  const rare = { ...mk('hba1c', 'ins', null, { a: 6, b: 12, c: 10, d: 50 }, 'needs investigation') };
+  const { p } = await drafts({ association: { items: [assoc] }, sequence: { items: [seq] }, anomaly: { unexpected: { items: [un] }, rare: { items: [rare] } } });
+  // the page's run body holds only the kind chosen in withResult (association); give the others the demo blocks the page would send
+  const body = { batch: 'demo', params: { association: DEMO_PARAMS.association, sequence: DEMO_PARAMS.sequence, unexpected: DEMO_PARAMS.unexpected, rare: DEMO_PARAMS.rare } };
+  const run = { run_id: 9 }, J = (v) => (v === null ? v : JSON.parse(JSON.stringify(v))), of = (...args) => J(p.window.discoverDraftOf(...args));   // the page runs in another realm: compare plain copies
+  const cand = (x, st) => ({ raw: x, label: 'dm2 with ins', status: st || x.status });
+  const a = of('association', cand(assoc), run, body);
+  assert.deepStrictEqual([a.kind, a.definition.kind, a.definition.a, a.evidence.stat_status, a.evidence.run_id], ['association', 'association', { system: 'S', code: 'dm2' }, 'supported', 9]);
+  assert.deepStrictEqual(a.evidence.stats.counts, { a: 30, b: '<5', c: 10, d: 50 }); assert.deepStrictEqual(a.evidence.stats.effect.or_ci95, [5.59, 40.2]); assert.match(a.title, /^Associations: /);
+  const s = of('sequence', cand(seq), run, body);
+  assert.deepStrictEqual([s.kind, s.definition.window, s.definition.steps.length, s.evidence.stats.effect.p, s.evidence.stats.counts.b_then_a], ['sequence', 365, 2, null, '<5']);
+  const u = of('unexpected', cand(un), run, body), r = of('rare', cand(rare), run, body);
+  assert.deepStrictEqual([u.kind, u.definition.kind, u.definition.mode, r.kind, u.evidence.stat_status], ['unexpected', 'anomaly', 'pair', 'rare', 'needs investigation']);
+  for (const d of [a, s, u, r]) { assert.ok(checkCandidate(JSON.parse(JSON.stringify(d)), 'avi').hash.length === 64); assert.ok(!('sample_refs' in d.evidence)); assert.deepStrictEqual(Object.keys(d).sort(), ['definition', 'evidence', 'kind', 'title']); }
+  assert.ok(!/patient|PT-/i.test(JSON.stringify(a)));
+});
+test('D5b: temporal, rate and outlier give no body; a missing pair, kind block or sequence window gives none either; a run id that is not whole is left out', async () => {
+  const { p } = await drafts({ association: { items: [mk('dm2', 'ins', 0.01, { a: 30, b: 10, c: 10, d: 50 })] } });
+  const body = { batch: 'demo', params: { association: DEMO_PARAMS.association, sequence: { ...DEMO_PARAMS.sequence, window_days: 'x' }, temporal: {}, rate: {}, outlier: {} } };
+  const c = { raw: mk('dm2', 'ins', 0.01, { a: 30, b: 10, c: 10, d: 50 }), label: 'L', status: 'supported' };
+  for (const k of ['temporal', 'rate', 'outlier', 'sequence', 'rare']) assert.strictEqual(p.window.discoverDraftOf(k, c, { run_id: 9 }, body), null, k);
+  assert.strictEqual(p.window.discoverDraftOf('association', { raw: { q: 0.1 }, label: 'L', status: 'x' }, { run_id: 9 }, body), null);
+  assert.strictEqual('run_id' in p.window.discoverDraftOf('association', c, { run_id: 'abc' }, body).evidence, false);
+  assert.strictEqual(p.window.discoverDraftOf('association', { ...c, raw: { ...c.raw, stats: null, rule: { table: { a: null, b: '<5', c: '<5', d: 50 } } } }, { run_id: 9 }, body).evidence.stats.effect.lift, undefined);
+});
