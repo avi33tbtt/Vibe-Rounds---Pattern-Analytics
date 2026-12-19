@@ -31,7 +31,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 
 ## SNAPSHOT
 
-- Last delivered: R3a; 2026-12-19, pushed direct.
+- Last delivered: EL-T (owner ask), then R3a; 2026-12-19, pushed direct.
 - **Next row: R3b.** All phases unlocked 2026-12-18.
 - A, B, M, PF, PP, PJ, N, D, F, E, C, G, O, P, Q done; rest OPEN.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16.

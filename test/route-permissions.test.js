@@ -17,6 +17,7 @@ const TABLE = [
   ['GET', '/api/elements/labs', 'app:access'],
   ['GET', '/api/elements/missingness', 'app:access'],
   ['GET', '/api/elements/cases', 'app:access'],
+  ['GET', '/api/elements/timeline', 'app:access'],
   ['GET', '/api/elements/cascade-examples', 'app:access'],
   ['GET', '/api/runs', 'app:access'],
   ['GET', '/api/runs/r1', 'app:access'],

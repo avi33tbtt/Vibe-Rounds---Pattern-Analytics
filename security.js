@@ -670,7 +670,7 @@ const RULES = [
   ['GET',    /^\/api\/audit\/verify$/, 'audit.verify', 'security'],
   ['GET',    /^\/api\/audit(?:\/facets)?$/, 'audit.view', 'security', { query: true, throttle: 30000 }],
   // reading the element dictionary (aggregate counts): the query string names the batch
-  ['GET',    /^\/api\/elements(?:\/(?:batches|labs|missingness|cases|cascade-examples))?\/?$/, 'elements.view', 'data', { query: true }],
+  ['GET',    /^\/api\/elements(?:\/(?:batches|labs|missingness|cases|timeline|cascade-examples))?\/?$/, 'elements.view', 'data', { query: true }],   // timeline: per-case dates and values, so the query string (case ids) is kept
   // the list of populations (row PP1): counts only, no query string
   ['GET',    /^\/api\/populations\/?$/, 'population.list', 'data'],
   ['GET',    /^\/api\/populations\/([^/]+)\/delete-plan$/, 'population.delete-plan', 'data'],      // row PP6: the key is the target, counts only
