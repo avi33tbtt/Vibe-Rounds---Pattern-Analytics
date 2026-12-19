@@ -26,6 +26,7 @@
 // tallyOutcomes(list) counts a list of outcomes (all six, never merged, plus n). outcomeTable(counts, opts) is the display: with opts.mask (the default) every count under 5 shows as '<5' and the totals and shares are left out (null) whenever one is hidden (PD-10).
 // with_follow_up = b_after_in_window + no_b_follow_up_ok (patients whose follow-up was long enough to see a B); share_b_after = b_after_in_window / with_follow_up, a crude share in this dataset, not a risk and not a cause (PD-9).
 // B before A, same time, insufficient follow-up and unknown stay out of that share and stay in the table. Missing data is never a negative finding: an unknown or short follow-up is not "no B".
+// Row O1b: outcomeCountsQuery / outcomeCountsOf / outcomeCounts give the SQL counts of the six outcomes of ONE ordered pair from cce_<batch> (see the block above them).
 // Self-test: node miner-seq.js --selftest
 'use strict';
 
@@ -206,7 +207,77 @@ function outcomeTable(counts, opts) {
     share_b_after: hidden || ready === 0 ? null : c.b_after_in_window / ready, insufficient_follow_up_share: hidden || c.n === 0 ? null : c.insufficient_follow_up / c.n };
 }
 
-module.exports = { windowOf, followOutcome, tallyOutcomes, outcomeTable, OUTCOMES, classifyOrder, tallyOrder, dayNumber, seqCountsQuery, seqCountsOf, seqCounts, applyOrderCellRule, seqStats, seqStatus, CLASSES, USABLE };
+// ---- Row O1b: SQL counts of the six outcomes of ONE ordered pair ----
+// outcomeCountsQuery(batch, pair, params) follows cascade-time.js outcome() rule by rule, in SQL, for every patient with A. A is the patient's first dated A (a patient whose A rows have no usable time is 'unknown'); B events are all B rows;
+// follow-up = from A to the patient's last dated element (any element of the patient in cce_<batch>). params.window is a window name or a whole number of days (windowOf); same_encounter compares the encounter of A and B, lifetime and same_encounter count follow-up as long enough.
+// Times: a row is dated when t is a real date text; its period comes from its stated precision (instant 1 ms, day, month, year; UTC), as cce-time.js compare does. Day counts need both ends at day precision or finer, else the pair is unclear (-> unknown unless another B decides).
+// One answer row { n (patients in the batch), with_a (patients with A), b_after_in_window, b_before_a, same_time, no_b_follow_up_ok, insufficient_follow_up, unknown }; the six add up to with_a. Parameterised ($1 to $6), SELECT only, no patient id, date or record leaves the database. Run it with the read-only pool.
+// A and B are plain elements, as in seqCountsQuery. Known limit: a text that looks like a date but is not a real calendar day makes PostgreSQL refuse the cast (cce_<batch> is built from validated times); an instant without an offset is read in UTC.
+function outcomeCountsQuery(batch, pair, params) {
+  if (!validSuffix(batch)) bad('Invalid batch id');
+  if (!isObj(pair)) bad('the pair must be an object with a and b');
+  for (const side of ['a', 'b']) {
+    const e = pair[side];
+    if (!isObj(e) || !isStr(e.system) || !isStr(e.code)) bad(`pair.${side} needs a system and a code`);
+    if (e.value_rule !== undefined || e.min_episodes !== undefined) bad(`pair.${side}: value rules and episode counts are not supported for counts yet`);
+  }
+  if (pair.window !== undefined) bad('pair.window is not supported: the window is params.window');
+  if (pair.a.system === pair.b.system && pair.a.code === pair.b.code) bad('a and b must be different elements');
+  const p = isObj(params) ? params : {};
+  if (p.window === undefined || p.window === null) bad('params.window is required (a window name or a whole number of days)');
+  const w = windowOf(p.window), mode = w === 'encounter' ? 'encounter' : w === Infinity ? 'lifetime' : 'days';
+  const fine = (c) => `${c} IN ('day', 'instant')`;
+  const text = `WITH base AS (SELECT patient, system, code, NULLIF(btrim(encounter), '') AS enc, t,
+    COALESCE(t_precision, CASE length(t) WHEN 4 THEN 'year' WHEN 7 THEN 'month' WHEN 10 THEN 'day' ELSE 'instant' END) AS pr
+  FROM cce_${batch} WHERE NULLIF(btrim(patient), '') IS NOT NULL AND patient <> 'unknown'),
+ev0 AS (SELECT patient, system, code, enc, t, pr,
+    (t IS NOT NULL AND t ~ '^[0-9]{4}(-[0-9]{2}(-[0-9]{2}(T.*)?)?)?$' AND ((pr = 'year' AND length(t) >= 4) OR (pr = 'month' AND length(t) >= 7) OR (pr IN ('day', 'instant') AND length(t) >= 10))) AS dated
+  FROM base),
+ev AS (SELECT patient, system, code, enc, t, pr, dated, lo, lo + CASE pr WHEN 'instant' THEN interval '1 millisecond' WHEN 'day' THEN interval '1 day' WHEN 'month' THEN interval '1 month' ELSE interval '1 year' END AS hi
+  FROM (SELECT *, CASE WHEN NOT dated THEN NULL WHEN pr = 'instant' THEN t::timestamptz AT TIME ZONE 'UTC' WHEN pr = 'day' THEN left(t, 10)::date::timestamp
+      WHEN pr = 'month' THEN (left(t, 7) || '-01')::date::timestamp ELSE (left(t, 4) || '-01-01')::date::timestamp END AS lo FROM ev0) x),
+pt AS (SELECT DISTINCT patient FROM base),
+fa AS (SELECT DISTINCT ON (patient) patient, enc, pr, dated, lo, hi FROM ev WHERE system = $1 AND code = $2 ORDER BY patient, (NOT dated), lo, t),
+lastd AS (SELECT DISTINCT ON (patient) patient, pr, lo FROM ev WHERE dated ORDER BY patient, lo DESC, (${fine('pr')}) DESC),
+pr1 AS (SELECT fa.patient, fa.dated AS a_dated, fa.pr AS apr, fa.lo AS alo, fa.hi AS ahi, fa.enc AS aenc, b.dated AS b_dated, b.pr AS bpr, b.lo AS blo, b.hi AS bhi, b.enc AS benc, (b.patient IS NOT NULL) AS has_b
+  FROM fa LEFT JOIN (SELECT * FROM ev WHERE system = $3 AND code = $4) b USING (patient)),
+pr2 AS (SELECT *, (a_dated AND COALESCE(b_dated, false) AND ahi <= blo) AS b_later, (a_dated AND COALESCE(b_dated, false) AND bhi <= alo) AS b_earlier,
+    (a_dated AND COALESCE(b_dated, false) AND ${fine('apr')} AND ${fine('bpr')}) AS fine_both FROM pr1),
+pr3 AS (SELECT *, (fine_both AND NOT b_later AND NOT b_earlier AND alo::date = blo::date) AS simul,
+    CASE WHEN fine_both THEN blo::date - alo::date END AS d FROM pr2),
+pt3 AS (SELECT patient, bool_or(a_dated) AS a_dated, min(apr) AS apr, min(alo) AS alo,
+    bool_or(COALESCE(b_later AND CASE $5::text WHEN 'encounter' THEN aenc IS NOT NULL AND aenc = benc WHEN 'lifetime' THEN d IS NOT NULL ELSE d IS NOT NULL AND d <= $6::int END, false)) AS in_win,
+    bool_or(COALESCE(simul, false)) AS same, bool_or(COALESCE(b_earlier, false)) AS before_a,
+    bool_or(COALESCE(a_dated AND b_dated AND NOT b_earlier AND NOT simul AND (NOT b_later OR ($5::text <> 'encounter' AND d IS NULL)), false)) AS unclear,
+    bool_or(COALESCE(has_b AND NOT b_dated, false)) AS undated_b
+  FROM pr3 GROUP BY patient),
+c AS (SELECT CASE WHEN NOT pt3.a_dated THEN 'unknown' WHEN in_win THEN 'b_after_in_window' WHEN same THEN 'same_time' WHEN before_a THEN 'b_before_a' WHEN unclear OR undated_b THEN 'unknown'
+    WHEN $5::text <> 'days' THEN 'no_b_follow_up_ok'
+    WHEN (${fine('pt3.apr')}) AND (${fine('lastd.pr')}) AND lastd.lo::date - pt3.alo::date >= $6::int THEN 'no_b_follow_up_ok' ELSE 'insufficient_follow_up' END AS o
+  FROM pt3 LEFT JOIN lastd USING (patient))
+SELECT (SELECT count(*) FROM pt)::int AS n, count(*)::int AS with_a,
+  ${OUTCOMES.map((k) => `(count(*) FILTER (WHERE o = '${k}'))::int AS ${k}`).join(',\n  ')}
+FROM c`;
+  return { text, values: [pair.a.system, pair.a.code, pair.b.system, pair.b.code, mode, mode === 'days' ? w : null] };
+}
+
+// The one answer row, checked, then shaped for outcomeTable: { six outcomes, n = patients with A, batch_n = patients in the batch }.
+function outcomeCountsOf(row) {
+  if (!isObj(row)) bad('the count query gave no row');
+  const out = {};
+  for (const k of ['n', 'with_a', ...OUTCOMES]) { const v = Number(row[k]); if (!whole(v, 0)) bad(`count ${k} is not a whole number`); out[k] = v; }
+  if (OUTCOMES.reduce((s, k) => s + out[k], 0) !== out.with_a) bad('the outcomes do not add up to the patients that have A');
+  if (out.with_a > out.n) bad('more patients have A than there are patients');
+  return { ...Object.fromEntries(OUTCOMES.map((k) => [k, out[k]])), n: out.with_a, batch_n: out.n };
+}
+
+async function outcomeCounts(db, batch, pair, params) {
+  const q = outcomeCountsQuery(batch, pair, params);
+  const r = await db.query(q.text, q.values);
+  return outcomeCountsOf(r.rows[0]);
+}
+
+module.exports = { outcomeCountsQuery, outcomeCountsOf, outcomeCounts, windowOf, followOutcome, tallyOutcomes, outcomeTable, OUTCOMES, classifyOrder, tallyOrder, dayNumber, seqCountsQuery, seqCountsOf, seqCounts, applyOrderCellRule, seqStats, seqStatus, CLASSES, USABLE };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
