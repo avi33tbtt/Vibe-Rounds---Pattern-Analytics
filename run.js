@@ -1,11 +1,13 @@
 // VibeRounds Pattern Analytics: discovery run, part 1 (row C11b, plan 5.2, PD-11). Pure: no database, no patient data.
 // DEMO_PARAMS holds the demo values of every threshold, one block per kind. They are DEMO values for a prototype (PD-9): they are stored with every run, shown in the demo-value banner, and never hard-coded in a miner.
-// Kinds: association, sequence, temporal, rate (event rate), unexpected, rare, outlier. Names are the ones the miners read (miner-assoc.js, miner-seq.js, miner-temporal.js, miner-anomaly.js).
+// Kinds: association, sequence, temporal, rate (event rate), unexpected, rare, outlier, cascade (row O4a). Names are the ones the miners read (miner-assoc.js, miner-seq.js, miner-temporal.js, miner-anomaly.js).
 // readRunParams(kinds, params) checks the whole parameter set of a run and returns what is stored with it: { kinds, params, demo_values, changed }.
 // - params is { kind: { name: value } }; a block is read over the demo values of its kind. A name nobody reads, a kind that is not in the run's list, and a value out of range are refused, so a typo can never silently run on a default.
 // - Data-specific settings have no demo value and must be given: temporal.unit (the lab unit), outlier.kind and outlier.unit. allow_kind_pairs is optional. They are not thresholds and never count as a change from the demo values.
 // - demo_values is true when every threshold equals its demo value; changed lists the ones that do not, as 'kind.name'. The small-cell limits are never under 5 (cascade-strength.js MIN_CELL): a lower value is refused, not quietly raised.
 // - Input is not changed; the result is a new object.
+// Row O4a: the cascade kind. Its block (min_patients, max_length 1 to 10, window_days, max_patterns, min_cell, q_max) holds demo values; min_gap_days and max_gap_days are optional with no demo value: leaving them out means any later step, giving one lists it in changed. prefixSpan and cascadeTree (miner-cascade.js) read these names. min_patients and min_cell are never under 5 (refused, not raised).
+// A kind with no runner yet is refused by runDiscovery (BAD_RUN), never run as an empty group; the cascade group comes with row O4e.
 // Row C11c: the run record in pa_run (run-schema.js). startRun(db, run, opts) inserts the row when a run starts, finishRun(db, id, nTests) sets n_tests and finished_at once, getRun(db, id) reads it back.
 // run: { kind ('discovery' default or 'revalidation'), batches (list of batch ids), algorithm, algo_version, params (the readRunParams result), run_by (who started it: the owner of the run) }.
 // startRun stores dataset_version = one { batch, counts, hash } per batch, from cce-quality.js datasetVersion. That reads every stored resource of the batch: HEAVY (TRACKER rule 10), so it belongs inside the run's job, never inside a request.
@@ -75,6 +77,11 @@ const SPEC = {
     min_exposed: [whole(1), 'a whole number, 1 or more', 20], rare_ratio: [range(0, 1, false, false), 'from 0 to 1', 0.25], min_expected: [range(0, Infinity, true, true), 'above 0', 5],
     max_items: [whole(1), 'a whole number, 1 or more', 100]
   },
+  cascade: {
+    min_patients: [whole(MIN_CELL), `a whole number, ${MIN_CELL} or more`, 20], max_length: [whole(1, 10), 'a whole number from 1 to 10', 4], window_days: [whole(1), 'a whole number, 1 or more', 365],
+    min_gap_days: [whole(0), 'a whole number, 0 or more (optional, no demo value)', undefined], max_gap_days: [whole(0), 'a whole number, 0 or more (optional, no demo value)', undefined],
+    max_patterns: [whole(1, 5000), 'a whole number from 1 to 5000', 500], min_cell: [whole(MIN_CELL), `a whole number, ${MIN_CELL} or more`, 5], q_max: [range(0, 1, true, false), 'above 0 and at most 1', 0.05]
+  },
   outlier: {
     kind: [(x) => x === 'value' || x === 'interval', "'value' or 'interval' (no demo value)", undefined], unit: [text, 'the unit, as text (no demo value)', undefined], z_min: [range(0, Infinity, true, true), 'above 0', 3.5],
     min_n: [whole(MIN_CELL), `a whole number, ${MIN_CELL} or more`, 20], max_items: [whole(1), 'a whole number, 1 or more', 100]
@@ -83,6 +90,7 @@ const SPEC = {
 const KINDS = Object.freeze(Object.keys(SPEC));
 const DEMO_PARAMS = Object.freeze(Object.fromEntries(KINDS.map((k) => [k, Object.freeze(Object.fromEntries(Object.entries(SPEC[k]).filter(([, v]) => v[2] !== undefined).map(([n, v]) => [n, v[2]])))])));
 const DATA_SPECIFIC = new Set(['temporal.unit', 'temporal.allow_kind_pairs', 'outlier.kind', 'outlier.unit']);
+const OPTIONAL = new Set(['temporal.allow_kind_pairs', 'cascade.min_gap_days', 'cascade.max_gap_days']);   // may be left out; a gap that is given counts as a change from the demo values (no gap)
 
 function readRunParams(kinds, params) {
   if (!Array.isArray(kinds) || kinds.length === 0) bad('kinds must be a list with at least one kind');
@@ -106,10 +114,11 @@ function readRunParams(kinds, params) {
     const merged = { ...DEMO_PARAMS[k], ...block };
     for (const [n, [check, what, demo]] of Object.entries(SPEC[k])) {
       const v = merged[n];
-      if (v === undefined) { if (demo === undefined && !(k === 'temporal' && n === 'allow_kind_pairs')) bad(`params.${k}.${n} is required: ${what}`); continue; }
+      if (v === undefined) { if (demo === undefined && !OPTIONAL.has(`${k}.${n}`)) bad(`params.${k}.${n} is required: ${what}`); continue; }
       if (!check(v)) bad(`params.${k}.${n} must be ${what}`);
-      if (demo !== undefined && v !== demo) changed.push(`${k}.${n}`);
+      if ((demo !== undefined && v !== demo) || (demo === undefined && k === 'cascade')) changed.push(`${k}.${n}`);
     }
+    if (k === 'cascade' && merged.min_gap_days !== undefined && merged.max_gap_days !== undefined && merged.max_gap_days < merged.min_gap_days) bad('params.cascade.max_gap_days must not be below min_gap_days');
     out[k] = JSON.parse(JSON.stringify(merged));
   }
   return { kinds: [...kinds], params: out, demo_values: changed.length === 0, changed };
@@ -308,6 +317,8 @@ async function runDiscovery(job) {
   const { runChunked } = require('./chunked');
   try {
     if (!isObj(params) || !Array.isArray(params.kinds) || !isObj(params.params)) bad('params must be the result of readRunParams');
+    const unrun = params.kinds.filter((k) => !Object.values(GROUPS).some((g) => g.includes(k)));
+    if (unrun.length) bad(`kind '${unrun[0]}' has no runner in this version`);   // never a silent empty run (cascade waits for row O4e)
     const groups = groupsOf(params.kinds), total = groups.length + 2, stop = () => registry.shouldStop(id);
     if (!registry.progress(id, { done: 0, total, step: 'start' })) return;
     const record = await startRun(db, { kind: 'discovery', ...run, params }, { readDb: job.readDb, version: job.version });

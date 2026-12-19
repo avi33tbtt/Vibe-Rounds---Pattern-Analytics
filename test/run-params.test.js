@@ -83,3 +83,48 @@ test('every miner accepts the stored parameters: the parameter names match what 
   assert.ok(Z.rareCombinations([{ pair: 'x', counts }], P.rare).items);
   assert.strictEqual(Z.patientOutliers([], P.outlier).status, 'insufficient_data');
 });
+
+// ---- O4a: the cascade kind ----
+const M = require('../miner-cascade');
+const { runDiscovery, DATA_SPECIFIC } = require('../run');
+
+test('O4a cascade: demo values, no gap given, nothing changed', () => {
+  const r = readRunParams(['cascade'], {});
+  assert.deepStrictEqual(r.params.cascade, { min_patients: 20, max_length: 4, window_days: 365, max_patterns: 500, min_cell: 5, q_max: 0.05 });
+  assert.deepStrictEqual([r.demo_values, r.changed], [true, []]);
+  assert.ok(KINDS.includes('cascade') && Object.isFrozen(DEMO_PARAMS.cascade) && !('min_gap_days' in DEMO_PARAMS.cascade));
+  assert.ok(!DATA_SPECIFIC.has('cascade.min_gap_days'));
+});
+
+test('O4a cascade: a given gap or threshold is listed as changed; both gaps are checked together', () => {
+  const r = readRunParams(['cascade'], { cascade: { max_gap_days: 30, min_gap_days: 2, max_length: 3, q_max: 0.01 } });
+  assert.deepStrictEqual([r.demo_values, r.changed.sort()], [false, ['cascade.max_gap_days', 'cascade.max_length', 'cascade.min_gap_days', 'cascade.q_max']]);
+  assert.deepStrictEqual([r.params.cascade.min_gap_days, r.params.cascade.max_gap_days], [2, 30]);
+  assert.strictEqual(readRunParams(['cascade'], { cascade: { max_gap_days: 0, min_gap_days: 0 } }).params.cascade.max_gap_days, 0);
+  assert.throws(() => readRunParams(['cascade'], { cascade: { min_gap_days: 9, max_gap_days: 3 } }), /not be below/);
+});
+
+test('O4a cascade: typos, out-of-range values and small-cell limits under 5 are refused, not raised', () => {
+  for (const [bad, re] of [[{ min_patient: 20 }, /min_patient is not read/], [{ min_patients: 4 }, /min_patients must be/], [{ min_cell: 3 }, /min_cell must be/], [{ max_length: 11 }, /max_length/], [{ max_length: 0 }, /max_length/],
+    [{ window_days: 0 }, /window_days/], [{ max_patterns: 5001 }, /max_patterns/], [{ q_max: 0 }, /q_max/], [{ q_max: 1.5 }, /q_max/], [{ min_gap_days: -1 }, /min_gap_days/], [{ max_gap_days: 2.5 }, /max_gap_days/]]) {
+    assert.throws(() => readRunParams(['cascade'], { cascade: bad }), re, JSON.stringify(bad));
+  }
+  assert.throws(() => readRunParams(['association'], { cascade: {} }), /cascade is not in this run's kinds/);
+});
+
+test('O4a cascade: the miner functions accept the stored parameters (names match what they read)', () => {
+  const P = readRunParams(['cascade'], { cascade: { max_gap_days: 20 } }).params.cascade;
+  const D = (n) => `2020-01-${String(n).padStart(2, '0')}`;
+  const seqs = Array.from({ length: 25 }, () => [{ elements: ['a'], t: D(1), t_precision: 'day' }, { elements: ['b'], t: D(5), t_precision: 'day' }]);
+  const r = M.prefixSpan(seqs, P);   // reads min_patients, max_length, min_gap_days, max_gap_days
+  assert.deepStrictEqual([r.min_patients, r.max_length, r.max_gap_days, r.patterns.map((x) => x.pattern.join('>'))], [20, 4, 20, ['a', 'b', 'a>b']]);
+  assert.strictEqual(M.cascadeTree(r, P).max_patterns, 500);   // reads max_patterns
+});
+
+test('O4a: a kind with no runner is refused by runDiscovery, never run as an empty group', async () => {
+  const calls = [];
+  const registry = { progress: () => true, partial: () => {}, shouldStop: () => false, finish: (id, x) => calls.push(['finish', x]), fail: (id, code) => calls.push(['fail', code]) };
+  const db = { query: async () => { calls.push(['db']); return { rows: [] }; } };
+  await runDiscovery({ registry, id: 'j1', db, run: { batches: ['demo'], run_by: 'u' }, params: readRunParams(['cascade'], {}), source: {}, logger: { error() {} } });
+  assert.deepStrictEqual(calls, [['fail', 'BAD_RUN']]);   // no run record was started
+});
