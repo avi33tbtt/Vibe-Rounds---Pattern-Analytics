@@ -149,7 +149,7 @@ test('C14a: top 50 per group, "show all" lists the rest; the script still has no
   const p = page(); await p.tick2(); p.choose('association'); await p.tick2(); p.$('dc-run').on.click(); await p.tick2();
   const items = Array.from({ length: 60 }, (_, i) => mk('dm2', 'ins', (i + 1) / 1000, { a: 30 }));
   p.watched[0].onDone({ state: 'done', result: { run_id: 1, n_tests: 60, results: { association: { items } } } });
-  const sec = p.$('dc-cands').children[0], ul = sec.children[1];
+  const sec = p.$('dc-cands').children[1], ul = sec.children[1];
   assert.strictEqual(ul.children.length, 50); const btn = sec.children[2]; assert.strictEqual(btn.text, 'Show all 60');
   btn.on.click(); assert.strictEqual(ul.children.length, 60);
   assert.ok(panel.includes('id="dc-cands"') && !/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
@@ -291,5 +291,36 @@ test('D5c: an error shows its plain text and the button works again; a kind with
   const t = { anchor: { system: 'S', code: 'dm2' }, lab: { system: 'S', code: 'hba1c' }, q: null, status: 'needs investigation', table: { pairs: 30 } };
   const w = await withResult({ temporal: { items: [t] } }); w.click('temporal');
   assert.match(w.card(), /cannot be saved as a Draft yet/); assert.ok(!w.p.sent.some((x) => x.url === '/api/patterns'));
+  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
+});
+
+// ---- Row D5d: Save all that pass ----
+const withStatus = (a, b, q, t, status) => ({ ...mk(a, b, q, t), status, stats: { lift: 1.9 } });
+test('D5d: only "supported" candidates are saved, one after another; failed and skipped are counted', async () => {
+  const items = [withStatus('dm2', 'ins', 0.001, { a: 30, b: 12, c: 10, d: 50 }, 'supported'), withStatus('dm2', 'hba1c', 0.01, { a: 30, b: 12, c: 10, d: 50 }, 'weak'),
+    withStatus('ins', 'hba1c', 0.002, { a: 30, b: 12, c: 10, d: 50 }, 'supported'), withStatus('ins', 'dm2', null, { a: '<5', b: 12, c: 10, d: 50 }, 'insufficient_data'), withStatus('hba1c', 'dm2', 0.003, { a: 30, b: 12, c: 10, d: 50 }, 'supported')];
+  let n = 0;
+  const { p, card } = await withResult({ association: { items } }, {}, (url, body) => (url === '/api/discover' ? JOB : (++n === 2 ? { ok: false, j: { success: false, code: 'INVALID', error: 'bad' } } : { ok: true, j: { success: true, pattern: { id: 'PAT-00000' + n, version: 1, new_version: true } } })));
+  p.$('dc-save-all').on.click(); await p.tick2();
+  const posts = p.sent.filter((x) => x.url === '/api/patterns');
+  assert.strictEqual(posts.length, 3, 'three supported candidates, no weak or insufficient one');
+  assert.ok(posts.every((x) => x.body.evidence.stat_status === 'supported'));
+  assert.match(p.$('dc-save-all-msg').textContent, /Done\. Saved 2, failed 1, skipped 2\./);
+  assert.strictEqual(p.$('dc-save-all').disabled, false);
+  p.$('dc-save-all').on.click(); await p.tick2();   // the two saved ones are not saved again; the failed one is tried again
+  assert.strictEqual(p.sent.filter((x) => x.url === '/api/patterns').length, 4);
+});
+test('D5d: a sign-in error stops the rest and says how many were not tried; nothing to save says so; the card of a saved candidate says saved', async () => {
+  const sup = (a, b) => withStatus(a, b, 0.001, { a: 30, b: 12, c: 10, d: 50 }, 'supported');
+  const { p, click, card } = await withResult({ association: { items: [sup('dm2', 'ins'), sup('dm2', 'hba1c'), sup('ins', 'hba1c')] } }, {}, (url) => (url === '/api/discover' ? JOB : { ok: false, j: { success: false, code: 'NO_USER', error: 'Saving needs a signed-in user.' } }));
+  p.$('dc-save-all').on.click(); await p.tick2();
+  assert.strictEqual(p.sent.filter((x) => x.url === '/api/patterns').length, 1);
+  assert.match(p.$('dc-save-all-msg').textContent, /Saved 0, failed 1, skipped 0, not tried 2 \(stopped\)/);
+  const w = await withResult({ association: { items: [withStatus('dm2', 'ins', 0.2, { a: 30, b: 12, c: 10, d: 50 }, 'weak')] } });
+  w.p.$('dc-save-all').on.click(); await w.p.tick2();
+  assert.match(w.p.$('dc-save-all-msg').textContent, /Nothing to save/); assert.ok(!w.p.sent.some((x) => x.url === '/api/patterns'));
+  const ok = await withResult({ association: { items: [sup('dm2', 'ins')] } }, {}, (url) => (url === '/api/discover' ? JOB : { ok: true, j: { success: true, pattern: { id: 'PAT-000042', version: 1, new_version: true } } }));
+  ok.p.$('dc-save-all').on.click(); await ok.p.tick2(); ok.click('association');
+  assert.match(ok.card(), /Saved as Draft: PAT-000042/);
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
 });

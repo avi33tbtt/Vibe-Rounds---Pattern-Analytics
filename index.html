@@ -1807,9 +1807,44 @@ window.ElementData = (function () {
     });
     box.appendChild(btn); box.appendChild(msg); box.appendChild(ul); card.appendChild(box);
   }
+  // Row D5d: "Save all that pass" saves every candidate whose statistical status is "supported" (weak, insufficient data and the rest are not saved), one after another, as Drafts (D5c).
+  // The answer counts saved, failed and skipped (not supported, no definition yet, or already saved) and the ones not tried. A sign-in or database error, or a lost connection, stops the rest. A new run stops it too.
+  function saveAllBox(box, list) {
+    var wrap = el('div'); wrap.id = 'dc-save-all-box';
+    var btn = el('button', 'Save all that pass'), msg = el('p'); btn.type = 'button'; btn.id = 'dc-save-all'; msg.id = 'dc-save-all-msg';
+    wrap.appendChild(el('p', 'Saves the candidates with the status "supported" as Drafts. Weak and other statuses are not saved.'));
+    btn.addEventListener('click', function () {
+      if (btn.disabled) return;
+      var mine = asked, todo = [], n = { saved: 0, failed: 0, skipped: 0, left: 0 }, i = 0;
+      list.forEach(function (c) { if (c.status !== 'supported' || c.saved || c.saving || !draftOf(c.kind, c)) n.skipped++; else todo.push(c); });
+      if (!todo.length) { msg.textContent = 'Nothing to save: no candidate with the status "supported" is left to save.'; return; }
+      btn.disabled = true;
+      function say(done) { msg.textContent = (done ? 'Done. ' : 'Saving ' + (i + 1) + ' of ' + todo.length + '... ') + 'Saved ' + n.saved + ', failed ' + n.failed + ', skipped ' + n.skipped + (n.left ? ', not tried ' + n.left + ' (stopped)' : '') + '.'; }
+      function next() {
+        if (mine !== asked) return;
+        if (i >= todo.length) { btn.disabled = false; say(true); return; }
+        var c = todo[i]; say(false); c.saving = true;
+        fetch('/api/patterns', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draftOf(c.kind, c)) })
+          .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
+          .then(function (a) {
+            c.saving = false;
+            if (a.ok && a.j.success && a.j.pattern && a.j.pattern.id) { c.saved = { id: String(a.j.pattern.id), version: a.j.pattern.version, new_version: a.j.pattern.new_version }; n.saved++; i++; next(); return; }
+            n.failed++; i++;
+            if (a.j && (a.j.code === 'NO_USER' || a.j.code === 'NO_DATABASE')) { n.left = todo.length - i; btn.disabled = false; say(true); return; }
+            next();
+          })
+          .catch(function () { c.saving = false; n.failed++; i++; n.left = todo.length - i; btn.disabled = false; if (mine === asked) say(true); });
+      }
+      next();
+    });
+    wrap.appendChild(btn); wrap.appendChild(msg); box.appendChild(wrap);
+  }
   function showCandidates(r) {
     var box = $('dc-cands'); box.textContent = ''; $('dc-evidence').textContent = '';
-    groupsOf(r).forEach(function (pair) {
+    var groups = groupsOf(r), everyone = [];
+    groups.forEach(function (pair) { pair[1].forEach(function (c) { c.kind = pair[0]; everyone.push(c); }); });
+    saveAllBox(box, everyone);
+    groups.forEach(function (pair) {
       var key = pair[0], list = pair[1].slice().sort(function (a, b) { return (a.q === null ? 2 : a.q) - (b.q === null ? 2 : b.q); });
       var sec = el('section'); sec.id = 'dc-c-' + key; sec.appendChild(el('h3', GROUP_TITLES[key] + ' (' + list.length + ')'));
       if (!list.length) { sec.appendChild(el('p', 'Nothing in this group.')); box.appendChild(sec); return; }
