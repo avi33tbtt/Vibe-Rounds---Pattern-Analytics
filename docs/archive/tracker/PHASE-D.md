@@ -11,3 +11,4 @@
 | D6c | D6a, D6b | S | Registry tab part 1b, status chips: statistical, AI and human status as three separate chips per row, side by side, never merged; UI test | DONE | 2026-12-19 | §8 | Registry table: statistical, AI and human status as three separate chips, own cells, older-run note, unknown shown as unknown |
 | D6d | D6b | S | Registry tab part 1c, filters: kind, lifecycle label, title text, paging (limit, offset) passed to `GET /api/patterns`; UI test | DONE | 2026-12-19 | §8 | Registry filters (title, kind, label from server), paging by limit and offset; D6 done |
 | D7 | D6 | M | Registry tab part 2: pattern page (definition, evidence runs, version list) | SPLIT |  | §8 |  |
+| D5 | D4, C14 | M | "Save as Draft" and "save all that pass" in Discover | SPLIT |  | §8 |  |
