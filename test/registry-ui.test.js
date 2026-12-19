@@ -39,8 +39,8 @@ test('opening the tab reads GET /api/patterns and lists id, title, kind, version
   p.$('tab-registry').on.click(); await tick();
   assert.strictEqual(p.calls[0][0], '/api/patterns'); assert.strictEqual(p.calls[0][1].credentials, 'same-origin');
   const rows = p.$('rg-rows').children;
-  assert.deepStrictEqual(rows[0].children.map((c) => c.text), ['PAT-000001', 'A then B', 'hypothesis', 'v2', 'Draft']);
-  assert.deepStrictEqual(rows[1].children.map((c) => c.text), ['PAT-000002', '<b>x</b>', 'cascade', 'v2', 'no evidence run']);   // markup stays text
+  assert.deepStrictEqual(rows[0].children.slice(0, 5).map((c) => c.text), ['PAT-000001', 'A then B', 'hypothesis', 'v2', 'Draft']);
+  assert.deepStrictEqual(rows[1].children.slice(0, 5).map((c) => c.text), ['PAT-000002', '<b>x</b>', 'cascade', 'v2', 'no evidence run']);   // markup stays text
   assert.match(p.$('rg-status').text, /Showing 2 of 2/); assert.strictEqual(p.$('rg-refresh').disabled, false);
 });
 
@@ -59,4 +59,26 @@ test('a slow older answer never overwrites a newer one', async () => {
   gates[1]({ ok: true, j: { success: true, total: 1, patterns: [P('PAT-000002', 'new')] } }); await tick();
   gates[0]({ ok: true, j: { success: true, total: 1, patterns: [P('PAT-000001', 'old')] } }); await tick();
   assert.strictEqual(p.$('rg-rows').children[0].children[1].text, 'new');
+});
+
+// ---- Row D6c: three separate chips ----
+const chips = (row) => row.children.slice(5).map((td) => td.children[0].textContent);
+test('D6c: statistical, AI and human status are three separate chips in three cells, never merged', async () => {
+  const pat = P('PAT-000001', 'T', { stat_status: 'insufficient_data', ai_status: { state: 'stale' }, human_status: { state: 'verified', current: false } });
+  const p = page(async () => ({ ok: true, j: { success: true, total: 1, patterns: [pat] } }));
+  p.$('rg-refresh').on.click(); await tick();
+  const row = p.$('rg-rows').children[0];
+  assert.strictEqual(row.children.length, 8);
+  assert.deepStrictEqual(chips(row), ['Statistical: insufficient data', 'AI: stale (run changed)', 'Human: decision on record (older run)']);
+  assert.deepStrictEqual(row.children.slice(5).map((td) => td.children[0].className), ['chip chip-stat', 'chip chip-ai', 'chip chip-human']);
+  assert.ok(panel.includes('<th>Statistical</th><th>AI review</th><th>Human review</th>'));
+});
+test('D6c: missing or unknown statuses are shown as not reviewed, no decision, none or unknown, never as a pass', async () => {
+  const rows = [P('PAT-000001', 'a'), P('PAT-000002', 'b', { stat_status: 'ok', ai_status: { state: 'error' }, human_status: { state: 'needs_investigation', current: true } }), P('PAT-000003', 'c', { ai_status: { state: 'weird' }, human_status: { state: 'toString' } })];
+  const p = page(async () => ({ ok: true, j: { success: true, total: 3, patterns: rows } }));
+  p.$('rg-refresh').on.click(); await tick();
+  const out = p.$('rg-rows').children.map(chips);
+  assert.deepStrictEqual(out[0], ['Statistical: none', 'AI: not reviewed', 'Human: no decision']);
+  assert.deepStrictEqual(out[1], ['Statistical: ok', 'AI: review failed', 'Human: needs investigation']);
+  assert.deepStrictEqual(out[2], ['Statistical: none', 'AI: unknown', 'Human: unknown']);
 });

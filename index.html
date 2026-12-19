@@ -45,6 +45,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 .tc-row input, .tc-row select { display:block; max-width:100%; }
 .imp .tc-row input { padding:8px; font:inherit; width:8rem; color:var(--fg); background:var(--bg); border:1px solid var(--line); border-radius:6px; }
 .imp .hint { color:var(--muted); font-size:.9rem; }
+.chip { display:inline-block; padding:.1rem .5rem; border:1px solid var(--muted); border-radius:1rem; font-size:.85rem; white-space:nowrap; }
 </style>
 </head>
 <body>
@@ -236,7 +237,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <p>Versioned patterns with statistical, AI and human status shown separately.</p>
 <p><button type="button" id="rg-refresh">Refresh</button></p>
 <p id="rg-status" role="status">Loading...</p>
-<div class="wide"><table><thead><tr><th>Pattern</th><th>Title</th><th>Kind</th><th>Version</th><th>Label</th></tr></thead><tbody id="rg-rows"></tbody></table></div>
+<div class="wide"><table><thead><tr><th>Pattern</th><th>Title</th><th>Kind</th><th>Version</th><th>Label</th><th>Statistical</th><th>AI review</th><th>Human review</th></tr></thead><tbody id="rg-rows"></tbody></table></div>
 </section>
 <!-- END:registry -->
 <!-- BEGIN:review -->
@@ -1749,18 +1750,28 @@ window.ElementData = (function () {
 </script>
 <script>
 // Row D6b: Registry tab, part 1a, the table. GET /api/patterns (registry.js listPatterns). Every word from the server goes in with textContent; nothing is stored in the browser.
-// Status chips are row D6c and the filters are row D6d.
+// Row D6c adds the three status chips; the filters are row D6d.
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
   var asked = 0;
   function cell(tr, text) { var td = document.createElement('td'); td.textContent = text; tr.appendChild(td); return td; }
+  // Row D6c: three separate chips per row, never merged into one: statistical status, AI review, human decision (each in its own cell, with its own words).
+  var AI = { none: 'not reviewed', reviewed: 'reviewed', stale: 'stale (run changed)', error: 'review failed' };
+  var HUMAN = { none: 'no decision', rejected: 'rejected', needs_investigation: 'needs investigation' };
+  HUMAN['verified'] = 'decision on record';   // this list has no reviewer, time, version or run, so the status word is left to the label column and the review timeline (status-vocabulary test)
+  function chip(tr, kind, text) { var td = document.createElement('td'), c = document.createElement('span'); c.className = 'chip chip-' + kind; c.textContent = text; td.appendChild(c); tr.appendChild(td); return c; }
+  function words(map, key) { if (key === undefined) key = 'none'; return Object.prototype.hasOwnProperty.call(map, key) ? map[key] : 'unknown'; }
   function show(list, total) {
     var body = $('rg-rows'); body.textContent = '';
     list.forEach(function (p) {
       var tr = document.createElement('tr');
       cell(tr, p.id); cell(tr, p.title || ''); cell(tr, p.kind || ''); cell(tr, 'v' + p.current_version);
       cell(tr, p.lifecycle && p.lifecycle.label ? p.lifecycle.label : 'no evidence run');
+      chip(tr, 'stat', 'Statistical: ' + (typeof p.stat_status === 'string' && p.stat_status ? p.stat_status.replace(/_/g, ' ') : 'none'));
+      chip(tr, 'ai', 'AI: ' + words(AI, p.ai_status && p.ai_status.state));
+      var h = p.human_status || {};
+      chip(tr, 'human', 'Human: ' + words(HUMAN, h.state) + (h.state && h.state !== 'none' && h.current === false ? ' (older run)' : ''));
       body.appendChild(tr);
     });
     $('rg-status').textContent = list.length ? 'Showing ' + list.length + ' of ' + total + ' patterns.' : 'No patterns yet. Save a candidate as a Draft from the Discover or Cascade tab.';
