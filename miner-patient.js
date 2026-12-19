@@ -11,12 +11,18 @@
 // true also the same encounter-count band (ENC_BANDS of cascade-strata.js). patients and target are { id, birth, gender, encounters (a count, only needed to match encounters) }. The target is never in its own reference; a repeated id is refused.
 // A target with no usable age or sex (or no encounter count when matching) has no stratum: status 'target_unknown', nobody is guessed into a group. A reference under params.min_reference (never under MIN_CELL) is status 'insufficient_reference'.
 // Result: { scope 'patient', population_finding false, kind 'comparable_group', status, stratum, size, ids }. With opts.mask (the default) size shows '<5' when under 5 and ids are null; only the owner's own signed-in view may pass mask: false.
+// Row Q3b: trajectoryDifference(target, reference, params) compares ONE patient's course of a lab with the reference patients' (the group of comparableGroup, Q3a). target and reference items are { id, readings: [{ t, value, unit }] }.
+// Course = change from the patient's FIRST reading in params.unit (other units skipped and never converted; a reading with a bad date is skipped). At each of params.offsets (days after the first reading) a patient's change is taken from the reading
+// nearest that day within params.tolerance_days (the first reading itself never counts). At an offset the target's change is set against the reference median and MAD (robust z, stats.js): status 'ok', 'target_no_reading', 'insufficient_reference'
+// (fewer reference patients with a reading there than params.min_points, never under MIN_CELL), or 'no_spread' (MAD 0). flagged: any offset with abs z at least params.z_min; largest: the offset with the largest abs z. No defaults here: demo values live in the run.
+// The detail (target change, median, MAD) is the owner's; patientTrajectory (Q3c) shapes the masked view. Scope 'patient', never a population finding (PD-26): no p, no q. Input is not changed.
 // Self-test: node miner-patient.js --selftest
 'use strict';
 
 const { patientOutliers, keyOf } = require('./miner-anomaly');
 const { MIN_CELL, hide } = require('./cascade-strength');
 const { stratumOf } = require('./miner-unexpected');
+const { median, mad, robustZ } = require('./stats');
 const { ENC_BANDS } = require('./cascade-strata');
 
 const DAY = 86400000;
@@ -111,7 +117,52 @@ function comparableGroup(target, patients, params, opts) {
   return mask ? { ...base, size: hide(ids.length), ids: null } : { ...base, size: ids.length, ids };
 }
 
-module.exports = { patientRareCombinations, rapidLabChange, comparableGroup };
+function course(readings, unit) {
+  const pts = [];
+  for (const r of readings) { if (!isObj(r) || typeof r.value !== 'number' || !Number.isFinite(r.value)) bad('a reading needs a finite value'); const d = dayOf(r.t); if (r.unit === unit && d !== null) pts.push({ d, v: r.value }); }
+  pts.sort((x, y) => x.d - y.d);
+  return pts;
+}
+function changeAt(pts, offset, tol) {
+  if (pts.length < 2) return null;
+  const want = pts[0].d + offset * DAY;
+  let best = null;
+  for (const q of pts.slice(1)) { const gap = Math.abs(q.d - want); if (gap <= tol * DAY && (best === null || gap < best.gap)) best = { gap, v: q.v - pts[0].v }; }
+  return best === null ? null : best.v;
+}
+
+function trajectoryDifference(target, reference, params) {
+  const p = isObj(params) ? params : {};
+  if (!isObj(target) || typeof target.id !== 'string' || target.id.trim() === '' || !Array.isArray(target.readings)) bad('target needs an id and a list of readings');
+  if (!Array.isArray(reference)) bad('reference must be a list');
+  if (typeof p.unit !== 'string' || p.unit.trim() === '') bad('params.unit must be a text');
+  if (!Array.isArray(p.offsets) || !p.offsets.length || !p.offsets.every((x) => typeof x === 'number' && x > 0)) bad('params.offsets must be a list of days, each above 0');
+  if (typeof p.tolerance_days !== 'number' || !(p.tolerance_days >= 0)) bad('params.tolerance_days must be a number, 0 or more');
+  if (typeof p.z_min !== 'number' || !(p.z_min > 0)) bad('params.z_min must be a number above 0');
+  if (!Number.isInteger(p.min_points) || p.min_points < 1) bad('params.min_points must be a whole number, 1 or more');
+  const minPts = Math.max(MIN_CELL, p.min_points), seen = new Set([target.id]), refs = [];
+  for (const [i, x] of reference.entries()) {
+    if (!isObj(x) || typeof x.id !== 'string' || x.id.trim() === '' || !Array.isArray(x.readings)) bad(`reference[${i}] needs an id and a list of readings`);
+    if (seen.has(x.id)) bad(`patient ${x.id} is listed twice (or is the target)`);
+    seen.add(x.id);
+    refs.push(course(x.readings, p.unit));
+  }
+  const tc = course(target.readings, p.unit);
+  const offsets = p.offsets.map((offset) => {
+    const tv = changeAt(tc, offset, p.tolerance_days);
+    if (tv === null) return { offset, status: 'target_no_reading' };
+    const xs = refs.map((r) => changeAt(r, offset, p.tolerance_days)).filter((v) => v !== null);
+    if (xs.length < minPts) return { offset, status: 'insufficient_reference', reference_n: xs.length };
+    const m = median(xs), sp = mad(xs);
+    if (!sp) return { offset, status: 'no_spread', reference_n: xs.length };
+    const z = robustZ(tv, xs);
+    return { offset, status: 'ok', target_change: tv, median: m, mad: sp, z, direction: z > 0 ? 'high' : z < 0 ? 'low' : 'as_expected', reference_n: xs.length };
+  });
+  const ok = offsets.filter((o) => o.status === 'ok'), largest = ok.reduce((b, o) => (b === null || Math.abs(o.z) > Math.abs(b.z) ? o : b), null);
+  return { ...PATIENT, kind: 'trajectory_difference', unit: p.unit, min_points: minPts, offsets, compared: ok.length, flagged: ok.some((o) => Math.abs(o.z) >= p.z_min), largest };
+}
+
+module.exports = { patientRareCombinations, rapidLabChange, comparableGroup, trajectoryDifference };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
