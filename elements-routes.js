@@ -1,7 +1,7 @@
 // VibeRounds Pattern Analytics: the element dictionary of one batch (row B8b, plan 8 and 10).
 // GET /api/elements/batches and GET /api/elements?batch=. Sign-in and audit come from security.js.
-// Read-only pool only. The dictionary, labs and missingness are counts and code labels only. The case-id list (/cases) and the timeline (/timeline, owner ask)
-// do give patient ids, dates and values: signed-in session only, audited with the query string, never a source reference.
+// Read-only pool only. The dictionary, labs and missingness are counts and code labels only. The case-id list (/cases)
+// gives patient ids: signed-in session only, audited with the query string, never a source reference.
 // Row PF9: each part is served from its stored summary (batch-summary.js) when the summary was calculated from the current dataset
 // hash; otherwise, or if the summary cannot be read, the live query answers. Every answer says `cached` and `computed_at`.
 'use strict';
@@ -40,31 +40,6 @@ WHERE NULLIF(btrim(patient), '') IS NOT NULL AND patient <> 'unknown'
   AND (resource, system, code) IN (SELECT * FROM unnest($1::text[], $2::text[], $3::text[]))
 GROUP BY patient HAVING count(DISTINCT (resource, system, code)) >= $6::int
 ORDER BY patient COLLATE "C" LIMIT $4::int OFFSET $5::int`;
-}
-// Timeline (owner ask): every data point of 1 to 20 chosen cases, or only the chosen elements, oldest first. Duplicates are counted once (same patient, resource,
-// code, time, value and unit; entered-in-error never merges; a row with no time or no code stays apart, as in cce-events.js) and say how many copies they were.
-// At most TIMELINE_PER_CASE rows per case (the earliest by time); `total` says how many the case has. Values and dates, so the owner's signed-in session only, audited with its query string.
-const TIMELINE_CASES_MAX = 20, TIMELINE_PER_CASE = 400;
-function timelineSql(batch, selected) {
-  if (!validSuffix(batch)) throw new Error('Invalid batch id');
-  return `WITH g AS (
-  SELECT patient AS case_id, resource, system, code, min(display) AS display, t, t_kind, t_precision, t_end, value_num, unit, value_code, status, count(*)::int AS copies
-  FROM cce_${batch}
-  WHERE patient = ANY($1::text[]) AND patient <> 'unknown'${selected ? '\n    AND (resource, system, code) IN (SELECT * FROM unnest($3::text[], $4::text[], $5::text[]))' : ''}
-  GROUP BY patient, resource, system, code, t, t_kind, t_precision, t_end, value_num, unit, value_code, status, (CASE WHEN t IS NULL OR code IS NULL THEN source_ref END)
-), r AS (
-  SELECT g.*, row_number() OVER (PARTITION BY case_id ORDER BY t COLLATE "C" NULLS LAST, resource COLLATE "C", code COLLATE "C", status COLLATE "C", value_num) AS rn, (count(*) OVER (PARTITION BY case_id))::int AS total FROM g
-)
-SELECT * FROM r WHERE rn <= $2::int ORDER BY case_id COLLATE "C", rn`;
-}
-// The chosen case ids: `cases` is a JSON list of 1 to TIMELINE_CASES_MAX non-empty texts. Null when invalid.
-function chosenCases(q) {
-  if (typeof q.cases !== 'string' || q.cases.length > 20000) return null;
-  let list;
-  try { list = JSON.parse(q.cases); } catch (e) { return null; }
-  if (!Array.isArray(list) || list.length < 1 || list.length > TIMELINE_CASES_MAX) return null;
-  if (!list.every((c) => typeof c === 'string' && c.trim() !== '' && c.length <= 255)) return null;
-  return [...new Set(list)];
 }
 const oneText = (v) => (typeof v === 'string' && v !== '' && v.length <= 500 ? v : null);
 const wholeNum = (v, dflt, min, max) => {
@@ -158,25 +133,6 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
     res.json({ success: true, batch, elements: els, match, cases: rows.slice(0, limit).map((r) => r.case_id), offset, limit, has_more: rows.length > limit });
   });
 
-  // Timeline of the chosen cases. Without `elements`: all data points of each case. With `elements` (1 to 20 of resource, system, code): only those.
-  route('/api/elements/timeline', async (req, res, db) => {
-    const ids = chosenCases(req.query), selected = req.query.elements !== undefined, els = selected ? chosenElements(req.query) : [];
-    if (!ids || !els) return res.status(400).json({ success: false, code: 'BAD_TIMELINE', error: `Give 1 to ${TIMELINE_CASES_MAX} case ids (a JSON list) and, to see only some data points, 1 to ${CASES_ELEMENTS_MAX} elements.` });
-    const batch = await checked(req, res, db);
-    if (!batch) return;
-    const params = [ids, TIMELINE_PER_CASE];
-    if (selected) params.push(els.map((e) => e.resource), els.map((e) => e.system), els.map((e) => e.code));
-    const { rows } = await res.locals.timed('timeline', () => db.query(timelineSql(batch, selected), params));
-    const per = new Map(ids.map((c) => [c, { case_id: c, total: 0, shown: 0, undated: 0 }]));
-    const events = rows.map((r) => {
-      const c = per.get(r.case_id);
-      if (c) { c.total = r.total; c.shown += 1; if (r.t === null) c.undated += 1; }
-      return { case_id: r.case_id, resource: r.resource, system: r.system, code: r.code, display: r.display, t: r.t, t_end: r.t_end, t_kind: r.t_kind, t_precision: r.t_precision,
-        value: r.value_num === null ? null : Number(r.value_num), unit: r.unit, value_code: r.value_code, status: r.status, copies: r.copies };
-    });
-    res.json({ success: true, batch, mode: selected ? 'selected' : 'all', elements: selected ? els : null, per_case_limit: TIMELINE_PER_CASE, cases: [...per.values()], events });
-  });
-
   // Example hypotheses for Test Your Cascade, made from this batch's own most common ordered pairs (cascade-suggest.js): counts of 5 or more only.
   route('/api/elements/cascade-examples', async (req, res, db) => {
     const batch = await checked(req, res, db);
@@ -203,4 +159,4 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
   });
 }
 
-module.exports = { LIMIT, CASES_DEFAULT, CASES_MAX, CASES_ELEMENTS_MAX, TIMELINE_CASES_MAX, TIMELINE_PER_CASE, BATCHES_SQL, dictionarySql, casesSql, timelineSql, register };
+module.exports = { LIMIT, CASES_DEFAULT, CASES_MAX, CASES_ELEMENTS_MAX, BATCHES_SQL, dictionarySql, casesSql, register };

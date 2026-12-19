@@ -157,30 +157,9 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <button type="button" id="el-cases-csv">Download case ids (CSV)</button>
 <button type="button" id="el-cases-copy" aria-label="Copy the whole list of case ids"><span aria-hidden="true">&#128203;</span> Copy list</button>
 <span id="el-cases-export-status" role="status"></span></div>
-<div id="el-tl-bar"><span id="el-tl-count" role="status">0 case ids ticked.</span>
-<button type="button" id="el-tl-tick">Tick all shown</button>
-<button type="button" id="el-tl-untick" disabled>Clear ticks</button>
-<button type="button" id="el-tl-open" disabled>Show timeline of ticked case ids</button></div>
-<div class="wide"><table><thead><tr><th>Tick</th><th>#</th><th>Case id</th></tr></thead><tbody id="el-cases-list"></tbody></table></div>
+<div class="wide"><table><thead><tr><th>#</th><th>Case id</th></tr></thead><tbody id="el-cases-list"></tbody></table></div>
 <button type="button" id="el-cases-more" hidden>Load more</button>
 <button type="button" id="el-cases-close">Close</button>
-</section>
-<section id="el-tl" aria-labelledby="el-tl-h" hidden>
-<h3 id="el-tl-h">Timeline</h3>
-<p class="hint">Every data point is placed at its own recorded time and keeps its time kind and precision: a year or a day is one point, not an exact moment, and an onset, an effective time and an encounter period are not merged. Data points with no time are listed, not drawn. It shows what was recorded and when, not why. Duplicates count once. Up to 400 data points per case id, the earliest first. Patient-level: your signed-in session only, and every read is audited.</p>
-<fieldset><legend>Data points</legend>
-<label><input type="radio" name="el-tl-data" id="el-tl-data-all" checked> All data points of the case</label>
-<label><input type="radio" name="el-tl-data" id="el-tl-data-sel" disabled> Only the selected elements (<span id="el-tl-sel-n">0</span> ticked in the dictionary)</label></fieldset>
-<fieldset><legend>Cases</legend>
-<label><input type="radio" name="el-tl-scope" id="el-tl-scope-one" checked> One case id</label>
-<label>Case id <select id="el-tl-case"></select></label>
-<label><input type="radio" name="el-tl-scope" id="el-tl-scope-all"> All ticked case ids together</label></fieldset>
-<p id="el-tl-status" role="status"></p>
-<div id="el-tl-fig"></div>
-<p class="hint" id="el-tl-legend"></p>
-<div class="wide"><table><thead><tr><th>Case id</th><th>Time</th><th>Time kind</th><th>Precision</th><th>Resource</th><th>Code</th><th>Display</th><th>Value</th><th>Copies</th></tr></thead><tbody id="el-tl-list"></tbody></table></div>
-<button type="button" id="el-tl-more" hidden>Show more rows</button>
-<button type="button" id="el-tl-close">Close</button>
 </section>
 <h3>Missingness</h3>
 <p class="hint" id="el-miss-status" role="status"></p>
@@ -674,99 +653,6 @@ window.ElementData = (function () {
     })
     .catch(function () { el.textContent = 'status not available.'; });
 })();
-/* BEGIN:timeline-model */
-// Elements timeline (owner ask): the pure layout of the data points of chosen cases on one time line, and the SVG drawn from it. No network, no page elements of its own, no storage.
-// layout(events, { scope: 'one' | 'all', cases: [id], width }) -> { lanes, marks, ticks, undated, from, to, width, height }. A data point with a readable time becomes one mark at the x of that time (a period also gets a bar to its end);
-// one with no time goes to `undated` and is never placed. A lane is a resource type (one case) or a case id (all cases). Marks that would overlap in a lane move to the next row of that lane.
-// Each resource type has its own shape, so the picture does not depend on colour. Text is only ever set with textContent or attributes.
-window.ElementTimeline = (function () {
-  var PAD_L = 150, PAD_R = 20, TOP = 22, ROW = 12, R = 4, MIN_SPAN = 86400000;
-  var SHAPE = { Condition: 'circle', Observation: 'square', Encounter: 'diamond', Procedure: 'triangle', MedicationStatement: 'plus', MedicationRequest: 'plus', Immunization: 'cross', AllergyIntolerance: 'down' };
-  var ORDER = ['Condition', 'Encounter', 'Observation', 'Procedure', 'MedicationStatement', 'MedicationRequest', 'Immunization', 'AllergyIntolerance'];
-  function shapeOf(resource) { return SHAPE[resource] || 'circle'; }
-  // The time as recorded: only as precise as the data point is (PD-12).
-  function when(e) {
-    if (!e.t) return 'no time';
-    var t = String(e.t), p = e.t_precision;
-    return p === 'year' ? t.slice(0, 4) : p === 'month' ? t.slice(0, 7) : p === 'day' ? t.slice(0, 10) : t.slice(0, 16).replace('T', ' ') + ' UTC';
-  }
-  function what(e) { return (e.display || e.code || 'no code') + ' (' + e.resource + (e.code ? ', ' + e.code : '') + ')'; }
-  function value(e) { return e.value !== null && e.value !== undefined ? e.value + (e.unit ? ' ' + e.unit : '') : e.value_code ? 'code ' + e.value_code : ''; }
-  function row(e) { return [e.case_id, when(e), e.t_kind || '', e.t_precision || '', e.resource, e.code || '', e.display || '', value(e), e.copies > 1 ? e.copies : '']; }
-  function legend(events) {
-    var seen = {}; events.forEach(function (e) { seen[e.resource] = 1; });
-    return Object.keys(seen).sort().map(function (r) { return shapeOf(r) + ' = ' + r; }).join('; ');
-  }
-  function layout(events, o) {
-    var width = o.width || 900, one = o.scope === 'one', dated = [], undated = [], from = Infinity, to = -Infinity;
-    events.forEach(function (e, i) {
-      var ms = e.t ? Date.parse(e.t) : NaN, end = e.t_end ? Date.parse(e.t_end) : NaN;
-      if (isNaN(ms)) { undated.push(i); return; }
-      dated.push({ i: i, ms: ms, end: isNaN(end) || end < ms ? null : end });
-      from = Math.min(from, ms); to = Math.max(to, isNaN(end) || end < ms ? ms : end);
-    });
-    if (!dated.length) return { lanes: [], marks: [], ticks: [], undated: undated, from: null, to: null, width: width, height: 0 };
-    if (to - from < MIN_SPAN) to = from + MIN_SPAN;
-    var span = to - from, plotW = width - PAD_L - PAD_R, keyOf = function (e) { return one ? e.resource : e.case_id; };
-    function x(ms) { return PAD_L + (ms - from) / span * plotW; }
-    var keys = one ? [] : (o.cases || []).slice();
-    if (one) {
-      var have = {}; dated.forEach(function (d) { have[events[d.i].resource] = 1; });
-      keys = ORDER.filter(function (r) { return have[r]; }).concat(Object.keys(have).filter(function (r) { return ORDER.indexOf(r) < 0; }).sort());
-    }
-    var lanes = keys.map(function (k) { return { key: k, label: k, rows: [], y: 0, h: 0 }; }), byKey = {}, marks = [];
-    lanes.forEach(function (l) { byKey[l.key] = l; });
-    dated.sort(function (a, b) { return a.ms - b.ms || a.i - b.i; }).forEach(function (d) {
-      var lane = byKey[keyOf(events[d.i])]; if (!lane) return;
-      var px = x(d.ms), px2 = d.end === null ? px : Math.max(px, x(d.end)), r = 0;
-      while (r < lane.rows.length && px - lane.rows[r] < 2 * R + 2) r++;
-      lane.rows[r] = px2;
-      marks.push({ i: d.i, x: px, x2: d.end === null ? null : px2, lane: lane, row: r, cy: 0 });
-    });
-    var y = TOP;
-    lanes.forEach(function (l) { l.y = y; l.h = Math.max(1, l.rows.length) * ROW + 8; y += l.h; });
-    marks.forEach(function (m) { m.cy = m.lane.y + 4 + m.row * ROW + ROW / 2; });
-    var ticks = []; for (var k = 0; k <= 4; k++) { var ms = from + span * k / 4; ticks.push({ x: x(ms), label: new Date(ms).toISOString().slice(0, 10) }); }
-    return { lanes: lanes, marks: marks, ticks: ticks, undated: undated, from: from, to: to, width: width, height: y + 24 };
-  }
-  function shapeNode(kind, cx, cy) {   // [tag, attributes] of one mark
-    var r = R, p = function () { return Array.prototype.join.call(arguments, ' '); };
-    if (kind === 'square') return ['rect', { x: cx - r, y: cy - r, width: 2 * r, height: 2 * r }];
-    if (kind === 'diamond') return ['path', { d: 'M' + p(cx, cy - r) + 'L' + p(cx + r, cy) + 'L' + p(cx, cy + r) + 'L' + p(cx - r, cy) + 'Z' }];
-    if (kind === 'triangle') return ['path', { d: 'M' + p(cx, cy - r) + 'L' + p(cx + r, cy + r) + 'L' + p(cx - r, cy + r) + 'Z' }];
-    if (kind === 'down') return ['path', { d: 'M' + p(cx - r, cy - r) + 'L' + p(cx + r, cy - r) + 'L' + p(cx, cy + r) + 'Z' }];
-    if (kind === 'plus') return ['path', { d: 'M' + p(cx - r, cy) + 'H' + (cx + r) + 'M' + p(cx, cy - r) + 'V' + (cy + r), fill: 'none', 'stroke-width': 2 }];
-    if (kind === 'cross') return ['path', { d: 'M' + p(cx - r, cy - r) + 'L' + p(cx + r, cy + r) + 'M' + p(cx - r, cy + r) + 'L' + p(cx + r, cy - r), fill: 'none', 'stroke-width': 2 }];
-    return ['circle', { cx: cx, cy: cy, r: r }];
-  }
-  // Draws the model into `host` (replacing what was there). `doc` is the page document (createElementNS).
-  function draw(host, doc, events, model, label) {
-    var NS = 'http://www.w3.org/2000/svg';
-    function s(tag, attrs, parent) { var n = doc.createElementNS(NS, tag); Object.keys(attrs).forEach(function (a) { n.setAttribute(a, String(attrs[a])); }); if (parent) parent.appendChild(n); return n; }
-    host.textContent = '';
-    if (!model.marks.length) return null;
-    var svg = s('svg', { role: 'img', 'aria-label': label, viewBox: '0 0 ' + model.width + ' ' + model.height, width: model.width, height: model.height, id: 'el-tl-svg' }, host);
-    s('line', { x1: PAD_L, y1: TOP - 6, x2: model.width - PAD_R, y2: TOP - 6, stroke: 'currentColor', 'stroke-width': 1 }, svg);
-    model.ticks.forEach(function (t, k) {
-      s('line', { x1: t.x, y1: TOP - 10, x2: t.x, y2: TOP - 6, stroke: 'currentColor' }, svg);
-      // the last label ends at the tick, so it is not cut off at the right edge of the figure
-      s('text', { x: t.x, y: TOP - 12, 'text-anchor': k === model.ticks.length - 1 ? 'end' : 'middle', 'font-size': 10, fill: 'currentColor' }, svg).textContent = t.label;
-    });
-    model.lanes.forEach(function (l) {
-      s('line', { x1: 0, y1: l.y + l.h, x2: model.width, y2: l.y + l.h, stroke: 'currentColor', 'stroke-opacity': 0.2 }, svg);
-      s('text', { x: 4, y: l.y + 4 + ROW / 2 + 3, 'font-size': 11, fill: 'currentColor' }, svg).textContent = l.label.length > 22 ? l.label.slice(0, 21) + '...' : l.label;
-    });
-    model.marks.forEach(function (m) {
-      var e = events[m.i], g = s('g', { 'class': 'el-tl-mark', fill: 'currentColor', stroke: 'currentColor' }, svg), sh = shapeNode(shapeOf(e.resource), m.x, m.cy);
-      if (m.x2 !== null) s('line', { x1: m.x, y1: m.cy, x2: m.x2, y2: m.cy, stroke: 'currentColor', 'stroke-width': 3, 'stroke-opacity': 0.4 }, g);
-      s(sh[0], sh[1], g);
-      s('title', {}, g).textContent = e.case_id + ': ' + what(e) + ', ' + when(e) + (e.t_kind ? ' (' + e.t_kind + ')' : '') + (value(e) ? ', ' + value(e) : '');
-    });
-    return svg;
-  }
-  return { layout: layout, draw: draw, row: row, when: when, what: what, value: value, legend: legend, shapeOf: shapeOf };
-})();
-/* END:timeline-model */
 (function () {
   var pick = document.getElementById('el-batch'), status = document.getElementById('el-status');
   var latest = 0;   // a slow answer for an earlier choice is dropped
@@ -796,10 +682,6 @@ window.ElementTimeline = (function () {
   // A newer request drops a slow answer for an older one.
   var casesBox = document.getElementById('el-cases'), casesNote = document.getElementById('el-cases-status'), casesMore = document.getElementById('el-cases-more'), casesTitle = document.getElementById('el-cases-title');
   var casesFor = null, casesShown = 0, casesTick = 0, picked = {}, redraw = function () {}, dictNow = [];
-  var TL_MAX = 20, TL_ROWS = 200, casesIds = [], tlTicked = [], tlBoxes = {}, tlFor = null, tlData = null, tlAsked = 0, tlRows = [], tlShown = 0;
-  var tlBox = document.getElementById('el-tl'), tlCount = document.getElementById('el-tl-count'), tlOpen = document.getElementById('el-tl-open'), tlUntick = document.getElementById('el-tl-untick');
-  var tlNote = document.getElementById('el-tl-status'), tlFig = document.getElementById('el-tl-fig'), tlLegend = document.getElementById('el-tl-legend'), tlMore = document.getElementById('el-tl-more'), tlCaseSel = document.getElementById('el-tl-case');
-  var tlDataAll = document.getElementById('el-tl-data-all'), tlDataSel = document.getElementById('el-tl-data-sel'), tlSelN = document.getElementById('el-tl-sel-n'), tlScopeOne = document.getElementById('el-tl-scope-one'), tlScopeAll = document.getElementById('el-tl-scope-all');
   var pickCount = document.getElementById('el-pick-count'), pickShow = document.getElementById('el-pick-show'), pickCascade = document.getElementById('el-pick-cascade'), pickClear = document.getElementById('el-pick-clear'), matchSel = document.getElementById('el-match');
   function keyOf(e) { return e.resource + '\n' + e.system + '\n' + e.code; }
   function pickedList() { return Object.keys(picked).map(function (k) { return picked[k]; }); }
@@ -814,8 +696,6 @@ window.ElementTimeline = (function () {
     var steps = cascadeSteps();
     pickCount.textContent = n + (n === 1 ? ' element selected.' : ' elements selected.') + (steps.length > 4 ? ' Test Your Cascade takes 2 to 4 steps.' : '');
     pickShow.disabled = n === 0; pickClear.disabled = n === 0; pickCascade.disabled = steps.length < 2 || steps.length > 4;
-    tlSelN.textContent = n; tlDataSel.disabled = n === 0;   // the timeline can show only the ticked elements when there are some
-    if (n === 0 && tlDataSel.checked) { tlDataSel.checked = false; tlDataAll.checked = true; }
   }
   function casesUrl(b, f, offset) {
     return '/api/elements/cases?batch=' + encodeURIComponent(b) + '&match=' + f.match + '&offset=' + offset
@@ -889,71 +769,7 @@ window.ElementTimeline = (function () {
         .catch(function () { expNote.textContent = first ? 'The browser did not allow copying after the wait. Press Copy list again, or use Download.' : 'The browser did not allow copying. Use Download instead.'; });
     });
   });
-  function closeCases() { expReset(); casesTick++; casesFor = null; casesBox.hidden = true; casesMore.hidden = true; fill('el-cases-list', []); casesNote.textContent = ''; tlReset(); }
-  // Timeline (owner ask): tick case ids in the list (1 to 20), then Show timeline. Data points: all of each case, or only the elements ticked in the dictionary. Cases: one at a time, or all ticked together.
-  // The data is read once per choice of data points; one case or all cases is only a different view of the same answer.
-  function tlBar(extra) {
-    var n = tlTicked.length;
-    tlCount.textContent = n + (n === 1 ? ' case id ticked.' : ' case ids ticked.') + (extra ? ' ' + extra : '');
-    tlOpen.disabled = n === 0; tlUntick.disabled = n === 0;
-  }
-  function tlTick(id, on, box) {
-    if (on && tlTicked.indexOf(id) < 0) {
-      if (tlTicked.length >= TL_MAX) { box.checked = false; tlBar('The timeline takes 1 to ' + TL_MAX + ' case ids.'); return; }
-      tlTicked.push(id);
-    } else if (!on) tlTicked = tlTicked.filter(function (x) { return x !== id; });
-    tlBar();
-  }
-  function tickCell(id) {
-    var td = document.createElement('td'), box = document.createElement('input');
-    box.type = 'checkbox'; box.checked = tlTicked.indexOf(id) >= 0; box.title = 'Tick this case id for the timeline';
-    if (box.setAttribute) box.setAttribute('aria-label', 'Tick case id ' + id + ' for the timeline');
-    box.addEventListener('change', function () { tlTick(id, box.checked, box); });
-    tlBoxes[id] = box; td.appendChild(box); return td;
-  }
-  function closeTimeline() { tlAsked++; tlFor = null; tlData = null; tlBox.hidden = true; tlMore.hidden = true; tlRows = []; tlShown = 0; tlNote.textContent = ''; tlLegend.textContent = ''; tlFig.textContent = ''; fill('el-tl-list', []); }
-  function tlReset() { tlTicked = []; tlBoxes = {}; casesIds = []; tlBar(); closeTimeline(); }
-  function tlLoad() {
-    var f = tlFor, mine = ++tlAsked;
-    if (!f) return;
-    tlNote.textContent = 'Loading...';
-    var u = '/api/elements/timeline?batch=' + encodeURIComponent(f.batch) + '&cases=' + encodeURIComponent(JSON.stringify(f.cases));
-    if (f.mode === 'selected') u += '&elements=' + encodeURIComponent(JSON.stringify(f.els.map(function (e) { return { resource: e.resource, system: e.system, code: e.code }; })));
-    fetch(u, { credentials: 'same-origin' }).then(read).then(function (j) { if (mine !== tlAsked) return; tlData = j; tlDraw(); })
-      .catch(function (e) { if (mine === tlAsked) { tlData = null; tlFig.textContent = ''; tlNote.textContent = 'The timeline could not be read' + why(e) + '.'; } });
-  }
-  function tlDraw() {
-    var j = tlData, T = window.ElementTimeline, one = tlScopeOne.checked, id = tlCaseSel.value, evs = j.events.filter(function (e) { return !one || e.case_id === id; });
-    var ids = one ? [id] : j.cases.map(function (c) { return c.case_id; }), model = T.layout(evs, { scope: one ? 'one' : 'all', cases: ids, width: 900 });
-    var sel = j.mode === 'selected', notes = [];
-    T.draw(tlFig, document, evs, model, 'Timeline of ' + evs.length + ' data points for ' + (one ? 'case id ' + id : ids.length + ' case ids') + ', oldest at the left. A text list follows.');
-    j.cases.forEach(function (c) { if (ids.indexOf(c.case_id) >= 0 && c.total > c.shown) notes.push('Case id ' + c.case_id + ' has ' + c.total + ' data points; the earliest ' + c.shown + ' are shown.'); });
-    if (model.undated.length) notes.push(model.undated.length + ' without a time ' + (model.undated.length === 1 ? 'is' : 'are') + ' listed, not drawn.');
-    tlNote.textContent = (evs.length ? evs.length + (evs.length === 1 ? ' data point' : ' data points') + ' (' + (sel ? 'only the ' + j.elements.length + ' selected elements' : 'all data points') + ') for ' + (one ? 'case id ' + id : ids.length + ' case ids') + '. ' : (sel ? 'None of the selected elements is recorded for ' : 'No data points for ') + (one ? 'case id ' + id : 'these case ids') + '. ') + notes.join(' ');
-    if (evs.length && !model.marks.length) tlNote.textContent += ' Nothing has a time, so nothing is drawn.';
-    tlLegend.textContent = evs.length ? 'Shapes: ' + T.legend(evs) + '. A bar after a mark is a period (start to end).' : '';
-    tlRows = evs.map(T.row); tlShown = Math.min(TL_ROWS, tlRows.length); fill('el-tl-list', tlRows.slice(0, tlShown)); tlMore.hidden = tlShown >= tlRows.length;
-  }
-  function tlOpenNow() {
-    if (!pick.value || !tlTicked.length) return;
-    tlFor = { batch: pick.value, cases: tlTicked.slice(), mode: tlDataSel.checked && !tlDataSel.disabled ? 'selected' : 'all', els: pickedList() };
-    tlCaseSel.textContent = '';
-    tlFor.cases.forEach(function (c) { var o = document.createElement('option'); o.value = c; o.textContent = c; tlCaseSel.appendChild(o); });
-    tlBox.hidden = false; tlLoad();
-    if (tlBox.scrollIntoView) tlBox.scrollIntoView({ block: 'nearest' });
-  }
-  function tlMode() { if (tlFor) { tlFor.mode = tlDataSel.checked && !tlDataSel.disabled ? 'selected' : 'all'; tlFor.els = pickedList(); tlLoad(); } }
-  tlOpen.addEventListener('click', tlOpenNow);
-  tlDataAll.addEventListener('change', tlMode); tlDataSel.addEventListener('change', tlMode);
-  [tlScopeOne, tlScopeAll, tlCaseSel].forEach(function (n) { n.addEventListener('change', function () { if (tlData) tlDraw(); }); });
-  tlMore.addEventListener('click', function () { tlShown = Math.min(tlShown + TL_ROWS, tlRows.length); fill('el-tl-list', tlRows.slice(0, tlShown)); tlMore.hidden = tlShown >= tlRows.length; });
-  document.getElementById('el-tl-close').addEventListener('click', closeTimeline);
-  document.getElementById('el-tl-untick').addEventListener('click', function () { Object.keys(tlBoxes).forEach(function (k) { tlBoxes[k].checked = false; }); tlTicked = []; tlBar(); });
-  document.getElementById('el-tl-tick').addEventListener('click', function () {
-    var left = casesIds.filter(function (c) { return tlTicked.indexOf(c) < 0; });
-    left.slice(0, Math.max(0, TL_MAX - tlTicked.length)).forEach(function (c) { tlTicked.push(c); if (tlBoxes[c]) tlBoxes[c].checked = true; });
-    tlBar(casesIds.length > TL_MAX ? 'The timeline takes 1 to ' + TL_MAX + ' case ids, so only the first ' + TL_MAX + ' are ticked.' : '');
-  });
+  function closeCases() { expReset(); casesTick++; casesFor = null; casesBox.hidden = true; casesMore.hidden = true; fill('el-cases-list', []); casesNote.textContent = ''; }
   function pageCases(first) {
     var f = casesFor, mine = ++casesTick;
     if (!f) return;
@@ -961,8 +777,8 @@ window.ElementTimeline = (function () {
     fetch(casesUrl(f.batch, f, first ? 0 : casesShown), { credentials: 'same-origin' }).then(read).then(function (j) {
       if (mine !== casesTick) return;
       var start = first ? 0 : casesShown, body = document.getElementById('el-cases-list');
-      if (first) { casesShown = 0; body.textContent = ''; casesIds = []; tlBoxes = {}; }
-      j.cases.forEach(function (c, i) { var tr = document.createElement('tr'); tr.appendChild(tickCell(c)); casesIds.push(c); [start + i + 1, c].forEach(function (v) { var td = document.createElement('td'); td.textContent = v; tr.appendChild(td); }); body.appendChild(tr); });
+      if (first) { casesShown = 0; body.textContent = ''; }
+      j.cases.forEach(function (c, i) { var tr = document.createElement('tr'); [start + i + 1, c].forEach(function (v) { var td = document.createElement('td'); td.textContent = v; tr.appendChild(td); }); body.appendChild(tr); });
       casesShown += j.cases.length;
       casesMore.hidden = !j.has_more;
       casesNote.textContent = casesShown ? casesShown + ' case ids shown' + (j.has_more ? ' (more available)' : '') + '.' : 'No case ids have ' + (f.els.length > 1 && f.match === 'all' ? 'all of these elements' : 'this element') + '.';
@@ -972,7 +788,7 @@ window.ElementTimeline = (function () {
     casesFor = { batch: batch, els: els, match: match };
     casesTitle.textContent = els.length === 1 ? 'Case ids: ' + (els[0].display || els[0].code) + ' (' + els[0].resource + ', ' + els[0].code + ')'
       : 'Case ids that have ' + (match === 'all' ? 'all' : 'any') + ' of ' + els.length + ' selected elements: ' + els.map(function (e) { return e.display || e.code; }).join(', ');
-    expReset(); casesBox.hidden = false; fill('el-cases-list', []); tlReset();   // a new list: earlier ticks, timeline and the saved full list are dropped
+    expReset(); casesBox.hidden = false; fill('el-cases-list', []); // a new list: the saved full list is dropped
     pageCases(true);
     if (casesBox.scrollIntoView) casesBox.scrollIntoView({ block: 'nearest' });
   }

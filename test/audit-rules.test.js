@@ -18,8 +18,9 @@ const TABLE = [
   ['GET', '/api/elements/labs', 'elements.view', 'data', null],
   ['GET', '/api/elements/missingness', 'elements.view', 'data', null],
   ['GET', '/api/elements/cases', 'elements.view', 'data', null],
-  ['GET', '/api/elements/timeline', 'elements.view', 'data', null],
   ['GET', '/api/elements/cascade-examples', 'elements.view', 'data', null],
+  ['GET', '/api/explorer/patients', 'explorer.view', 'data', null],
+  ['GET', '/api/explorer/patient', 'explorer.view', 'data', null],
   ['POST', '/api/import/fhir', 'data.import', 'data', 'fhir'],
   ['POST', '/api/import', 'data.import', 'data', null],
   ['POST', '/api/cascade/test/start', 'cascade.test.start', 'pattern', null],
@@ -66,7 +67,7 @@ test('every action the row names has a rule', () => {
 
 test('reads that are not exports are not audited by a rule, and cohort routes are gone', () => {
   for (const [m, p] of [['GET', '/api/relations'], ['GET', '/api/external-evals'],
-    ['POST', '/api/import-fhir'], ['DELETE', '/api/batches/b1'], ['POST', '/api/pbuilder/run'], ['POST', '/api/analytics/custom/run'], ['POST', '/api/patterns/PAT-1/status'], ['POST', '/api/market/install'], ['GET', '/api/explorer/patient']]) {
+    ['POST', '/api/import-fhir'], ['DELETE', '/api/batches/b1'], ['POST', '/api/pbuilder/run'], ['POST', '/api/analytics/custom/run'], ['POST', '/api/patterns/PAT-1/status'], ['POST', '/api/market/install']]) {
     assert.strictEqual(classify(m, p), null, `${m} ${p}`);
   }
   assert.ok(classify('GET', '/api/packages/cases').ignore, 'a case-package listing is not an export');

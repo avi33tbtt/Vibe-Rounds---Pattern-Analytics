@@ -31,7 +31,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 
 ## SNAPSHOT
 
-- Last delivered: OA2; 2026-12-19, pushed direct.
+- Last delivered: Elements timeline removed (owner ask); 2026-12-19, pushed direct.
 - **Next row: OA3** (owner asks first), then R3b. All phases unlocked.
 - A, B, M, PF, PP, PJ, N, D, F, E, C, G, O, P, Q done; rest OPEN.
 - PD-1 to PD-18, section 3 accepted 12-16; PD-23, 25, 31 to 36 on 12-19.

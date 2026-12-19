@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | EL-T-rm | pushed direct | Owner ask: Elements timeline removed (tick boxes, timeline panel, drawing code, GET /api/elements/timeline, its SQL and test); case id list, CSV and Copy kept. OA4 note updated. Next: OA3. |
 | 2026-12-19 | OA2 | pushed direct | OA2: GET /api/explorer/patient?id=: one case grouped (7 groups, labs with flag and range), per-group total and truncated (cap 200), duplicates once; 4 tests. Next: OA3. |
 | 2026-12-19 | OA1 | pushed direct | OA1: explorer-routes.js GET /api/explorer/patients (case id search, element filter, 4 sorts, 25 to 100 a page, total, rows per resource), audit explorer.view; 6 tests. Next: OA2. |
 | 2026-12-19 | OA1-OA7 | pushed direct | Tracker only: owner asks split into new phase OA (before R): patient data explorer OA1 to OA4, any-order cascade test OA5 to OA7. Next: OA1. |
@@ -11,4 +12,3 @@
 | 2026-12-19 | R3 | pushed direct | Tracker only: R3 (timeline view) split into R3a (pure model), R3b (repeats), R3c (job and route), R3d (UI timeline), R3e (UI occurrences and repeats). Next: R3a. |
 | 2026-12-19 | R2d | pushed direct | R2d: cascade graph part 4: filters (smallest patients, most steps), run window shown (not a filter), Expand or Collapse, first layer open; list and label follow; 7 UI tests. Next: R3. |
 | 2026-12-19 | AI-SET | pushed direct | Owner ask: AI settings get Save (browser storage, key as plain text, said on page), Test connection (one tiny request, plain errors) and Clear saved; storage confined to one block; 9 tests. Next: R2d. |
-| 2026-12-19 | R2c | pushed direct | R2c: cascade graph part 3: click, Enter or Space on a node or edge shows patients, share of the parent, status, q and table beside the graph (hidden stays hidden), 5 UI tests. Next: R2d. |

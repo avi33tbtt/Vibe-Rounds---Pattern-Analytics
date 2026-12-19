@@ -188,9 +188,8 @@ test('multi-select: ticking rows enables Show case ids, which asks for all or an
   assert.match(u, /match=any/);
   const sent = JSON.parse(decodeURIComponent(u.match(/elements=([^&]+)/)[1]));
   assert.deepStrictEqual(sent.map((e) => e.code), ['718-7', 'x']);
-  // each row: a tick box for the timeline, then the number and the case id
-  assert.deepStrictEqual(ui.els['el-cases-list'].children.map((tr) => tr.children.slice(1).map((td) => String(td.textContent))), [['1', 'p1'], ['2', 'p2']]);
-  assert.ok(ui.els['el-cases-list'].children.every((tr) => tr.children[0].children[0].type === 'checkbox'));
+  // each row: the number and the case id
+  assert.deepStrictEqual(ui.els['el-cases-list'].children.map((tr) => tr.children.map((td) => String(td.textContent))), [['1', 'p1'], ['2', 'p2']]);
   assert.strictEqual(ui.els['el-cases'].hidden, false);
   ui.els['el-pick-clear'].listeners.click();
   assert.strictEqual(ui.els['el-pick-count'].textContent, '0 elements selected.');
