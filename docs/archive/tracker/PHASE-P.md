@@ -1,0 +1,1 @@
+| P1 | M4, C0 | S | `miner-recur.js`: readings, episodes, diagnoses per patient; minimum repeats and episodes | DONE | 2026-12-19 | CS3 | miner-recur.js: patientRecurrence (readings, diagnoses, episodes, repeats counted apart; five classes; min repeats, min episodes, episode gap, repeat window), tallyRecurrence; selftest, 9 tests |
