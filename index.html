@@ -155,6 +155,10 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <label for="tc-batch">Batch</label>
 <select id="tc-batch"></select>
 <p id="tc-status" role="status"></p>
+<h3>Example runs</h3>
+<p class="hint">Made from the codes in the chosen batch, so each one works on your data. Press Run this example: it fills in the form below and runs it. You can then change anything.</p>
+<p id="tc-exr-status" role="status"></p>
+<div id="tc-exr"></div>
 <h3>Cohort requirement</h3>
 <p class="hint">Optional: patients must have all of these (up to 3).</p>
 <div id="tc-cohort"></div>
@@ -223,6 +227,10 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <label for="dc-batch">Batch</label>
 <select id="dc-batch"></select>
 <p id="dc-status" role="status"></p>
+<h3>Example runs</h3>
+<p class="hint">Made from the codes and lab units in the chosen batch, so each one works on your data. Press Run this example: it sets the kinds, targets and numbers below and starts the run. You can change anything afterwards. Results are leads, not findings.</p>
+<p id="dc-ex-status" role="status"></p>
+<div id="dc-ex-list"></div>
 <h3>Kinds</h3>
 <div id="dc-kinds" role="group" aria-label="Kinds of discovery"></div>
 <h3>Scope</h3>
@@ -1600,6 +1608,7 @@ window.ElementData = (function () {
   function loadElements() {
     var mine = ++latest;
     elements = []; units = {}; missingness = []; refill();
+    exrAsked++; $('tc-exr').textContent = ''; $('tc-exr-status').textContent = '';
     if (!pick.value) return;
     status.textContent = 'Loading codes...';
     // PF5b: codes come from the shared dictionary part, quality rows from the missingness part (own request, never the whole answer)
@@ -1623,8 +1632,46 @@ window.ElementData = (function () {
         elements.push({ key: key, label: e.display || e.code, text: (e.display || e.code) + ' (' + e.system.split('/').pop() + ' ' + e.code + ')' });
       });
       refill();
+      if (elements.length) loadExampleRuns();
       status.textContent = elements.length ? (j.truncated ? 'The code list is cut off: there are more codes.' : '') : 'This batch has no coded elements.';
     }).catch(function () { if (mine === latest) status.textContent = 'The codes could not be read.'; });
+  }
+  // Example runs: hypotheses made by the server from this batch's own most common ordered pairs (GET /api/elements/cascade-examples).
+  // "Run this example" fills the form (cohort rows, step rows, window, gap) and starts the same run as the Run button.
+  var exrAsked = 0;
+  function useExample(h) {
+    var all = ((h.scope && h.scope.require) || []).concat(h.steps);
+    if (!all.every(function (e) { var k = JSON.stringify([e.system, e.code]); return elements.some(function (x) { return x.key === k; }); })) { $('tc-run-status').textContent = 'This example could not be filled in: its codes are not in the code list.'; return; }
+    ['cohort', 'steps'].forEach(function (kind) { rows[kind].forEach(function (r) { $('tc-' + kind).removeChild(r.box); }); rows[kind] = []; });
+    function put(kind, e) { addRow(kind); rows[kind][rows[kind].length - 1].code.value = JSON.stringify([e.system, e.code]); }
+    ((h.scope && h.scope.require) || []).forEach(function (e) { put('cohort', e); });
+    h.steps.forEach(function (e) { put('steps', e); });
+    $('tc-window').value = h.window; $('tc-days').value = ''; $('tc-gap').value = h.max_gap_days === undefined ? '' : String(h.max_gap_days);
+    $('tc-age-min').value = ''; $('tc-age-max').value = ''; $('tc-sex').value = '';
+    buttons(); changed();
+    if (current) { run(); if ($('tc-run-status').scrollIntoView) $('tc-run-status').scrollIntoView({ block: 'nearest' }); }
+    else $('tc-run-status').textContent = 'This example could not be filled in: its codes are not in the code list.';
+  }
+  function drawExample(x) {
+    var box = el('div'), btn = el('button', 'Run this example');
+    box.className = 'tc-row'; btn.type = 'button'; btn.addEventListener('click', function () { useExample(x.hypothesis); });
+    box.appendChild(el('strong', x.title)); box.appendChild(el('span', ' ' + x.why + ' ')); box.appendChild(btn);
+    $('tc-exr').appendChild(box);
+  }
+  function loadExampleRuns() {
+    var mine = ++exrAsked, note = $('tc-exr-status');
+    $('tc-exr').textContent = '';
+    if (!pick.value) { note.textContent = ''; return; }
+    note.textContent = 'Finding examples in this batch...';
+    fetch('/api/elements/cascade-examples?batch=' + encodeURIComponent(pick.value), { credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+      .then(function (j) {
+        if (mine !== exrAsked) return;
+        var list = Array.isArray(j.examples) ? j.examples : [];
+        note.textContent = list.length ? '' : 'No example fits this batch: no two coded elements occur in order in 5 or more patients. Build your own below.';
+        list.forEach(drawExample);
+      })
+      .catch(function () { if (mine === exrAsked) note.textContent = 'The examples could not be made.'; });
   }
   function load() {
     var keep = pick.value;
@@ -1665,6 +1712,47 @@ window.ElementData = (function () {
     cascade: { min_patients: 20, max_length: 4, window_days: 365, max_patterns: 500, min_cell: 5, q_max: 0.05, mode: 'mixed' },
     numeric: { window_days: 365, min_pairs: 20, q_max: 0.05, r_min: 0.3 } };   // numeric: its units and targets are inputs (row O6f)
   /* END:discover-demo */
+  /* BEGIN:discover-examples */
+  // Example runs made from the batch: discoverExamples(elements, labs) is pure (no page, no network). elements: the dictionary rows { resource, system, code, display, patients };
+  // labs: /api/elements/labs rows { system, code, units: [{ unit, n }] }. Each example is { id, title, why, kinds, params, targets }; one that needs a target the batch does not have is left out.
+  // The size setting (min exposed, min pairs, min patients) is 5% of the largest element, between 5 and 20, so a small batch still gives results; nothing is lowered under 5 (PD-10).
+  function discoverExamples(elements, labs) {
+    var rows = (elements || []).filter(function (e) { return e && e.system && e.code; }).sort(function (a, b) { return (b.patients || 0) - (a.patients || 0); });
+    var biggest = rows.length ? (rows[0].patients || 0) : 0, me = biggest > 0 ? Math.min(20, Math.max(5, Math.floor(biggest * 0.05))) : 20;
+    var name = function (e) { return e.display || e.code; }, ref = function (e) { return { system: e.system, code: e.code }; };
+    var ANCHORS = ['Condition', 'MedicationRequest', 'MedicationStatement', 'Procedure'], EVENTS = ANCHORS.concat(['Observation']);
+    var unitOf = {};
+    (labs || []).forEach(function (l) {
+      var u = (Array.isArray(l.units) ? l.units : []).filter(function (x) { return x && typeof x.unit === 'string' && typeof x.n === 'number' && x.n >= 5; })[0];
+      if (u) unitOf[l.system + '\n' + l.code] = u.unit;
+    });
+    var anchors = rows.filter(function (e) { return ANCHORS.indexOf(e.resource) >= 0; });
+    var labRows = rows.filter(function (e) { return e.resource === 'Observation' && unitOf[e.system + '\n' + e.code]; });
+    var conds = rows.filter(function (e) { return e.resource === 'Condition'; });
+    var out = [];
+    out.push({ id: 'association', title: 'Which things go together?', why: 'Looks at every pair of elements and lists the ones seen together more or less often than chance (association, not cause).', kinds: ['association'], params: { association: { min_exposed: me } }, targets: {} });
+    out.push({ id: 'sequence', title: 'Which usually comes first?', why: 'For pairs of elements, tests whether one tends to be recorded before the other within a year (order, not cause).', kinds: ['sequence'], params: { sequence: { min_exposed: me } }, targets: {} });
+    out.push({ id: 'surprises', title: 'Surprises: unexpected pairs and rare combinations', why: 'Pairs that occur more or less than the element counts predict, and combinations that are rarer than expected.', kinds: ['unexpected', 'rare'], params: { unexpected: { min_exposed: me }, rare: { min_exposed: me } }, targets: {} });
+    out.push({ id: 'cascade', title: 'Chains of steps (cascades)', why: 'Finds sequences of up to 4 steps that many patients share' + (conds.length >= 3 ? ', among conditions.' : ', among conditions and observations.'), kinds: ['cascade'], params: { cascade: { min_patients: me, mode: conds.length >= 3 ? 'conditions' : 'mixed' } }, targets: {} });
+    if (anchors.length && labRows.length) {
+      var an = anchors[0], lb = labRows[0];
+      out.push({ id: 'temporal', title: 'How does a lab change after an event?', why: 'Compares ' + name(lb) + ' (' + unitOf[lb.system + '\n' + lb.code] + ') before and after ' + name(an) + ', within each patient.', kinds: ['temporal'],
+        params: { temporal: { min_pairs: me, unit: unitOf[lb.system + '\n' + lb.code] } }, targets: { temporal: { anchor: ref(an), lab: ref(lb) } } });
+    }
+    var evs = rows.filter(function (e) { return EVENTS.indexOf(e.resource) >= 0; });
+    if (anchors.length && evs.some(function (e) { return e !== anchors[0]; })) {
+      var ev = evs.filter(function (e) { return e !== anchors[0]; })[0];
+      out.push({ id: 'rate', title: 'Is an event more frequent after another?', why: 'Compares how often ' + name(ev) + ' is recorded before and after ' + name(anchors[0]) + ', per patient.', kinds: ['rate'],
+        params: { rate: { min_usable: me } }, targets: { rate: { anchor: ref(anchors[0]), event: ref(ev) } } });
+    }
+    if (anchors.length && labRows.length >= 2) {
+      var la = labRows[0], lc = labRows[1];
+      out.push({ id: 'numeric', title: 'Do two labs change together?', why: name(la) + ' and ' + name(lc) + ', measured around ' + name(anchors[0]) + ': whether their changes move together within a patient.', kinds: ['numeric'],
+        params: { numeric: { min_pairs: me, unit_a: unitOf[la.system + '\n' + la.code], unit_b: unitOf[lc.system + '\n' + lc.code] } }, targets: { numeric: { anchor: ref(anchors[0]), a: ref(la), b: ref(lc) } } });
+    }
+    return out;
+  }
+  /* END:discover-examples */
   var NAMES = { association: 'Association', sequence: 'Sequence (order)', temporal: 'Temporal change of a lab', numeric: 'Two labs that change together', rate: 'Event rate before and after', unexpected: 'Unexpected pairs', rare: 'Rare combinations', outlier: 'Patient outliers', cascade: 'Cascade (steps in order)' };
   var ORDER = ['association', 'sequence', 'temporal', 'numeric', 'rate', 'unexpected', 'rare', 'outlier', 'cascade'];
   var MODES = [['conditions', 'Conditions (Condition to Condition)'], ['observations', 'Observations (Observation to Observation)'], ['mixed', 'Mixed (both)']], GAPS = [['min_gap_days', 'minimum days between steps (optional, none by default)'], ['max_gap_days', 'maximum days between steps (optional, none by default)']];
@@ -2083,11 +2171,47 @@ window.ElementData = (function () {
       })
       .catch(function () { if (mine !== asked) return; $('dc-run-status').textContent = 'The server could not be reached.'; refresh(); });
   }
+  // Example runs: Run this example sets the kinds, the numbers and the targets of the form, then starts the same run as the Run button.
+  var exAsked = 0;
+  function indexOf_(t) { for (var i = 0; i < elements.length; i++) if (elements[i].system === t.system && elements[i].code === t.code) return i; return -1; }
+  function useExample(ex) {
+    if (watcher) { $('dc-ex-status').textContent = 'A run is in progress. Cancel it or wait for it to finish.'; return; }
+    for (var k in ex.targets) { var t = ex.targets[k]; for (var n in t) if (indexOf_(t[n]) < 0) { $('dc-ex-status').textContent = 'This example could not be filled in: its codes are not in the list.'; return; } }
+    $('dc-ex-status').textContent = '';
+    ORDER.forEach(function (k) { $('dc-k-' + k).checked = ex.kinds.indexOf(k) >= 0; });
+    $('dc-scope').value = 'all';
+    ex.kinds.forEach(function (k) {
+      Object.keys(DEMO[k]).forEach(function (n) { var f = $('dc-p-' + k + '-' + n); if (k === 'cascade' && n === 'mode') $('dc-p-cascade-mode').value = DEMO.cascade.mode; else if (f) f.value = String(DEMO[k][n]); });
+      if (k === 'cascade') GAPS.forEach(function (a) { $('dc-p-cascade-' + a[0]).value = ''; });
+      var o = ex.params[k] || {};
+      Object.keys(o).forEach(function (n) { var f = k === 'cascade' && n === 'mode' ? $('dc-p-cascade-mode') : $('dc-p-' + k + '-' + n); if (f) f.value = String(o[n]); });
+    });
+    Object.keys(ex.targets).forEach(function (k) { Object.keys(ex.targets[k]).forEach(function (n) { $('dc-t-' + k + '-' + n).value = String(indexOf_(ex.targets[k][n])); }); });
+    refresh();
+    var made = build();
+    if (made.errors.length) { $('dc-ex-status').textContent = 'This example could not be started: ' + made.errors[0]; return; }
+    run();
+    if ($('dc-run-status').scrollIntoView) $('dc-run-status').scrollIntoView({ block: 'nearest' });
+  }
+  function drawExamples(list) {
+    var host = $('dc-ex-list'); host.textContent = '';
+    $('dc-ex-status').textContent = list.length ? '' : 'No example fits this batch.';
+    list.forEach(function (ex) {
+      var box = el('div'), btn = el('button', 'Run this example');
+      box.className = 'tc-row'; btn.type = 'button'; btn.addEventListener('click', function () { useExample(ex); });
+      box.appendChild(el('strong', ex.title)); box.appendChild(el('span', ' ' + ex.why + ' ')); box.appendChild(btn); host.appendChild(box);
+    });
+  }
+  function loadExamples(b) {
+    var mine = ++exAsked, labsP = window.ElementData.labs ? window.ElementData.labs(b).catch(function () { return { labs: [] }; }) : Promise.resolve({ labs: [] });
+    $('dc-ex-list').textContent = ''; $('dc-ex-status').textContent = 'Making examples from this batch...';
+    labsP.then(function (j) { if (mine === exAsked && b === $('dc-batch').value) drawExamples(discoverExamples(elements, (j && j.labs) || [])); });
+  }
   function loadElements() {
-    elements = []; $('dc-status').textContent = '';
+    elements = []; $('dc-status').textContent = ''; exAsked++; $('dc-ex-list').textContent = ''; $('dc-ex-status').textContent = '';
     var b = $('dc-batch').value;
     if (!b) { build_(); return; }
-    window.ElementData.dictionary(b).then(function (j) { if (b !== $('dc-batch').value) return; elements = (j.elements || []).filter(function (e) { return e.system && e.code; }); if (j.truncated) $('dc-status').textContent = 'This batch has many elements; only the most common ones can be picked as targets.'; build_(); })
+    window.ElementData.dictionary(b).then(function (j) { if (b !== $('dc-batch').value) return; elements = (j.elements || []).filter(function (e) { return e.system && e.code; }); if (j.truncated) $('dc-status').textContent = 'This batch has many elements; only the most common ones can be picked as targets.'; build_(); loadExamples(b); })
       .catch(function () { $('dc-status').textContent = 'The elements could not be read.'; build_(); });
   }
   // The pickers hold the elements of the chosen batch, so they are rebuilt with it.

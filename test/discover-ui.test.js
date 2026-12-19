@@ -28,11 +28,11 @@ const MISS = [{ resource: 'Condition', total: 120, no_time: 7, no_code: 0, numer
 const MISS_ASKED = []; let MISS_FAIL = false;
 const ELEMENTS = [{ system: 'S', code: 'dm2', display: 'Diabetes' }, { system: 'S', code: 'hba1c', display: 'HbA1c' }, { system: 'S', code: 'ins', display: 'Insulin' }];
 
-function page({ start, job } = {}) {
+function page({ start, job, dict, labs } = {}) {
   const ids = {}, sent = [], watched = [];
   REG = ids;
   const document = { getElementById: (id) => ids[id] || (ids[id] = new Node('x')), createElement: (t) => new Node(t) };
-  const ElementData = { batches: async () => ({ batches: ['demo'] }), dictionary: async () => ({ elements: ELEMENTS, truncated: false }), missingness: async (b) => { if (MISS_FAIL) throw new Error('no'); MISS_ASKED.push(b); return { missingness: MISS }; } };
+  const ElementData = { batches: async () => ({ batches: ['demo'] }), dictionary: async () => ({ elements: dict || ELEMENTS, truncated: false }), ...(labs ? { labs: async () => ({ labs }) } : {}), missingness: async (b) => { if (MISS_FAIL) throw new Error('no'); MISS_ASKED.push(b); return { missingness: MISS }; } };
   const fetch = async (url, opts) => { sent.push({ url, body: JSON.parse(opts.body) }); const a = start ? start(url, JSON.parse(opts.body)) : { ok: true, j: { success: true, job_id: 'j1' } }; return { ok: a.ok, json: async () => a.j }; };
   const window = { ElementData, watchJob: (id, onDone, o) => { watched.push({ id, onDone, o }); return { stop() {} }; } };
   vm.runInNewContext(script, { document, window, fetch, JSON, Number, isFinite, Promise, String, Object, Array, console });
@@ -437,4 +437,78 @@ test('R1: the quality report is the batch missingness of the run (the batch the 
   b.click('cascade'); await b.p.tick2();
   assert.match(b.card(), /The batch report could not be read\./); MISS_FAIL = false;
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
+});
+
+// Example runs: made from the batch's own elements and lab units.
+const exBlock = html.slice(html.indexOf('/* BEGIN:discover-examples */'), html.indexOf('/* END:discover-examples */'));
+const discoverExamples = vm.runInNewContext(`(function () {\n${exBlock}\nreturn discoverExamples; })()`);
+const plain = (x) => JSON.parse(JSON.stringify(x));
+const BIG = [
+  { resource: 'Condition', system: 'S', code: 'dm2', display: 'Diabetes', patients: 400 },
+  { resource: 'Condition', system: 'S', code: 'htn', display: 'Hypertension', patients: 300 },
+  { resource: 'Condition', system: 'S', code: 'ckd', display: 'CKD', patients: 120 },
+  { resource: 'Observation', system: 'L', code: 'hba1c', display: 'HbA1c', patients: 390 },
+  { resource: 'Observation', system: 'L', code: 'egfr', display: 'eGFR', patients: 250 },
+  { resource: 'MedicationRequest', system: 'S', code: 'ins', display: 'Insulin', patients: 90 }];
+const LABS = [{ system: 'L', code: 'hba1c', units: [{ unit: '%', n: 900 }] }, { system: 'L', code: 'egfr', units: [{ unit: 'mL/min', n: '<5' }, { unit: 'mL/min/1.73m2', n: 700 }] }];
+
+test('discoverExamples: seven examples from a full batch; every target and unit comes from the batch', () => {
+  const ex = plain(discoverExamples(BIG, LABS)), by = Object.fromEntries(ex.map((e) => [e.id, e]));
+  assert.deepStrictEqual(ex.map((e) => e.id), ['association', 'sequence', 'surprises', 'cascade', 'temporal', 'rate', 'numeric']);
+  assert.strictEqual(by.association.params.association.min_exposed, 20);                // 5% of 400 is 20
+  assert.deepStrictEqual(by.cascade.params.cascade, { min_patients: 20, mode: 'conditions' });
+  assert.deepStrictEqual(by.temporal.targets.temporal, { anchor: { system: 'S', code: 'dm2' }, lab: { system: 'L', code: 'hba1c' } });
+  assert.strictEqual(by.temporal.params.temporal.unit, '%');
+  assert.strictEqual(by.numeric.params.numeric.unit_b, 'mL/min/1.73m2');                // the unit with a count of 5 or more, never "<5"
+  assert.notDeepStrictEqual(by.rate.targets.rate.anchor, by.rate.targets.rate.event);
+  for (const e of ex) for (const k of e.kinds) assert.ok(Object.keys(DEMO_PARAMS).includes(k), k);
+});
+
+test('discoverExamples: a small batch gets a size of 5 (never lower); no labs or no events leaves those examples out', () => {
+  const small = [{ resource: 'Condition', system: 'S', code: 'a', display: 'A', patients: 30 }, { resource: 'Condition', system: 'S', code: 'b', patients: 12 }];
+  const ex = plain(discoverExamples(small, []));
+  assert.deepStrictEqual(ex.map((e) => e.id), ['association', 'sequence', 'surprises', 'cascade', 'rate']);   // no lab: no temporal, no numeric
+  assert.strictEqual(ex[0].params.association.min_exposed, 5);
+  assert.strictEqual(ex.find((e) => e.id === 'cascade').params.cascade.mode, 'mixed');                        // fewer than 3 conditions
+  assert.deepStrictEqual(plain(discoverExamples([], [])).map((e) => e.id), ['association', 'sequence', 'surprises', 'cascade']);
+  assert.strictEqual(discoverExamples([], [])[0].params.association.min_exposed, 20);                         // nothing to scale from: the demo value
+});
+
+test('example runs: each example is drawn; Run this example sets kinds, numbers and targets, and posts that run', async () => {
+  const p = page({ dict: BIG, labs: LABS }); await p.tick2();
+  for (const id of ['dc-ex-status', 'dc-ex-list']) assert.ok(panel.includes(`id="${id}"`), id);
+  const list = p.$('dc-ex-list').children;
+  assert.strictEqual(list.length, 7);
+  assert.strictEqual(list[0].children[2].textContent, 'Run this example');
+  list[4].children[2].on.click(); await p.tick2();                                       // temporal
+  const body = p.sent[0].body;
+  assert.strictEqual(p.sent[0].url, '/api/discover');
+  assert.deepStrictEqual(body.kinds, ['temporal']);
+  assert.deepStrictEqual([body.params.temporal.unit, body.params.temporal.min_pairs, body.params.temporal.window_days], ['%', 20, 365]);
+  assert.deepStrictEqual(plain(body.targets.temporal), [{ anchor: { system: 'S', code: 'dm2' }, lab: { system: 'L', code: 'hba1c' } }]);
+  assert.strictEqual(p.watched.length, 1);
+});
+
+test('example runs: a second example while a run is in progress does not start another; with no labs endpoint the plain examples still show', async () => {
+  const p = page({ dict: BIG, labs: LABS }); await p.tick2();
+  p.$('dc-ex-list').children[0].children[2].on.click(); await p.tick2();
+  p.$('dc-ex-list').children[1].children[2].on.click(); await p.tick2();
+  assert.strictEqual(p.sent.length, 1);
+  assert.match(p.$('dc-ex-status').textContent, /run is in progress/);
+  const q = page(); await q.tick2();                                                     // the stand-in has no labs() here
+  assert.deepStrictEqual(q.$('dc-ex-list').children.length, 4);
+});
+
+test('every example makes a request the server accepts (readRunParams and readTargets), shaped as the page sends it', () => {
+  const { readRunParams } = require('../run');
+  const { readTargets } = require('../discover-routes');
+  for (const ex of plain(discoverExamples(BIG, LABS))) {
+    const params = {};
+    for (const k of ex.kinds) params[k] = { ...DEMO_PARAMS[k], ...ex.params[k] };        // the page sends every field of a kind, demo value unless set
+    const targets = {};
+    for (const k of Object.keys(ex.targets)) targets[k] = [ex.targets[k]];                // the page sends a list of one
+    const r = readRunParams(ex.kinds, params);
+    assert.deepStrictEqual(r.kinds, ex.kinds, ex.id);
+    readTargets(ex.kinds, targets, r.params);
+  }
 });

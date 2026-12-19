@@ -26,6 +26,7 @@ class Node {
   removeAttribute() {}
 }
 const tick = () => new Promise((r) => setImmediate(r));
+let exampleRuns = [];   // what GET /api/elements/cascade-examples answers in the stand-in page
 // Row PJ7: Run posts to /api/cascade/test/start and follows the job. `reply()` is the run's answer: an error is returned as the start answer; a good
 // answer becomes a job that `job()` reports (default: done at once with that answer as the result).
 function page(reply, job, labs, exJob, saveJob) {
@@ -35,6 +36,7 @@ function page(reply, job, labs, exJob, saveJob) {
   const fetch = async (url, opts) => {
     if (url === '/api/elements/batches') return { ok: true, json: async () => ({ batches: ['demo'] }) };
     if (url.startsWith('/api/elements/missingness?')) { urls.push(url); return { ok: true, json: async () => ({ missingness: [{ resource: 'Condition', total: 30, no_time: 2, no_code: 0, numeric_values: 0, no_unit: 0 }] }) }; }
+    if (url.startsWith('/api/elements/cascade-examples?')) { urls.push(url); return { ok: true, json: async () => ({ examples: exampleRuns }) }; }
     if (url.startsWith('/api/elements/labs?')) return labs ? { ok: true, status: 200, json: async () => ({ success: true, labs: labs() }) } : { ok: false, status: 500, json: async () => ({}) };
     if (url.startsWith('/api/elements?')) { urls.push(url); return { ok: true, json: async () => ({ elements: ['1', '2', '3'].map((code) => ({ system: S, code, display: `c${code}` })) }) }; }
     if (url.startsWith('/api/jobs/')) {
@@ -198,10 +200,10 @@ test('a refused examples request says so in plain words', async () => {
 test('PF5b: the tab asks for the dictionary and missingness parts, never the whole answer, and quality rows still show', async () => {
   const p = page();
   await p.open();
-  assert.deepStrictEqual(p.urls.slice().sort(), ['/api/elements/missingness?batch=demo', '/api/elements?batch=demo&parts=dictionary']);
+  assert.deepStrictEqual(p.urls.filter((u) => !u.includes('cascade-examples')).sort(), ['/api/elements/missingness?batch=demo', '/api/elements?batch=demo&parts=dictionary']);
   assert.strictEqual(p.$('tc-steps').children.length, 2);
   assert.match(p.$('tc-steps').children[0].textContent, /c1 \(sct 1\)/);
-  assert.ok(!/fetch\('\/api\/elements/.test(script));
+  assert.ok(!/fetch\('\/api\/elements(?!\/cascade-examples)/.test(script));
 });
 
 // Row PJ7: progress, cancel and the ways a job can end.
@@ -390,4 +392,47 @@ test('PJ12e: a refused start, a failed or cancelled job end in plain words, say 
   assert.match(p.$('tc-save-status').textContent, /Cancelled\. Nothing was saved/);
   p = await saving(ended('lost'));
   assert.match(p.$('tc-save-status').textContent, /Check the registry before saving again/); assert.strictEqual(p.$('tc-save').disabled, false);
+});
+
+// Example runs: made from the batch by the server; Run this example fills the form and starts the run.
+const exOf = (id, h) => ({ id, title: `Example ${id}`, why: `Why ${id}.`, hypothesis: h });
+const codesOf = (p, list) => p.$(list).children.map((r) => r.children[1].children[0].value);
+
+test('example runs: the panel has a status line and a list; each example is drawn with its title, reason and a Run button', async () => {
+  for (const id of ['tc-exr', 'tc-exr-status']) assert.ok(panel.includes(`id="${id}"`), id);
+  exampleRuns = [exOf('a', { steps: [{ system: S, code: '1' }, { system: S, code: '2' }], window: 'd30' })];
+  const p = page(); await p.open();
+  assert.ok(p.urls.includes('/api/elements/cascade-examples?batch=demo'));
+  const box = p.$('tc-exr').children[0];
+  assert.deepStrictEqual([box.children[0].textContent, box.children[2].textContent], ['Example a', 'Run this example']);
+  assert.match(box.children[1].textContent, /Why a\./);
+  exampleRuns = [];
+});
+
+test('example runs: Run this example fills cohort, steps, window and gap, then posts exactly that hypothesis', async () => {
+  const h = { scope: { require: [{ system: S, code: '3' }] }, steps: [{ system: S, code: '1' }, { system: S, code: '2' }], window: 'd90', max_gap_days: 30 };
+  exampleRuns = [exOf('c', h)];
+  const p = page(ok); await p.open();
+  p.$('tc-exr').children[0].children[2].on.click();
+  for (let i = 0; i < 6; i++) await tick();
+  assert.deepStrictEqual([codesOf(p, 'tc-cohort'), codesOf(p, 'tc-steps')], [[key('3')], [key('1'), key('2')]]);
+  assert.deepStrictEqual([p.$('tc-window').value, p.$('tc-gap').value], ['d90', '30']);
+  assert.strictEqual(p.sent[0].url, '/api/cascade/test/start');
+  assert.deepStrictEqual(plain(p.sent[0].body.hypothesis).steps, h.steps.map((e) => ({ system: e.system, code: e.code })));
+  assert.deepStrictEqual(plain(p.sent[0].body.hypothesis).scope.require, [{ system: S, code: '3' }]);
+  assert.strictEqual(p.sent[0].body.hypothesis.window, 'd90');
+  exampleRuns = [];
+});
+
+test('example runs: a batch with no example says so, and a code that is not in the list is not run', async () => {
+  exampleRuns = [];
+  const p = page(ok); await p.open();
+  assert.match(p.$('tc-exr-status').textContent, /No example fits this batch/);
+  exampleRuns = [exOf('x', { steps: [{ system: S, code: '1' }, { system: S, code: 'nope' }], window: 'd30' })];
+  const q = page(ok); await q.open();
+  q.$('tc-exr').children[0].children[2].on.click();
+  for (let i = 0; i < 4; i++) await tick();
+  assert.strictEqual(q.sent.length, 0);
+  assert.match(q.$('tc-run-status').textContent, /could not be filled in/);
+  exampleRuns = [];
 });

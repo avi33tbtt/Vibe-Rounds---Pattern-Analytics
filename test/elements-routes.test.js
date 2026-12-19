@@ -293,3 +293,52 @@ test('cases on PostgreSQL: distinct case ids of the clicked element only', { ski
     await db.end();
   }
 });
+
+// Cascade examples built from the batch itself.
+test('cascade-examples: bad batch never reaches SQL; no pair of 5 patients means no examples', async () => {
+  const seen = [];
+  const db = { query: async (sql) => { seen.push(sql); return { rows: /pg_class/.test(sql) ? [{ batch: 'demo' }] : [] }; } };
+  await withApp(db, async (get) => {
+    assert.strictEqual((await get('/api/elements/cascade-examples?batch=x%3Bdrop')).status, 400);
+    assert.strictEqual((await get('/api/elements/cascade-examples?batch=other')).status, 404);
+    assert.ok(!seen.some((q) => /cce_x|cce_other/.test(q)));
+    const r = await get('/api/elements/cascade-examples?batch=demo');
+    assert.deepStrictEqual([r.status, r.json.examples], [200, []]);
+  });
+});
+
+test('cascade-examples on PostgreSQL: planted pairs, a third step and a cohort; every example is a valid hypothesis', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+  const { Client } = require('pg');
+  const { validateHypothesis } = require('../cascade-def');
+  const batch = `exa_${process.pid}`;
+  const db = new Client({ connectionString: url });
+  await db.connect();
+  try {
+    for (const sql of ddlFor(batch)) await db.query(sql);
+    const mk = (c, d) => JSON.stringify({ code: { coding: [{ system: 'urn:test', code: c, display: c.toUpperCase() }] }, onsetDateTime: d });
+    let id = 0;
+    const add = (p, c, d) => db.query(`INSERT INTO fhir_diagnosis_${batch} (fhir_resource_id, patient_id, json_content) VALUES ($1, $2, $3)`, [`r${++id}`, p, mk(c, d)]);
+    for (let i = 1; i <= 8; i++) {          // 8 patients: a, then b 10 days later
+      await add(`p${i}`, 'a1', '2020-01-01'); await add(`p${i}`, 'b1', '2020-01-11');
+      if (i <= 6) await add(`p${i}`, 'c1', '2020-03-01');    // 6 of them: a third step
+      if (i <= 6) await add(`p${i}`, 'w1', '2019-06-01');    // the same 6 also have w1
+    }
+    await add('p9', 'b1', '2020-01-01'); await add('p9', 'a1', '2020-02-01');   // one patient in the other order
+    await db.query(viewSql(batch));
+    await withApp(db, async (get) => {
+      const r = (await get(`/api/elements/cascade-examples?batch=${batch}`)).json;
+      const by = Object.fromEntries(r.examples.map((e) => [e.id, e]));
+      assert.ok(by['common-pair'] && by['quick-follow-up'] && by['three-steps'] && by['with-cohort'], Object.keys(by).join());
+      for (const e of r.examples) assert.ok(validateHypothesis(e.hypothesis).ok, e.id);
+      assert.deepStrictEqual(by['quick-follow-up'].hypothesis.window, 'd30');
+      assert.strictEqual(by['three-steps'].hypothesis.steps.length, 3);
+      assert.strictEqual(by['with-cohort'].hypothesis.scope.require.length, 1);
+      assert.ok(!JSON.stringify(r).match(/"p\d"/), 'no patient ids');
+    });
+  } finally {
+    await db.query(`DROP VIEW IF EXISTS cce_${batch}`);
+    const t = await db.query('SELECT tablename FROM pg_tables WHERE tablename LIKE $1', [`%${batch}`]);
+    for (const r of t.rows) await db.query(`DROP TABLE ${r.tablename} CASCADE`);
+    await db.end();
+  }
+});

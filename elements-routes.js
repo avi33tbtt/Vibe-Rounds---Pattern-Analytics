@@ -10,6 +10,7 @@ const { missingness, datasetVersion } = require('./cce-quality');
 const { fresh } = require('./batch-summary');
 const { labScan, labEntries, SEED_NOTE } = require('./cce-flags');
 const { attach } = require('./perf');
+const { suggest: cascadeExamples } = require('./cascade-suggest');
 
 const LIMIT = 2000;   // dictionary rows per answer; `truncated` says when there are more
 const CASES_DEFAULT = 100, CASES_MAX = 500;   // case ids per page of the drill-down
@@ -129,6 +130,14 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
     const params = [els.map((e) => e.resource), els.map((e) => e.system), els.map((e) => e.code), limit + 1, offset, match === 'all' ? els.length : 1];
     const { rows } = await res.locals.timed('cases', () => db.query(casesSql(batch), params));
     res.json({ success: true, batch, elements: els, match, cases: rows.slice(0, limit).map((r) => r.case_id), offset, limit, has_more: rows.length > limit });
+  });
+
+  // Example hypotheses for Test Your Cascade, made from this batch's own most common ordered pairs (cascade-suggest.js): counts of 5 or more only.
+  route('/api/elements/cascade-examples', async (req, res, db) => {
+    const batch = await checked(req, res, db);
+    if (!batch) return;
+    const out = await res.locals.timed('cascade_examples', () => cascadeExamples(db, batch));
+    res.json({ success: true, batch, ...out });
   });
 
   // One entry per lab element: its flag counts and where each range came from. A screen joins it to the dictionary by system and code.
