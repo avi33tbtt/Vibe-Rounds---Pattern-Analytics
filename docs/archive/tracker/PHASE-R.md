@@ -1,0 +1,1 @@
+| R1 | O5, D7 | S | Evidence page: denominators by outcome plus quality report | DONE | 2026-12-19 | CS5 | Discover tab: Cascades group, evidence card with denominators by outcome (a to d, left out and why, total only when nothing hidden) and the batch quality report; 3 UI tests |

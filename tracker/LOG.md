@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | R1 | pushed direct | R1: Discover tab Cascades group and evidence card: denominators by outcome, left-out reasons, total only when nothing hidden, batch quality report; 3 UI tests. Next: R2 (M, split first). |
 | 2026-12-19 | Q3c | pushed direct | Q3c: miner-patient.js patientTrajectory (comparable group plus trajectory difference, patient scope, masked counts only, owner detail), 5 tests; phase Q done. Next: R1. |
 | 2026-12-19 | Q3b | pushed direct | Q3b: miner-patient.js trajectoryDifference (change from first reading at offsets vs reference median and MAD, no_spread, min_points never under 5), 6 tests. Next: Q3c. |
 | 2026-12-19 | Q3a | pushed direct | Q3a: miner-patient.js comparableGroup (same sex and age band, optional encounter band, min_reference never under 5, target_unknown, masked size), 6 tests. Next: Q3b. |
@@ -12,4 +13,3 @@
 | 2026-12-19 | P2 | pushed direct | P2: recurrenceSupport (patients and rows side by side, repeaters vs recurring, cell rule, mask), planted recurrence fixture, 4 tests. Next: P3. |
 | 2026-12-19 | P1 | pushed direct | P1: miner-recur.js patientRecurrence (readings, diagnoses, episodes, repeats apart; once, one_episode, recurring), tallyRecurrence, selftest, 9 tests. Next: P2. |
 | 2026-12-19 | O6f | pushed direct | O6f: discover-routes targets.numeric, Discover tab numeric kind (units, pickers, summary line), 3 route and 2 UI tests; source.numeric returns the raw row. Next: P1. |
-| 2026-12-19 | O6e | pushed direct | O6e: run-source.js numeric (one checked aggregate SELECT), runDiscovery numeric group (targets.numeric, progress, cancel), 4 tests. Next: O6f. |

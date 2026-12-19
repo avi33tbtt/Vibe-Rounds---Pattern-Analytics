@@ -24,13 +24,15 @@ class Node {
   setAttribute(k, v) { this.attrs[k] = v; }
 }
 const tick = () => new Promise((r) => setImmediate(r));
+const MISS = [{ resource: 'Condition', total: 120, no_time: 7, no_code: 0, numeric_values: 0, no_unit: 0 }, { resource: 'Observation', total: 300, no_time: 12, no_code: '<5', numeric_values: 280, no_unit: 9 }];
+const MISS_ASKED = []; let MISS_FAIL = false;
 const ELEMENTS = [{ system: 'S', code: 'dm2', display: 'Diabetes' }, { system: 'S', code: 'hba1c', display: 'HbA1c' }, { system: 'S', code: 'ins', display: 'Insulin' }];
 
 function page({ start, job } = {}) {
   const ids = {}, sent = [], watched = [];
   REG = ids;
   const document = { getElementById: (id) => ids[id] || (ids[id] = new Node('x')), createElement: (t) => new Node(t) };
-  const ElementData = { batches: async () => ({ batches: ['demo'] }), dictionary: async () => ({ elements: ELEMENTS, truncated: false }) };
+  const ElementData = { batches: async () => ({ batches: ['demo'] }), dictionary: async () => ({ elements: ELEMENTS, truncated: false }), missingness: async (b) => { if (MISS_FAIL) throw new Error('no'); MISS_ASKED.push(b); return { missingness: MISS }; } };
   const fetch = async (url, opts) => { sent.push({ url, body: JSON.parse(opts.body) }); const a = start ? start(url, JSON.parse(opts.body)) : { ok: true, j: { success: true, job_id: 'j1' } }; return { ok: a.ok, json: async () => a.j }; };
   const window = { ElementData, watchJob: (id, onDone, o) => { watched.push({ id, onDone, o }); return { stop() {} }; } };
   vm.runInNewContext(script, { document, window, fetch, JSON, Number, isFinite, Promise, String, Object, Array, console });
@@ -392,4 +394,47 @@ test('O6f: one summary line for the numeric result (tested, supported, units); c
   assert.match(p.$('dc-numeric-line').textContent, /Numeric pairs \(units % and kg, never converted\): 2 tested, 1 supported/);
   p.$('dc-run').on.click(); await p.tick2(); assert.strictEqual(p.$('dc-numeric-line').textContent, '');
   p.watched[1].onDone({ state: 'done', result: { run_id: 4, n_tests: 0, results: {} } }); assert.strictEqual(p.$('dc-numeric-line').textContent, '');
+});
+
+// ---- Row R1: cascade evidence (denominators by outcome and the batch quality report) ----
+const casc = (table, left, extra = {}) => ({ id: 3, pattern: ['S|dm2', 'S|ins'], length: 2, patients: 40, label: 'mined', rule: { ok: true, min_cell: 5 }, status: 'supported', reasons: [], table, left_out: left, q: 0.002,
+  measures: { odds_ratio: 12.5, or_ci95: [4.1, 38], fisher_p: 3e-7, share_complete_exposed: 0.6, share_last_step_unexposed: 0.1 }, ...extra });
+const LEFT = { not_followed_up: 8, alternative_order: 6, excluded: 9, unexposed_undated: 7 };
+test('R1: cascades are a group of their own, named by their steps; a click shows the outcome denominators, what was left out and the total', async () => {
+  MISS_ASKED.length = 0; MISS_FAIL = false;
+  const { click, card, p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)] } });
+  assert.match(p.$('dc-c-cascade').children[0].textContent, /Cascades \(1\)/); assert.match(p.$('dc-c-cascade').textContent, /Diabetes \(dm2\) then Insulin \(ins\)/);
+  click('cascade'); await p.tick2();
+  const t = card();
+  assert.match(t, /Evidence: Diabetes \(dm2\) then Insulin \(ins\)/); assert.match(t, /Denominators by outcome/);
+  assert.match(t, /Step 1 recorded and the last step followed in the window 30/); assert.match(t, /Step 1 recorded, followed up long enough, last step not recorded in time 20/);
+  assert.match(t, /No step 1, last step recorded 10/); assert.match(t, /No step 1, last step not recorded 50/);
+  assert.match(t, /Left out: not followed up long enough 8/); assert.match(t, /Left out: steps seen in another order 6/); assert.match(t, /Left out: outside the cohort or dates unusable 9/); assert.match(t, /Left out: last step only undated 7/);
+  assert.match(t, /Patients accounted for: 140\./);   // 30 + 20 + 10 + 50 + 8 + 6 + 9 + 7
+  assert.ok(!/First element/.test(t), 'a cascade table is not read as a pair table');
+  assert.match(t, /odds ratio: 12\.5/); assert.match(t, /or ci95: 4\.1 to 38/); assert.match(t, /fisher p: 3\.00e-7/); assert.match(t, /share complete exposed: 0\.6/); assert.match(t, /q: 0\.002/);
+});
+test('R1: a hidden number stays <5 and no total is shown, since a total would give it away', async () => {
+  const { click, card, p } = await withResult({ cascade: { items: [casc({ a: 30, b: '<5', c: 10, d: 50 }, { ...LEFT, excluded: '<5' }, { measures: null, q: null })] } });
+  click('cascade'); await p.tick2();
+  const t = card();
+  assert.match(t, /followed up long enough, last step not recorded in time <5/); assert.match(t, /outside the cohort or dates unusable <5/);
+  assert.match(t, /No total is shown: a group is under 5 patients/); assert.ok(!/Patients accounted for/.test(t));
+  assert.match(t, /Hidden: a group is under 5 patients, so no effect numbers are shown\./);
+});
+test('R1: the quality report is the batch missingness of the run (the batch the run used), with the missing-is-not-negative note; a failed read says so', async () => {
+  MISS_ASKED.length = 0; MISS_FAIL = false;
+  const a = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)] } });
+  a.p.$('dc-batch').value = 'other';   // changed after the run: the run's batch still counts
+  a.click('cascade'); await a.p.tick2();
+  assert.deepStrictEqual(MISS_ASKED, ['demo']);
+  const t = a.card();
+  assert.match(t, /Data quality of this batch/); assert.match(t, /Condition 120 7 0 0 0/); assert.match(t, /Observation 300 12 <5 280 9/);
+  assert.match(t, /Missing records are not proof that something did not happen/);
+  assert.ok(!/cause[sd]? by|because|leads to|drives|results in/i.test(t.replace('never shows a cause', '')), 'no cause wording');
+  MISS_FAIL = true;
+  const b = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)] } });
+  b.click('cascade'); await b.p.tick2();
+  assert.match(b.card(), /The batch report could not be read\./); MISS_FAIL = false;
+  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
 });

@@ -1705,7 +1705,7 @@ window.ElementData = (function () {
     $('dc-run').disabled = made.errors.length > 0 || !!watcher;
   }
   // Row C14a: the candidates of the masked result, one list per kind group. Counts and statuses only; every word goes in with textContent.
-  var TOP = 50, GROUP_TITLES = { association: 'Associations', sequence: 'Sequences', temporal: 'Changes over time', numeric: 'Labs that change together', rate: 'Rates before and after', unexpected: 'Unexpected combinations', rare: 'Rare combinations', outlier: 'Outlier leads' };
+  var TOP = 50, GROUP_TITLES = { association: 'Associations', sequence: 'Sequences', temporal: 'Changes over time', numeric: 'Labs that change together', rate: 'Rates before and after', unexpected: 'Unexpected combinations', rare: 'Rare combinations', outlier: 'Outlier leads', cascade: 'Cascades' };
   function nameOf(e) {
     if (!e) return '?';
     for (var i = 0; i < elements.length; i++) if (elements[i].system === e.system && elements[i].code === e.code) return (elements[i].display || e.code) + ' (' + e.code + ')';
@@ -1736,11 +1736,12 @@ window.ElementData = (function () {
       if (a.rare) g.push(['rare', (a.rare.items || []).map(function (x) { return candidate(pairLabel(x, ' with '), x); })]);
       if (a.outliers && a.outliers.items) g.push(['outlier', a.outliers.items.map(function (x) { return candidate(x.lab ? nameOf(x.lab) : 'outlier lead', x, x.table); })]);
     }
+    if (res.cascade) g.push(['cascade', (res.cascade.items || []).map(function (x) { return candidate((x.pattern || []).map(function (k) { var i = String(k).indexOf('|'); return nameOf({ system: String(k).slice(0, i), code: String(k).slice(i + 1) }); }).join(' then '), x, x.table); })]);
     return g;
   }
   // Row C14b: the evidence card of one candidate, from the masked result only (no new endpoint). Counts, effect numbers, status and reasons, the run id and the settings flag.
   // Order and difference only: nothing here says a cause. A hidden number stays "hidden" and a small cell stays "<5".
-  var EFFECT = ['support', 'confidence', 'lift', 'odds_ratio', 'or_ci95', 'direction', 'direction_share', 'ratio', 'ordered', 'median_change', 'q1', 'q3', 'rate_pre', 'rate_post', 'residual', 'observed', 'expected', 'p', 'q'];
+  var EFFECT = ['support', 'confidence', 'lift', 'odds_ratio', 'or_ci95', 'direction', 'direction_share', 'ratio', 'ordered', 'median_change', 'q1', 'q3', 'rate_pre', 'rate_post', 'residual', 'observed', 'expected', 'p', 'q', 'fisher_p', 'share_complete_exposed', 'share_last_step_unexposed'];
   function num(v) { return typeof v === 'number' ? (Math.abs(v) !== 0 && (Math.abs(v) < 0.001 || Math.abs(v) >= 1e6) ? v.toExponential(2) : String(Math.round(v * 1000) / 1000)) : v; }
   function effText(v) { return Array.isArray(v) ? v.map(num).join(' to ') : (typeof v === 'string' && v !== '' ? v : (typeof v === 'number' ? String(num(v)) : 'hidden')); }
   function row(parent, name, text) { var p = el('p'); p.appendChild(el('strong', name + ': ')); p.appendChild(el('span', text)); parent.appendChild(p); }
@@ -1756,6 +1757,34 @@ window.ElementData = (function () {
     }
     tb.appendChild(th); tb.appendChild(body); return tb;
   }
+  // Row R1: denominators by outcome and the data quality report of a mined cascade. The table is the crude one of cascade-strength.js (a: step 1 and the last step in the window; b: step 1, followed up long enough, last step not recorded in time;
+  // c, d: no step 1, last step recorded or not), then the patients left out and why. Numbers are the masked ones as sent ("<5" stays "<5"); a total is added only when no number is hidden, because it would give a hidden one back.
+  // The quality rows are the batch's missingness (ElementData), the same report as the Test Your Cascade tab. A missing record is not a "did not happen".
+  var OUTCOMES = [['a', 'Step 1 recorded and the last step followed in the window'], ['b', 'Step 1 recorded, followed up long enough, last step not recorded in time'], ['c', 'No step 1, last step recorded'], ['d', 'No step 1, last step not recorded']];
+  var LEFT = [['not_followed_up', 'Left out: not followed up long enough'], ['alternative_order', 'Left out: steps seen in another order'], ['excluded', 'Left out: outside the cohort or dates unusable'], ['unexposed_undated', 'Left out: last step only undated']];
+  function cascadeCounts(card, x) {
+    var t = x.table, left = x.left_out || {}, nums = [];
+    card.appendChild(el('h4', 'Denominators by outcome'));
+    if (!t) { card.appendChild(el('p', 'Counts hidden.')); } else {
+      var tb = el('table'), th = el('thead'), hr = el('tr'), body = el('tbody');
+      ['Group', 'Patients'].forEach(function (c) { hr.appendChild(el('th', c)); }); th.appendChild(hr);
+      OUTCOMES.forEach(function (o) { var q = el('tr'); q.appendChild(el('td', o[1])); q.appendChild(el('td', shown(t[o[0]]))); body.appendChild(q); nums.push(t[o[0]]); });
+      LEFT.forEach(function (o) { var q = el('tr'); q.appendChild(el('td', o[1])); q.appendChild(el('td', shown(left[o[0]]))); body.appendChild(q); nums.push(left[o[0]]); });
+      tb.appendChild(th); tb.appendChild(body); card.appendChild(tb);
+      var all = nums.every(function (n) { return typeof n === 'number'; });
+      card.appendChild(el('p', all ? 'Patients accounted for: ' + nums.reduce(function (s2, n) { return s2 + n; }, 0) + '.' : 'No total is shown: a group is under 5 patients and a total would give it away.'));
+    }
+    card.appendChild(el('h4', 'Data quality of this batch'));
+    var note = el('p', 'Reading the batch report...'), qb = el('tbody'), qt = el('table'), qh = el('thead'), qr = el('tr'); qt.hidden = true;
+    ['Resource', 'Total', 'No time', 'No code', 'Numeric values', 'Numeric without unit'].forEach(function (c) { qr.appendChild(el('th', c)); }); qh.appendChild(qr); qt.appendChild(qh); qt.appendChild(qb);
+    card.appendChild(note); card.appendChild(qt);
+    var b = ranBody && ranBody.batch, D = window.ElementData;
+    if (!b || !D || typeof D.missingness !== 'function') { note.textContent = 'The batch report is not available here.'; return; }
+    D.missingness(b).then(function (j) {
+      (j.missingness || []).forEach(function (m) { var q = el('tr'); [m.resource, m.total, m.no_time, m.no_code, m.numeric_values, m.no_unit].forEach(function (v) { q.appendChild(el('td', shown(v))); }); qb.appendChild(q); });
+      qt.hidden = false; note.textContent = 'Counts under 5 show as <5. Missing records are not proof that something did not happen.';
+    }).catch(function () { note.textContent = 'The batch report could not be read.'; });
+  }
   function showEvidence(kind, c) {
     var box = $('dc-evidence'), x = c.raw || {}, r = window.discoverResult || {}; box.textContent = '';
     var card = el('section'); card.id = 'dc-ev-card';
@@ -1764,13 +1793,12 @@ window.ElementData = (function () {
     row(card, 'Status', String(c.status).replace(/_/g, ' '));
     var why = (x.reasons || (x.rule && x.rule.reasons) || []).map(function (t) { return String(t).replace(/_/g, ' '); });
     row(card, 'Reasons', why.length ? why.join('; ') : 'none given');
-    card.appendChild(el('h4', 'Counts'));
     var t = (x.rule && (x.rule.table || x.rule.cells)) || x.table;
-    card.appendChild(t ? gridOf(t) : el('p', 'Counts hidden.'));
+    if (kind === 'cascade') cascadeCounts(card, x); else { card.appendChild(el('h4', 'Counts')); card.appendChild(t ? gridOf(t) : el('p', 'Counts hidden.')); }
     card.appendChild(el('h4', 'Effect numbers'));
-    var st = 'stats' in x ? x.stats : x, shownAny = false;
+    var st = kind === 'cascade' ? (x.measures || {}) : ('stats' in x ? x.stats : x), shownAny = false;
     EFFECT.forEach(function (k) { if (st && st[k] !== undefined && k !== 'cells') { shownAny = true; row(card, k.replace(/_/g, ' '), effText(st[k])); } });
-    if ('stats' in x && x.q !== undefined) row(card, 'q', effText(x.q));
+    if (('stats' in x || kind === 'cascade') && x.q !== undefined) row(card, 'q', effText(x.q));
     if (!shownAny) card.appendChild(el('p', 'Hidden: a group is under 5 patients, so no effect numbers are shown.'));
     card.appendChild(el('h4', 'This run'));
     row(card, 'Run', r.run_id === undefined ? 'not recorded' : String(r.run_id));
