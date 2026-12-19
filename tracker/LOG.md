@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | O3 | pushed direct | Tracker only: O3 split into O3a (holds, reference matcher), O3b (prefixSpan, order), O3c (gap rules), O3d (cascadeTree, planted test). Next: O3a. |
 | 2026-12-19 | O2d | pushed direct | O2d: miner-cascade.js buildSequences (chunked two passes, progress, cancel, no patient ids), 6 tests, PG-checked 1 vs 4 buckets. O2 done. Next: O3 (M, split first). |
 | 2026-12-19 | O2c | pushed direct | O2c: miner-cascade.js sequenceRowsQuery (kept elements, one bucket) and rowsByPatient (ids dropped), 6 tests, PG-checked over 4 buckets. Next: O2d. |
 | 2026-12-19 | O2b | pushed direct | O2b: miner-cascade.js distinct patients per element per bucket (SQL) and keepFrequent (min cell 5, support, eligibility), 6 tests, PG-checked over 4 buckets. Next: O2c. |
