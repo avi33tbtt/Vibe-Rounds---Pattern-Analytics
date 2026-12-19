@@ -134,6 +134,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <label for="el-match">Case ids that have</label>
 <select id="el-match"><option value="all">all selected elements</option><option value="any">any selected element</option></select>
 <button type="button" id="el-pick-show" disabled>Show case ids</button>
+<button type="button" id="el-pick-cascade" disabled>Send to Test Your Cascade</button>
 <button type="button" id="el-pick-clear" disabled>Clear selection</button></div>
 <div class="wide"><table><thead><tr><th>Select</th><th>Resource</th><th>System</th><th>Code</th><th>Display</th><th>Count</th><th>Patients</th><th>Time kinds</th><th>Precision</th><th>Lab flags</th><th>Range source</th></tr></thead><tbody id="el-dict"></tbody></table></div>
 <section id="el-cases" aria-labelledby="el-cases-title" hidden>
@@ -657,13 +658,20 @@ window.ElementData = (function () {
   // A newer request drops a slow answer for an older one.
   var casesBox = document.getElementById('el-cases'), casesNote = document.getElementById('el-cases-status'), casesMore = document.getElementById('el-cases-more'), casesTitle = document.getElementById('el-cases-title');
   var casesFor = null, casesShown = 0, casesTick = 0, picked = {}, redraw = function () {};
-  var pickCount = document.getElementById('el-pick-count'), pickShow = document.getElementById('el-pick-show'), pickClear = document.getElementById('el-pick-clear'), matchSel = document.getElementById('el-match');
+  var pickCount = document.getElementById('el-pick-count'), pickShow = document.getElementById('el-pick-show'), pickCascade = document.getElementById('el-pick-cascade'), pickClear = document.getElementById('el-pick-clear'), matchSel = document.getElementById('el-match');
   function keyOf(e) { return e.resource + '\n' + e.system + '\n' + e.code; }
   function pickedList() { return Object.keys(picked).map(function (k) { return picked[k]; }); }
+  // Send to Test Your Cascade: the ticked elements become the ordered steps, in the order they were ticked (one step per code, 2 to 4). The window and gap are still chosen there; nothing runs from here.
+  function cascadeSteps() {
+    var seen = {}, out = [];
+    pickedList().forEach(function (e) { var k = e.system + '\n' + e.code; if (!seen[k]) { seen[k] = 1; out.push({ system: e.system, code: e.code }); } });
+    return out;
+  }
   function pickBar() {
     var n = Object.keys(picked).length;
-    pickCount.textContent = n + (n === 1 ? ' element selected.' : ' elements selected.');
-    pickShow.disabled = n === 0; pickClear.disabled = n === 0;
+    var steps = cascadeSteps();
+    pickCount.textContent = n + (n === 1 ? ' element selected.' : ' elements selected.') + (steps.length > 4 ? ' Test Your Cascade takes 2 to 4 steps.' : '');
+    pickShow.disabled = n === 0; pickClear.disabled = n === 0; pickCascade.disabled = steps.length < 2 || steps.length > 4;
   }
   function casesUrl(b, f, offset) {
     return '/api/elements/cases?batch=' + encodeURIComponent(b) + '&match=' + f.match + '&offset=' + offset
@@ -696,6 +704,12 @@ window.ElementData = (function () {
   document.getElementById('el-cases-close').addEventListener('click', closeCases);
   pickShow.addEventListener('click', function () { if (pick.value && pickedList().length) openCases(pick.value, pickedList(), matchSel.value); });
   pickClear.addEventListener('click', function () { picked = {}; pickBar(); redraw(); });
+  pickCascade.addEventListener('click', function () {
+    var steps = cascadeSteps();
+    if (!pick.value || steps.length < 2 || steps.length > 4 || !window.CascadeSteps) return;
+    window.CascadeSteps.set(pick.value, steps);
+    document.getElementById('tab-cascade').click();
+  });
   var labsNote = document.getElementById('el-labs-status'), missNote = document.getElementById('el-miss-status');
   // PF4: the dictionary is drawn as soon as it arrives. Lab flags and missingness are separate requests that fill in later,
   // each with its own "calculating" and error note, so a slow part never hides the rest.
@@ -1606,6 +1620,19 @@ window.ElementData = (function () {
     buttons();
   }
   function refill() { rows.cohort.concat(rows.steps).forEach(function (r) { fillElements(r.code); suggestUnits(r); }); changed(); }
+  // From the Elements tab: window.CascadeSteps.set(batch, [{ system, code }, ...]) keeps the ticked codes until the code list of that batch has loaded, then fills the step rows in that order.
+  var pending = null;
+  window.CascadeSteps = { set: function (batch, list) { pending = { batch: String(batch), list: list.slice(0, 4) }; } };
+  function applyPending() {
+    if (!pending) return;
+    var p = pending; pending = null;
+    var keys = p.list.map(function (e) { return JSON.stringify([e.system, e.code]); });
+    if (keys.length < 2 || !keys.every(function (k) { return elements.some(function (x) { return x.key === k; }); })) { $('tc-run-status').textContent = 'The selected elements could not be put in as steps: some codes are not in the code list of this batch.'; return; }
+    rows.steps.forEach(function (r) { $('tc-steps').removeChild(r.box); }); rows.steps = [];
+    keys.forEach(function (k) { addRow('steps'); var r = rows.steps[rows.steps.length - 1]; r.code.value = k; suggestUnits(r); });
+    buttons(); changed();
+    $('tc-run-status').textContent = 'Steps filled in from the Elements tab, in the order you selected them. Choose the window and gap, then press Run.';
+  }
   function loadElements() {
     var mine = ++latest;
     elements = []; units = {}; missingness = []; refill();
@@ -1633,6 +1660,7 @@ window.ElementData = (function () {
         elements.push({ key: key, label: e.display || e.code, text: (e.display || e.code) + ' (' + e.system.split('/').pop() + ' ' + e.code + ')' });
       });
       refill();
+      applyPending();
       if (elements.length) loadExampleRuns();
       status.textContent = elements.length ? (j.truncated ? 'The code list is cut off: there are more codes.' : '') : 'This batch has no coded elements.';
     }).catch(function () { if (mine === latest) status.textContent = 'The codes could not be read.'; });
@@ -1679,7 +1707,8 @@ window.ElementData = (function () {
     window.ElementData.batches().then(function (j) {
       pick.textContent = '';
       j.batches.forEach(function (b) { option(pick, b, b); });
-      pick.value = j.batches.indexOf(keep) >= 0 ? keep : j.batches[0] || '';
+      pick.value = pending && j.batches.indexOf(pending.batch) >= 0 ? pending.batch : (j.batches.indexOf(keep) >= 0 ? keep : j.batches[0] || '');
+      if (pending && pick.value !== pending.batch) pending = null;
       status.textContent = j.batches.length ? '' : 'No batch yet: import data in the Data tab.';
       loadElements();
     }).catch(function () { status.textContent = 'The batch list could not be read.'; });

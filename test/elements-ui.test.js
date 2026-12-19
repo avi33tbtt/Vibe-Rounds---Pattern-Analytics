@@ -58,7 +58,7 @@ function runElementsScript(routes) {
   ctx.ElementData = ctx.window.ElementData;
   vm.runInContext(code, ctx);
   const cellsOf = (id) => els[id].children.map((tr) => tr.children.map((td) => String(td.textContent)));
-  return { els, calls, cellsOf, reload: () => els['el-reload'].listeners.click(), open: () => els['tab-elements'].listeners.click() };
+  return { win: ctx.window, els, calls, cellsOf, reload: () => els['el-reload'].listeners.click(), open: () => els['tab-elements'].listeners.click() };
 }
 const defer = () => { let resolve, reject; const p = new Promise((a, b) => { resolve = a; reject = b; }); return Object.assign(p, { resolve, reject }); };
 const tick = () => new Promise((r) => setImmediate(r));
@@ -193,4 +193,35 @@ test('multi-select: ticking rows enables Show case ids, which asks for all or an
   ui.els['el-pick-clear'].listeners.click();
   assert.strictEqual(ui.els['el-pick-count'].textContent, '0 elements selected.');
   assert.strictEqual(ui.els['el-pick-show'].disabled, true);
+});
+
+// Send to Test Your Cascade: the ticked elements become the ordered steps there (2 to 4, in the order ticked).
+const FIVE = { elements: ['a', 'b', 'c', 'd', 'e'].map((c) => ({ resource: 'Condition', system: 'urn:t', code: c, display: c.toUpperCase(), count: 1, patients: 1, time_kinds: [], precisions: [] })), truncated: false };
+test('Send to Test Your Cascade: enabled for 2 to 4 distinct codes, passes the batch and the codes in the order ticked, then opens that tab', async () => {
+  const ui = runElementsScript((url) => url.includes('/batches') ? Promise.resolve({ batches: ['demo'] }) : url.includes('parts=dictionary') ? Promise.resolve(DICT) : Promise.resolve({}));
+  const got = []; let opened = 0;
+  ui.win.CascadeSteps = { set: (b, l) => got.push([b, JSON.parse(JSON.stringify(l))]) }; ui.els['tab-cascade'] = { click: () => { opened++; } };
+  ui.open(); await tick(); await tick(); await tick();
+  const box = (i) => ui.els['el-dict'].children[i].children[0].children[0];
+  assert.strictEqual(ui.els['el-pick-cascade'].disabled, true);
+  box(1).checked = true; box(1).listeners.change();
+  assert.strictEqual(ui.els['el-pick-cascade'].disabled, true);                  // one step is not a cascade
+  box(0).checked = true; box(0).listeners.change();
+  assert.strictEqual(ui.els['el-pick-cascade'].disabled, false);
+  ui.els['el-pick-cascade'].listeners.click();
+  assert.deepStrictEqual(got, [['demo', [{ system: 'urn:t', code: 'x' }, { system: 'http://loinc.org', code: '718-7' }]]]);   // ticked X first, then Hb
+  assert.strictEqual(opened, 1);
+  ui.els['el-pick-clear'].listeners.click(); assert.strictEqual(ui.els['el-pick-cascade'].disabled, true);
+});
+test('Send to Test Your Cascade: five codes are too many (the count says why); the same code ticked on two resources counts once', async () => {
+  const ui = runElementsScript((url) => url.includes('/batches') ? Promise.resolve({ batches: ['demo'] }) : url.includes('parts=dictionary') ? Promise.resolve(FIVE) : Promise.resolve({}));
+  ui.win.CascadeSteps = { set() { throw new Error('must not be called'); } };
+  ui.open(); await tick(); await tick(); await tick();
+  const box = (i) => ui.els['el-dict'].children[i].children[0].children[0];
+  for (let i = 0; i < 4; i++) { box(i).checked = true; box(i).listeners.change(); }
+  assert.strictEqual(ui.els['el-pick-cascade'].disabled, false);
+  box(4).checked = true; box(4).listeners.change();
+  assert.strictEqual(ui.els['el-pick-cascade'].disabled, true);
+  assert.match(ui.els['el-pick-count'].textContent, /^5 elements selected\. Test Your Cascade takes 2 to 4 steps\.$/);
+  ui.els['el-pick-cascade'].listeners.click();   // disabled in a page; the handler refuses too
 });

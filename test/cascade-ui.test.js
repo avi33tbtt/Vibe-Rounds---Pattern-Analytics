@@ -71,7 +71,7 @@ function page(reply, job, labs, exJob, saveJob) {
   // row n of a list: [title, code label, op label, value label, unit label, episodes label, remove]
   const set = (list, n, i, v) => { const c = $(list).children[n].children[i].children[0]; c.value = v; c.on.input(); };
   const open = async () => { $('tab-cascade').on.click(); for (let i = 0; i < 4; i++) await tick(); };
-  return { $, sent, urls, jobCalls, set, open };
+  return { $, sent, urls, jobCalls, set, open, win: ctx.window };
 }
 const key = (code) => JSON.stringify([S, code]);
 
@@ -435,4 +435,25 @@ test('example runs: a batch with no example says so, and a code that is not in t
   assert.strictEqual(q.sent.length, 0);
   assert.match(q.$('tc-run-status').textContent, /could not be filled in/);
   exampleRuns = [];
+});
+
+// Send to Test Your Cascade (from the Elements tab): window.CascadeSteps.set(batch, codes) fills the step rows once the batch's code list is loaded.
+test('codes sent from the Elements tab become the steps, in that order, and nothing runs by itself', async () => {
+  const p = page();
+  p.win.CascadeSteps.set('demo', [{ system: S, code: '3' }, { system: S, code: '1' }, { system: S, code: '2' }]);
+  await p.open();
+  const rowsOf = () => p.$('tc-steps').children.map((r) => r.children[1].children[0].value);
+  assert.deepStrictEqual(rowsOf(), [key('3'), key('1'), key('2')]);
+  assert.match(p.$('tc-steps').children[0].textContent, /Step 1/);
+  assert.match(p.$('tc-run-status').textContent, /Steps filled in from the Elements tab, in the order you selected them/);
+  assert.strictEqual(p.sent.length, 0);                                    // no run until the person presses Run
+  assert.strictEqual(p.$('tc-run').disabled, false);                       // the hypothesis is complete, so Run is ready
+});
+test('codes that are not in the batch code list are refused in words and leave the steps as they were', async () => {
+  const p = page();
+  p.win.CascadeSteps.set('demo', [{ system: S, code: '1' }, { system: S, code: 'nope' }]);
+  await p.open();
+  assert.match(p.$('tc-run-status').textContent, /could not be put in as steps: some codes are not in the code list/);
+  assert.strictEqual(p.$('tc-steps').children.length, 2);
+  assert.deepStrictEqual(p.$('tc-steps').children.map((r) => r.children[1].children[0].value), ['', '']);
 });
