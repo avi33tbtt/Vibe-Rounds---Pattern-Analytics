@@ -370,3 +370,26 @@ test('O5d: one summary line of counts for the cascade result (found, tested, sup
   p.$('dc-run').on.click(); await p.tick2(); assert.strictEqual(p.$('dc-cascade-line').textContent, '');
   p.watched[1].onDone({ state: 'done', result: { run_id: 4, n_tests: 0, results: {} } }); assert.strictEqual(p.$('dc-cascade-line').textContent, '');
 });
+
+// ---- Row O6f: Numeric kind ----
+test('O6f: numeric has a name, demo values equal to DEMO_PARAMS, three pickers and two required units', async () => {
+  const p = page(); await p.tick2(); p.choose('numeric');
+  assert.match(p.$('dc-box-numeric').children[0].textContent, /Two labs that change together/);
+  assert.strictEqual(p.$('dc-run').disabled, true); assert.match(p.$('dc-errors').textContent, /unit of each lab/);
+  p.type('dc-p-numeric-unit_a', '%'); p.type('dc-p-numeric-unit_b', 'kg'); assert.strictEqual(p.$('dc-run').disabled, false);
+  p.type('dc-t-numeric-anchor', '0'); p.type('dc-t-numeric-a', '1'); p.type('dc-t-numeric-b', '2');
+  p.$('dc-run').on.click(); await p.tick2();
+  const b = p.sent[0].body;
+  assert.deepStrictEqual([b.kinds, b.params.numeric.unit_a, b.params.numeric.unit_b, b.params.numeric.min_pairs], [['numeric'], '%', 'kg', DEMO_PARAMS.numeric.min_pairs]);
+  assert.deepStrictEqual(b.targets.numeric, [{ anchor: { system: 'S', code: 'dm2' }, a: { system: 'S', code: 'hba1c' }, b: { system: 'S', code: 'ins' } }]);
+  assert.match(p.$('dc-banner').textContent, /^Demo values:/);
+  assert.deepStrictEqual(require('../run').readRunParams(b.kinds, b.params).changed, []);
+});
+test('O6f: one summary line for the numeric result (tested, supported, units); cleared by a new run; none without a numeric group', async () => {
+  const p = page(); await p.tick2(); p.choose('numeric'); p.type('dc-p-numeric-unit_a', '%'); p.type('dc-p-numeric-unit_b', 'kg'); p.$('dc-run').on.click(); await p.tick2();
+  const items = [{ status: 'supported', unit_a: '%', unit_b: 'kg', anchor: { system: 'S', code: 'dm2' }, a: { system: 'S', code: 'hba1c' }, b: { system: 'S', code: 'ins' } }, { status: 'weak', unit_a: '%', unit_b: 'kg' }];
+  p.watched[0].onDone({ state: 'done', result: { run_id: 3, n_tests: 2, results: { numeric: { items, tests: 2 } } } });
+  assert.match(p.$('dc-numeric-line').textContent, /Numeric pairs \(units % and kg, never converted\): 2 tested, 1 supported/);
+  p.$('dc-run').on.click(); await p.tick2(); assert.strictEqual(p.$('dc-numeric-line').textContent, '');
+  p.watched[1].onDone({ state: 'done', result: { run_id: 4, n_tests: 0, results: {} } }); assert.strictEqual(p.$('dc-numeric-line').textContent, '');
+});

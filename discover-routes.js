@@ -1,7 +1,7 @@
 // VibeRounds Pattern Analytics: discovery run routes, part 1 (row C12c, plan section 10, TRACKER rule 10).
 // POST /api/discover: body { batch, kinds, params, targets, scope }. Starts ONE discovery run as a job (run.js runDiscovery) and answers 202 with { success, job_id } at once; the masked result comes from GET /api/jobs/:id.
 // - batch: one batch id that has elements. kinds: a list of kinds of run.js (association, sequence, temporal, rate, unexpected, rare, outlier, cascade). params: one block per kind; readRunParams refuses typos, bad values and a missing data-specific setting (temporal.unit, outlier.kind, outlier.unit).
-// - targets: what is compared is not a threshold. temporal: [{ anchor, lab }], rate: [{ anchor, event }] (elements { system, code }), outlier: { lab } for kind 'value' or { from, to } for kind 'interval'. A kind that needs targets without them is refused; targets for a kind that is not in the run are refused.
+// - targets: what is compared is not a threshold. temporal: [{ anchor, lab }], numeric (row O6f): [{ anchor, a, b }] (two labs and an anchor; params.numeric needs unit_a and unit_b), rate: [{ anchor, event }] (elements { system, code }), outlier: { lab } for kind 'value' or { from, to } for kind 'interval'. A kind that needs targets without them is refused; targets for a kind that is not in the run are refused.
 // - scope: optional, { mode: 'all' } or { mode: 'groups', groups: [[element, ...], ...] } for the pair kinds.
 // Row O5c: the cascade kind runs through this route as it is (params.cascade: thresholds, optional gaps, mode 'conditions', 'observations' or 'mixed', read by readRunParams; no targets: a targets.cascade is refused). Code groups pair elements, so a run of the cascade kind alone with scope groups is refused (BAD_RUN); with other kinds the groups apply to those kinds. The audit entry stays batch, kinds and demo_values (the mode is a parameter and is not kept).
 // POST /api/discover/records answers 400 NO_DRILLDOWN for kind cascade, before anything is read: a cascade is a pattern of steps, its patients' steps stay inside the run (counts only).
@@ -41,7 +41,7 @@ const list = (x, who) => {
 function readTargets(kinds, targets, params) {
   const t = targets === undefined || targets === null ? {} : targets;
   if (!isObj(t)) bad('targets must be an object');
-  const need = { temporal: 'temporal', rate: 'rate', outlier: 'outlier' };
+  const need = { temporal: 'temporal', numeric: 'numeric', rate: 'rate', outlier: 'outlier' };
   for (const k of Object.keys(t)) {
     if (!need[k]) bad(`targets.${k} is not a target list`);
     if (!kinds.includes(k)) bad(`targets.${k} is given but ${k} is not in this run's kinds`);
@@ -50,6 +50,10 @@ function readTargets(kinds, targets, params) {
   if (kinds.includes('temporal')) out.temporal = list(t.temporal, 'targets.temporal').map((x, i) => {
     if (!isObj(x)) bad(`targets.temporal[${i}] must be { anchor, lab }`);
     return { anchor: element(x.anchor, `targets.temporal[${i}].anchor`), lab: element(x.lab, `targets.temporal[${i}].lab`) };
+  });
+  if (kinds.includes('numeric')) out.numeric = list(t.numeric, 'targets.numeric').map((x, i) => {
+    if (!isObj(x)) bad(`targets.numeric[${i}] must be { anchor, a, b }`);
+    return { anchor: element(x.anchor, `targets.numeric[${i}].anchor`), a: element(x.a, `targets.numeric[${i}].a`), b: element(x.b, `targets.numeric[${i}].b`) };
   });
   if (kinds.includes('rate')) out.rate = list(t.rate, 'targets.rate').map((x, i) => {
     if (!isObj(x)) bad(`targets.rate[${i}] must be { anchor, event }`);
@@ -103,7 +107,7 @@ function register(app, { getReadonly = () => null, getPool = () => null, logger 
       return no(500, 'RECORDS_FAILED', 'Could not read the source records.');
     }
     if (!['association', 'sequence', 'unexpected', 'rare'].includes(kind)) {
-      if (['temporal', 'rate', 'outlier'].includes(kind)) return no(400, 'NO_DRILLDOWN', 'This kind shows counts only; it has no source records.');
+      if (['temporal', 'numeric', 'rate', 'outlier'].includes(kind)) return no(400, 'NO_DRILLDOWN', 'This kind shows counts only; it has no source records.');
       return no(400, 'BAD_RECORDS', 'kind must be association, sequence, unexpected or rare');
     }
     const db = getReadonly();

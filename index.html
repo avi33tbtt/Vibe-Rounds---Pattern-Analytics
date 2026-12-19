@@ -229,6 +229,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <div id="dc-progress"></div>
 <p id="dc-done" role="status"></p>
 <p id="dc-cascade-line" role="status"></p>
+<p id="dc-numeric-line" role="status"></p>
 <div id="dc-cands" aria-live="polite"></div>
 <div id="dc-evidence" aria-live="polite"></div>
 </section>
@@ -1596,13 +1597,13 @@ window.ElementData = (function () {
     unexpected: { min_exposed: 20, min_cell: 5, min_residual: 3, q_max: 0.05, max_items: 100 }, rare: { min_exposed: 20, rare_ratio: 0.25, min_expected: 5, max_items: 100 },
     outlier: { z_min: 3.5, min_n: 20, max_items: 100 },
     cascade: { min_patients: 20, max_length: 4, window_days: 365, max_patterns: 500, min_cell: 5, q_max: 0.05, mode: 'mixed' },
-    numeric: { window_days: 365, min_pairs: 20, q_max: 0.05, r_min: 0.3 } };   // numeric: demo values only; its inputs come with row O6f
+    numeric: { window_days: 365, min_pairs: 20, q_max: 0.05, r_min: 0.3 } };   // numeric: its units and targets are inputs (row O6f)
   /* END:discover-demo */
-  var NAMES = { association: 'Association', sequence: 'Sequence (order)', temporal: 'Temporal change of a lab', rate: 'Event rate before and after', unexpected: 'Unexpected pairs', rare: 'Rare combinations', outlier: 'Patient outliers', cascade: 'Cascade (steps in order)' };
-  var ORDER = ['association', 'sequence', 'temporal', 'rate', 'unexpected', 'rare', 'outlier', 'cascade'];
+  var NAMES = { association: 'Association', sequence: 'Sequence (order)', temporal: 'Temporal change of a lab', numeric: 'Two labs that change together', rate: 'Event rate before and after', unexpected: 'Unexpected pairs', rare: 'Rare combinations', outlier: 'Patient outliers', cascade: 'Cascade (steps in order)' };
+  var ORDER = ['association', 'sequence', 'temporal', 'numeric', 'rate', 'unexpected', 'rare', 'outlier', 'cascade'];
   var MODES = [['conditions', 'Conditions (Condition to Condition)'], ['observations', 'Observations (Observation to Observation)'], ['mixed', 'Mixed (both)']], GAPS = [['min_gap_days', 'minimum days between steps (optional, none by default)'], ['max_gap_days', 'maximum days between steps (optional, none by default)']];
   // What a kind compares is a target, not a threshold: element pickers per kind (id suffix, label).
-  var PICKS = { temporal: [['anchor', 'Anchor event (a diagnosis or a drug start)'], ['lab', 'Lab']], rate: [['anchor', 'Anchor event'], ['event', 'Event counted']], outlier: [['lab', 'Lab (kind value)'], ['from', 'From event (kind interval)'], ['to', 'To event (kind interval)']] };
+  var PICKS = { temporal: [['anchor', 'Anchor event (a diagnosis or a drug start)'], ['lab', 'Lab']], numeric: [['anchor', 'Anchor event'], ['a', 'First lab'], ['b', 'Second lab']], rate: [['anchor', 'Anchor event'], ['event', 'Event counted']], outlier: [['lab', 'Lab (kind value)'], ['from', 'From event (kind interval)'], ['to', 'To event (kind interval)']] };
   var elements = [], asked = 0, watcher = null, ranBody = null, recAsked = 0;
   window.discoverResult = null;
   function el(tag, text) { var e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e; }
@@ -1625,6 +1626,7 @@ window.ElementData = (function () {
       GAPS.forEach(function (a) { field(box, kind, a[0], a[1], ''); });
     }
     if (kind === 'temporal') field(box, kind, 'unit', 'unit of the lab (required, as recorded)', '');
+    if (kind === 'numeric') { field(box, kind, 'unit_a', 'unit of the first lab (required, as recorded)', ''); field(box, kind, 'unit_b', 'unit of the second lab (required, as recorded)', ''); }
     if (kind === 'outlier') {
       var l = el('label', 'what is measured (required)'), s = el('select'); s.id = 'dc-p-outlier-kind'; l.setAttribute('for', s.id);
       [['value', 'a lab value'], ['interval', 'days between two events']].forEach(function (a) { var o = el('option', a[1]); o.value = a[0]; s.appendChild(o); });
@@ -1660,6 +1662,7 @@ window.ElementData = (function () {
         if (block.min_gap_days !== undefined && block.max_gap_days !== undefined && block.max_gap_days < block.min_gap_days) errors.push('Cascade: the maximum gap must not be below the minimum gap.');
       }
       if (k === 'temporal') { block.unit = value(k, 'unit'); if (!block.unit) errors.push('Temporal: the unit of the lab is needed.'); }
+      if (k === 'numeric') { block.unit_a = value(k, 'unit_a'); block.unit_b = value(k, 'unit_b'); if (!block.unit_a || !block.unit_b) errors.push('Numeric: the unit of each lab is needed.'); }
       if (k === 'outlier') {
         block.kind = $('dc-p-outlier-kind').value; block.unit = block.kind === 'interval' ? 'days' : value(k, 'unit');
         if (!block.unit) errors.push('Outliers: the unit is needed.');
@@ -1667,6 +1670,7 @@ window.ElementData = (function () {
       params[k] = block;
     });
     if (kinds.indexOf('temporal') >= 0) targets.temporal = [{ anchor: pickOf('temporal', 'anchor'), lab: pickOf('temporal', 'lab') }];
+    if (kinds.indexOf('numeric') >= 0) targets.numeric = [{ anchor: pickOf('numeric', 'anchor'), a: pickOf('numeric', 'a'), b: pickOf('numeric', 'b') }];
     if (kinds.indexOf('rate') >= 0) targets.rate = [{ anchor: pickOf('rate', 'anchor'), event: pickOf('rate', 'event') }];
     if (kinds.indexOf('outlier') >= 0) targets.outlier = params.outlier.kind === 'interval' ? { from: pickOf('outlier', 'from'), to: pickOf('outlier', 'to') } : { lab: pickOf('outlier', 'lab') };
     if (!kinds.length) errors.push('Choose at least one kind.');
@@ -1701,7 +1705,7 @@ window.ElementData = (function () {
     $('dc-run').disabled = made.errors.length > 0 || !!watcher;
   }
   // Row C14a: the candidates of the masked result, one list per kind group. Counts and statuses only; every word goes in with textContent.
-  var TOP = 50, GROUP_TITLES = { association: 'Associations', sequence: 'Sequences', temporal: 'Changes over time', rate: 'Rates before and after', unexpected: 'Unexpected combinations', rare: 'Rare combinations', outlier: 'Outlier leads' };
+  var TOP = 50, GROUP_TITLES = { association: 'Associations', sequence: 'Sequences', temporal: 'Changes over time', numeric: 'Labs that change together', rate: 'Rates before and after', unexpected: 'Unexpected combinations', rare: 'Rare combinations', outlier: 'Outlier leads' };
   function nameOf(e) {
     if (!e) return '?';
     for (var i = 0; i < elements.length; i++) if (elements[i].system === e.system && elements[i].code === e.code) return (elements[i].display || e.code) + ' (' + e.code + ')';
@@ -1724,6 +1728,7 @@ window.ElementData = (function () {
     if (res.association) g.push(['association', res.association.items.map(function (x) { return candidate(pairLabel(x, ' with '), x); })]);
     if (res.sequence) g.push(['sequence', res.sequence.items.map(function (x) { return candidate(pairLabel(x, ' and '), x); })]);
     if (res.temporal) g.push(['temporal', res.temporal.items.map(function (x) { return candidate(pairLabel(x, ' then '), x); })]);
+    if (res.numeric) g.push(['numeric', res.numeric.items.map(function (x) { return candidate(nameOf(x.anchor) + ': ' + nameOf(x.a) + ' and ' + nameOf(x.b), x); })]);
     if (res.rate) g.push(['rate', res.rate.items.map(function (x) { return candidate(pairLabel(x, ' then '), x); })]);
     var a = res.anomaly;
     if (a) {
@@ -1913,6 +1918,12 @@ window.ElementData = (function () {
       box.appendChild(sec);
     });
   }
+  // Row O6f: one line for the numeric group (pairs tested, supported, units as given). Counts only; r and q are in the candidate list.
+  function numericLine(r) {
+    var c = r && r.results && r.results.numeric; if (!c || !Array.isArray(c.items)) return '';
+    var sup = c.items.filter(function (x) { return x && x.status === 'supported'; }).length, u = c.items[0] ? ' (units ' + c.items[0].unit_a + ' and ' + c.items[0].unit_b + ', never converted)' : '';
+    return 'Numeric pairs' + u + ': ' + (Number.isFinite(c.tests) ? c.tests : 0) + ' tested, ' + sup + ' supported. Change together within a patient; leads, not causes.';
+  }
   // Row O5d: one line of counts for the cascade group (cascades found, tested, supported). Counts only; the cascade views are phase R.
   function cascadeLine(r) {
     var c = r && r.results && r.results.cascade; if (!c || !Array.isArray(c.items)) return '';
@@ -1921,8 +1932,8 @@ window.ElementData = (function () {
   }
   function finished(job, mine) {
     if (mine !== asked) return;
-    watcher = null; var say = $('dc-done'); $('dc-cascade-line').textContent = '';
-    if (job.state === 'done' && job.result) { window.discoverResult = job.result; say.textContent = 'Done. Run ' + job.result.run_id + ' made ' + job.result.n_tests + ' tests. Counts are masked where a group is under 5 and shown as <5 or hidden, never as 0. Candidates are listed below, best q first.'; showCandidates(job.result); $('dc-cascade-line').textContent = cascadeLine(job.result); }
+    watcher = null; var say = $('dc-done'); $('dc-cascade-line').textContent = ''; $('dc-numeric-line').textContent = '';
+    if (job.state === 'done' && job.result) { window.discoverResult = job.result; say.textContent = 'Done. Run ' + job.result.run_id + ' made ' + job.result.n_tests + ' tests. Counts are masked where a group is under 5 and shown as <5 or hidden, never as 0. Candidates are listed below, best q first.'; showCandidates(job.result); $('dc-cascade-line').textContent = cascadeLine(job.result); $('dc-numeric-line').textContent = numericLine(job.result); }
     else if (job.state === 'cancelled') say.textContent = 'Cancelled. There is no result, and the run stays unfinished in the record.';
     else if (job.state === 'failed') say.textContent = 'The run failed' + (job.error ? ' (' + job.error + ')' : '') + '. Check the settings, then run it again.';
     else if (job.state === 'lost') say.textContent = 'The server was restarted, so the run was lost. Run it again.';
@@ -1932,7 +1943,7 @@ window.ElementData = (function () {
   }
   function run() {
     var made = build(); if (made.errors.length || watcher) return;
-    var mine = ++asked; ranBody = made.body; window.discoverResult = null; $('dc-done').textContent = ''; $('dc-cascade-line').textContent = ''; $('dc-cands').textContent = ''; $('dc-evidence').textContent = ''; $('dc-run').disabled = true; $('dc-run-status').textContent = 'Starting...';
+    var mine = ++asked; ranBody = made.body; window.discoverResult = null; $('dc-done').textContent = ''; $('dc-cascade-line').textContent = ''; $('dc-numeric-line').textContent = ''; $('dc-cands').textContent = ''; $('dc-evidence').textContent = ''; $('dc-run').disabled = true; $('dc-run-status').textContent = 'Starting...';
     fetch('/api/discover', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(made.body) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (a) {

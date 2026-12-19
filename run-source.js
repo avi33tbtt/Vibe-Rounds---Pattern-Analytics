@@ -93,7 +93,7 @@ function makeRunSource(db, batch, opts) {
     seqCounts: async (pair, params) => S.seqCountsOf(await one(S.seqCountsQuery(batch, pair, params))),
     temporal: async (anchor, lab, params) => one(T.temporalQuery(batch, anchor, lab, params)),
     rates: async (anchor, event, params) => one(T.rateQuery(batch, anchor, event, params)),
-    numeric: async (anchor, labA, labB, params) => N.numericSummaryOf(await one(N.numericQuery(batch, anchor, labA, labB, params)), params),   // row O6e: ONE aggregate row, checked here and again by the runner
+    numeric: async (anchor, labA, labB, params) => { const row = await one(N.numericQuery(batch, anchor, labA, labB, params)); N.numericSummaryOf(row, params); return row; },   // row O6e: ONE aggregate row; checked here (a bad row is refused) and handed on as it is, the runner reads it with numericSummaryOf
     async sequences(q) {
       const x = isObj(q) ? q : {};
       const stop = typeof x.isCancelled === 'function' ? x.isCancelled : undefined;

@@ -27,7 +27,7 @@ test('source.numeric: ONE parameterised SELECT, codes and units as values, the r
   assert.strictEqual(calls.length, 1);
   assert.ok(/^\s*(SELECT|WITH)/i.test(calls[0].text) && Array.isArray(calls[0].values) && !/INSERT|UPDATE|DELETE/i.test(calls[0].text));
   assert.ok(!calls[0].text.includes("'dm2'") && calls[0].values.includes('dm2') && calls[0].values.includes('%'));
-  assert.strictEqual(r.spearman.r, 0.7);
+  assert.deepStrictEqual(r, row(40, 0.7, 0.72));   // the aggregate row itself, for the runner to read
   const bad = { query: async () => ({ rows: [{ ...row(40, 0.7), n_patients: 5 }] }) };
   await assert.rejects(makeRunSource(bad, 'demo').numeric(AN, el('a'), el('weight'), p), /add up|whole/);
 });
