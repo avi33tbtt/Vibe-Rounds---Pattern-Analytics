@@ -10,7 +10,11 @@
 // A kind with no runner yet is refused by runDiscovery (BAD_RUN), never run as an empty group; the cascade group comes with row O4e.
 // Row O4b: runCascade(source, params, opts) is the mining step of the cascade kind. source: { sequences(o) => the buildSequences result (miner-cascade.js: { ok, status, stopped, reasons, n, sequences, n_sequences, ... }) } (the caller binds batch and the owner pool; o is { isCancelled, onProgress, scope, params }).
 // params: the cascade block of readRunParams. opts: { scope, mask (default true), isCancelled(), onProgress(done, total) }. Steps: sequences, prefixSpan (min_patients, max_length, gaps), cascadeTree (max_patterns), the cell rule (PD-10: a cascade with fewer than min_cell patients is insufficient_data and not tested), the count of tests.
-// items are the cascades (the maximal patterns of length 2 or more); the whole tree (every kept pattern, masked) is in result.tree. tests = the cascades that pass the cell rule: the m for BH in row O4c and for finishRun. status is null for a tested cascade here (the crude table, q and status come in O4c); no cascade is ever a cause (PD-9).
+// items are the cascades (the maximal patterns of length 2 or more); the whole tree (every kept pattern, masked) is in result.tree. Not a cause (PD-9): every item is labelled exploratory (mined, not pre-specified).
+// Row O4c: each cascade that passes the first cell rule (patients >= min_cell) is tested against patients without step 1: source.cascadeTable({ pattern, steps: [{ system, code }], window_days, min_gap_days?, max_gap_days? }, { isCancelled }) gives a cascade-test.js result (the patient rows with ids stay inside this function; only cascade-strength.js strength of it is kept).
+// A cascade whose complete count a (step 1 and the last step within the window) is under min_cell, or that has no measures, is insufficient_data and not tested. tests = the cascades with a p value: the m for BH (adjustRun, FDR) and for finishRun. q is BH over exactly those p values (Fisher exact), worked out on the true counts first.
+// status: supported when q <= q_max and the odds ratio interval is above 1; else unsupported, with reasons. With mask on, an item whose table has a hidden cell shows no measures and no q (they would give the count back); its status is still the true one, as in runSequence. Each item adds table, left_out, measures, limitations (strength) beside the crude numbers; strata come in O4d.
+// onProgress(done, total): first the sequence phase of the source (done, total as buildSequences counts them), then one step per tested cascade.
 // Not ok from the source (too few patients) gives no items and the status insufficient_data; a stop or a cancel throws code 'cancelled', nothing partial. The sequences stay inside this function: the result has counts and element names only, never a patient id or a step time. With mask false (owner) the exact counts are added.
 // Row C11c: the run record in pa_run (run-schema.js). startRun(db, run, opts) inserts the row when a run starts, finishRun(db, id, nTests) sets n_tests and finished_at once, getRun(db, id) reads it back.
 // run: { kind ('discovery' default or 'revalidation'), batches (list of batch ids), algorithm, algo_version, params (the readRunParams result), run_by (who started it: the owner of the run) }.
@@ -229,7 +233,7 @@ async function runCascade(source, params, opts) {
   const mask = o.mask !== false, cancelled = () => typeof o.isCancelled === 'function' && o.isCancelled();
   const stop = () => { const e = new Error('run cancelled'); e.code = 'cancelled'; throw e; };
   if (cancelled()) stop();
-  const seq = await source.sequences({ isCancelled: o.isCancelled, onProgress: o.onProgress, scope: o.scope, params });
+  const seq = await source.sequences({ isCancelled: o.isCancelled, onProgress: typeof o.onProgress === 'function' ? (x) => o.onProgress(x.done, x.total) : undefined, scope: o.scope, params });
   if (!isObj(seq)) bad('source.sequences must return the buildSequences result');
   if (seq.stopped || cancelled()) stop();
   const base = { kind: 'cascade', items: [], tests: 0, untested: 0, tree: null, candidates: { patterns: 0, cascades: 0, truncated: false }, status: null, reasons: [] };
@@ -242,15 +246,44 @@ async function runCascade(source, params, opts) {
   const tree = M.cascadeTree(found, { max_patterns: params.max_patterns });
   const byId = new Map(tree.nodes.map((n) => [n.id, n]));
   const shown = (n) => ({ id: n.id, parent: n.parent, pattern: n.pattern, length: n.length, patients: hide(n.patients) });
-  const items = tree.cascades.map((id) => {
+  const CS = require('./cascade-strength'), AM = require('./miner-assoc'), { LABELS } = require('./cascade-def');
+  const cells = tree.cascades.map((id) => {
     const n = byId.get(id), ok = n.patients >= params.min_cell;
-    const it = { ...shown(n), rule: { ok, min_cell: params.min_cell }, status: ok ? null : 'insufficient_data', reasons: ok ? [] : ['fewer than min_cell patients'] };
-    if (!mask) it.counts = { patients: n.patients };
-    return it;
+    return { n, it: { ...shown(n), label: LABELS.mined, rule: { ok, min_cell: params.min_cell }, status: ok ? null : 'insufficient_data', reasons: ok ? [] : ['fewer than min_cell patients'] } };
   });
-  const tests = items.filter((it) => it.rule.ok).length;
+  const parse = (el) => { const i = el.indexOf('|'); return { system: el.slice(0, i), code: el.slice(i + 1) }; };
+  const todo = cells.filter((c) => c.it.rule.ok);
+  const raw = [];
+  let tabled = 0;
+  for (const c of cells) {
+    const { it, n } = c;
+    if (mask === false) it.counts = { patients: n.patients };
+    if (!it.rule.ok) { raw.push({ pair: it.id, rule: { ok: false, reasons: it.reasons }, stats: null }); continue; }
+    if (cancelled()) stop();
+    const run = await source.cascadeTable({ pattern: [...n.pattern], steps: n.pattern.map(parse), window_days: params.window_days, ...gaps }, { isCancelled: o.isCancelled });
+    if (!isObj(run) || !Array.isArray(run.patients)) bad('source.cascadeTable must return a cascade-test result');
+    const exact = CS.strength(run, { mask: false }), view = CS.strength(run, { mask });
+    const usable = exact.table.a >= params.min_cell && exact.measures !== null;
+    if (!usable) { it.rule = { ok: false, min_cell: params.min_cell }; it.status = 'insufficient_data'; it.reasons = ['fewer than min_cell complete patients in the window']; }
+    it.table = view.table; it.left_out = view.left_out; it.measures = view.measures; it.limitations = view.limitations;
+    c.exact = exact;
+    raw.push(usable ? { pair: it.id, rule: { ok: true }, stats: { p: exact.measures.fisher_p } } : { pair: it.id, rule: { ok: false, reasons: it.reasons }, stats: null });
+    tabled += 1;
+    if (typeof o.onProgress === 'function') o.onProgress(tabled, todo.length);
+  }
+  const adj = AM.adjustRun(raw);
+  cells.forEach((c, i) => {
+    const it = c.it, q = adj.items[i].q;
+    if (q === null) { it.q = null; return; }
+    const m = c.exact.measures, up = m.or_ci95 && m.or_ci95[0] > 1;
+    const hidden = mask && it.measures === null;
+    it.status = q <= params.q_max && up ? 'supported' : 'unsupported';
+    it.reasons = [...(q > params.q_max ? ['q above q_max'] : []), ...(up ? [] : ['odds ratio interval not above 1'])];
+    it.q = hidden ? null : q;
+  });
+  const items = cells.map((c) => c.it);
   return {
-    ...base, items, tests, untested: items.length - tests,
+    ...base, items, tests: adj.tests, untested: items.length - adj.tests,
     tree: { nodes: tree.nodes.map((n) => ({ ...shown(n), children: [...n.children], branching: n.branching })), roots: [...tree.roots], cascades: [...tree.cascades] },
     candidates: { patterns: tree.n_patterns, cascades: items.length, truncated: tree.truncated, eligible: hide(found.n) }
   };
