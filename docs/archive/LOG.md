@@ -223,3 +223,4 @@
 | 2026-12-19 | G1d | pushed direct | revalidateVersion: recompute on the new batch, then classify; returns evidence, classification, reasons, delta; writes nothing; mask stays on. 6 tests. G1 done. Next: G2. |
 | 2026-12-19 | G3 | pushed direct | Revalidation Required rule: a comparison keeps Human Verified only in an unbroken chain back to the verified run; live loader reads pa_revalidation. 2 tests, PostgreSQL checked. Next: G4. |
 | 2026-12-19 | G4 | pushed direct | Revalidate tab: pick batch and patterns, job with progress, comparison of earlier and new run as saved, skipped list, Re-decide link to Review. 8 UI tests. Phase G done. Next: O1. |
+| 2026-12-19 | O1 | pushed direct | O1 (windows, six follow-up outcomes, masked outcomeTable in miner-seq.js; SQL counts split to O1b). Also: Discover shows pairs n of N inside a group (was stuck at 1 of 3). 5 tests. Next: O1b. |

@@ -493,3 +493,66 @@ test('O3c: bad gap input and unusable times are refused, not guessed', () => {
   const coarse = rep(6, () => [{ elements: ['a'], t: '2020-01-01', t_precision: 'month' }, St(40, 'b')]);
   assert.throws(() => prefixSpan(coarse, { ...ok, max_gap_days: 9 }), /day precision/);
 });
+
+// ---- O3d: cascadeTree ----
+const { cascadeTree } = require('../miner-cascade');
+const pats = (tr) => tr.nodes.map((n) => n.pattern.join('>'));
+const nodeOf = (tr, pt) => tr.nodes.find((n) => n.pattern.join('>') === pt);
+
+test('O3d planted: obesity, then HTN, then CKD is one three-step cascade; noise is not chained', () => {
+  const OB = 'S|obesity', HT = 'S|htn', CK = 'S|ckd', NO = 'S|rash', ZZ = 'S|flu';
+  const seqs = [
+    ...rep(20, () => [T(OB), T(HT), T(CK)]),
+    ...rep(10, () => [T(OB), T(HT)]),
+    ...rep(4, () => [T(NO), T(OB)]),   // 4 patients: under the minimum, never a node
+    ...rep(30, (_, i) => (i % 2 ? [T(ZZ)] : [])),   // frequent alone, but chained to nothing
+  ];
+  const tr = cascadeTree(prefixSpan(seqs, { min_patients: 5, max_length: 4 }));
+  assert.deepStrictEqual(tr.cascades.map((id) => tr.nodes.find((n) => n.id === id).pattern), [[OB, HT, CK]]);
+  assert.ok(pats(tr).includes(`${OB}>${HT}`) && nodeOf(tr, `${OB}>${HT}>${CK}`).patients === 20 && nodeOf(tr, `${OB}>${HT}`).patients === 30);
+  assert.ok(!pats(tr).some((n) => n.includes(NO)));   // 4 patients: not there
+  assert.ok(!pats(tr).some((n) => n.includes(ZZ) && n.includes('>')));   // flu has patients, but no ordered pair
+  assert.deepStrictEqual([tr.truncated, tr.n_patterns], [false, pats(tr).length]);
+});
+
+test('O3d: parent links, children, branching (shared prefix)', () => {
+  const seqs = [...rep(6, () => [T('a'), T('b'), T('c')]), ...rep(6, () => [T('a'), T('b'), T('d')])];
+  const tr = cascadeTree(prefixSpan(seqs, { min_patients: 5, max_length: 3 }));
+  const ab = nodeOf(tr, 'a>b'), abc = nodeOf(tr, 'a>b>c'), abd = nodeOf(tr, 'a>b>d'), a = nodeOf(tr, 'a');
+  assert.deepStrictEqual([abc.parent, abd.parent, ab.parent], [ab.id, ab.id, a.id]);
+  assert.deepStrictEqual([ab.children.sort(), ab.branching, abc.branching, a.parent], [[abc.id, abd.id].sort(), true, false, null]);
+  assert.deepStrictEqual(tr.cascades.sort(), [abc.id, abd.id].sort());   // a>c, b>d and the like are inside these, not separate cascades
+  assert.deepStrictEqual(tr.roots.map((id) => tr.nodes.find((n) => n.id === id).pattern.join()), ['a', 'b', 'c', 'd']);
+});
+
+test('O3d: ids are stable and the order of the input does not matter', () => {
+  const ps = prefixSpan([...rep(6, () => [T('a'), T('b')]), ...rep(7, () => [T('b'), T('c')])], { min_patients: 5, max_length: 3 });
+  const A = cascadeTree(ps), B = cascadeTree({ patterns: [...ps.patterns].reverse() });
+  assert.deepStrictEqual(A, B);
+  assert.deepStrictEqual(A.nodes.map((n) => n.id), A.nodes.map((_, i) => `c${i + 1}`));
+});
+
+test('O3d: max_patterns keeps the shortest first, every kept node has its parent, truncated says so', () => {
+  const ps = prefixSpan(rep(6, () => [T('a'), T('b'), T('c')]), { min_patients: 5, max_length: 3 });   // 7 patterns
+  const tr = cascadeTree(ps, { max_patterns: 4 });
+  assert.deepStrictEqual([tr.nodes.length, tr.truncated, tr.n_patterns, tr.max_patterns], [4, true, 7, 4]);
+  assert.ok(tr.nodes.every((n) => n.parent === null || tr.nodes.some((o) => o.id === n.parent)));
+  assert.ok(tr.nodes.slice(0, 3).every((n) => n.length === 1));
+  assert.strictEqual(cascadeTree(ps, { max_patterns: 7 }).truncated, false);
+  assert.strictEqual(cascadeTree(ps).max_patterns, 500);
+});
+
+test('O3d: counts are masked (under 5 shows <5, PD-10); the exact count stays in the owner field', () => {
+  const tr = cascadeTree([{ pattern: ['a'], length: 1, patients: 12 }, { pattern: ['a', 'b'], length: 2, patients: 3 }]);
+  assert.deepStrictEqual([nodeOf(tr, 'a').patients_shown, nodeOf(tr, 'a>b').patients_shown, nodeOf(tr, 'a>b').patients], [12, '<5', 3]);
+});
+
+test('O3d: bad input is refused, not guessed', () => {
+  assert.throws(() => cascadeTree('x'), /list/);
+  assert.throws(() => cascadeTree([], { max_patterns: 0 }), /max_patterns/);
+  assert.throws(() => cascadeTree([{ pattern: [], patients: 5 }]), /patterns\[0\]/);
+  assert.throws(() => cascadeTree([{ pattern: ['a'], patients: -1 }]), /patients/);
+  assert.throws(() => cascadeTree([{ pattern: ['a'], patients: 5 }, { pattern: ['a'], patients: 6 }]), /twice/);
+  assert.throws(() => cascadeTree([{ pattern: ['a', 'b'], patients: 5 }]), /no parent/);
+  assert.deepStrictEqual(cascadeTree([]).nodes, []);
+});

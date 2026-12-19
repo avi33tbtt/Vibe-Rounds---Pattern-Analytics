@@ -36,6 +36,9 @@
 // Checked against holds (O3a) in the tests: every pattern's patients equal the holds count, and no pattern over the minimum is missing. These count order of recording in this dataset, crude: support is not a risk and not a cause (PD-9).
 // Row O3c: prefixSpan also takes params.min_gap_days and params.max_gap_days (the same rules and checks as holds, O3a: whole days from one matched step to the next, day precision or finer). With a gap the EARLIEST end of a pattern is not enough, so the projection keeps EVERY step where the pattern so far can end, per patient;
 // an extension is kept when ANY kept end has the next element at a later step inside the gap. Support is still distinct patients, and low support is still pruned (a pattern that holds still holds for its prefix with the same gap, so pruning stays sound). No gap parameter: the earliest end only, as in O3b. Counts equal holds patient by patient (checked in the tests).
+// Row O3d: cascadeTree(patterns, params) turns the frequent patterns of prefixSpan (the list, or the whole result) into a tree: one node per pattern { id, parent, pattern, element (its last element), length, patients (exact, owner's session), patients_shown (hide: under 5 is '<5', PD-10), children, branching (more than one continuation: a shared prefix) }.
+// Ids are c1, c2, ... in the order length, most patients, name (the same patterns in any order give the same tree); a parent is the pattern without its last element and must be in the list (prefixSpan guarantees it, anything else is refused). roots are the length 1 nodes; cascades are the maximal patterns of length 2 or more (not a sub-sequence, gaps allowed, of any other pattern in the tree, so a>b>c hides a>c and b>c): a cascade is order of recording in this dataset, crude, never a cause (PD-9).
+// params.max_patterns (whole, 1 or more, default 500) caps the nodes kept (shortest first, so a kept node always has its parent); over it: truncated true and n_patterns says how many there were. Pure: no database, no patient data.
 // Self-test: node miner-cascade.js --selftest
 'use strict';
 
@@ -99,7 +102,7 @@ function inferred(e) { const p = parseTime(e.t); return p ? p.precision : null; 
 
 const { validSuffix } = require('./fhir-tables');
 const { bucketClause } = require('./chunked');
-const { MIN_CELL } = require('./cascade-strength');
+const { MIN_CELL, hide } = require('./cascade-strength');
 
 function elementPatientCountsQuery(batch, bucket, buckets) {
   if (!validSuffix(batch)) bad('Invalid batch id');
@@ -306,7 +309,46 @@ function prefixSpan(sequences, params) {
   return { patterns, n: seqs.length, min_patients: min, max_length: p.max_length, ...(g.any ? {} : { min_gap_days: g.min, max_gap_days: g.max === Infinity ? null : g.max }) };
 }
 
-module.exports = { prefixSpan, holds, endPositions, buildSequences, episodeSequence, sequenceRowsQuery, rowsByPatient, elementPatientCountsQuery, elementCountsOf, elementPatientCounts, keepFrequent };
+const MAX_TREE_NODES = 500;
+const isSub = (small, big) => { let k = 0; for (const e of big) if (k < small.length && e === small[k]) k++; return k === small.length; };
+
+function cascadeTree(patterns, params) {
+  const list = isObj(patterns) && Array.isArray(patterns.patterns) ? patterns.patterns : patterns;
+  if (!Array.isArray(list)) bad('patterns must be a list of { pattern, length, patients }');
+  const p = isObj(params) ? params : {};
+  if (p.max_patterns !== undefined && !whole(p.max_patterns, 1)) bad('params.max_patterns must be a whole number, 1 or more');
+  const cap = p.max_patterns === undefined ? MAX_TREE_NODES : p.max_patterns;
+  const key = (pt) => pt.join('\u0000');
+  const seen = new Set();
+  list.forEach((x, i) => {
+    if (!isObj(x) || !Array.isArray(x.pattern) || x.pattern.length < 1 || x.pattern.some((e) => typeof e !== 'string' || e === '')) bad(`patterns[${i}] must have a pattern (a non-empty list of element names)`);
+    if (!whole(x.patients, 0)) bad(`patterns[${i}] must have patients, a whole number`);
+    if (seen.has(key(x.pattern))) bad(`patterns[${i}] is listed twice`);
+    seen.add(key(x.pattern));
+  });
+  const sorted = [...list].sort((a, b) => a.pattern.length - b.pattern.length || b.patients - a.patients || (key(a.pattern) < key(b.pattern) ? -1 : 1));
+  const kept = sorted.slice(0, cap), ids = new Map();
+  const nodes = kept.map((x, i) => {
+    const id = `c${i + 1}`;
+    ids.set(key(x.pattern), id);
+    let parent = null;
+    if (x.pattern.length > 1) {
+      parent = ids.get(key(x.pattern.slice(0, -1))) || null;
+      if (parent === null) bad(`patterns[] ${x.pattern.join('>')} has no parent pattern in the list`);
+    }
+    return { id, parent, pattern: [...x.pattern], element: x.pattern[x.pattern.length - 1], length: x.pattern.length, patients: x.patients, patients_shown: hide(x.patients), children: [], branching: false };
+  });
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  for (const n of nodes) if (n.parent) byId.get(n.parent).children.push(n.id);
+  for (const n of nodes) n.branching = n.children.length > 1;
+  return {
+    nodes, roots: nodes.filter((n) => n.parent === null).map((n) => n.id),
+    cascades: nodes.filter((n) => n.length >= 2 && !nodes.some((o) => o.length > n.length && isSub(n.pattern, o.pattern))).map((n) => n.id),
+    n_patterns: list.length, truncated: list.length > cap, max_patterns: cap,
+  };
+}
+
+module.exports = { cascadeTree, prefixSpan, holds, endPositions, buildSequences, episodeSequence, sequenceRowsQuery, rowsByPatient, elementPatientCountsQuery, elementCountsOf, elementPatientCounts, keepFrequent };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -326,5 +368,7 @@ if (require.main === module && process.argv.includes('--selftest')) {
   const T = (...e) => ({ elements: e });
   const ps = prefixSpan(Array.from({ length: 6 }, () => [T('a'), T('b')]).concat([[T('b'), T('a')]]), { min_patients: 5, max_length: 3 });
   assert.deepStrictEqual(ps.patterns.map((x) => `${x.pattern.join('>')}:${x.patients}`), ['a:7', 'b:7', 'a>b:6']);
+  const tr = cascadeTree(prefixSpan(Array.from({ length: 6 }, () => [T('a'), T('b'), T('c')]), { min_patients: 5, max_length: 3 }));
+  assert.deepStrictEqual([tr.cascades.length, tr.nodes.find((n) => n.pattern.join('>') === 'a>b>c').parent === tr.nodes.find((n) => n.pattern.join('>') === 'a>b').id], [1, true]);
   console.log('miner-cascade self-test ok');
 }

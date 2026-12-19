@@ -31,8 +31,8 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 
 ## SNAPSHOT
 
-- Last delivered: O3c (2026-12-19), pushed direct.
-- **Next row: O3d.** All phases unlocked 2026-12-18.
+- Last delivered: O3d (2026-12-19), pushed direct.
+- **Next row: O4.** All phases unlocked 2026-12-18.
 - A, B, M, PF, PP, PJ, N, D, F, E, C, G done; rest OPEN.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16.
 - PD-23, 25, 31 to 34 accepted 2026-12-19; PD-35, 36 accepted. Phase IS added.
@@ -53,7 +53,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 | E | AI review | `tracker/PHASE-E-ai-review.md` | DONE | 0 | 0 |
 | C | Pattern Miner | `tracker/PHASE-C-pattern-miner.md` | DONE | 0 | 0 |
 | G | Revalidation | `tracker/PHASE-G-revalidation.md` | DONE | 0 | 0 |
-| O | Cascade discovery | `tracker/PHASE-O-cascade-discovery.md` | OPEN | 4 | 0 |
+| O | Cascade discovery | `tracker/PHASE-O-cascade-discovery.md` | OPEN | 3 | 0 |
 | P | Recurrence | `tracker/PHASE-P-recurrence.md` | OPEN | 3 | 0 |
 | Q | Unexpected and anomalies | `tracker/PHASE-Q-unexpected-anomalies.md` | OPEN | 3 | 1 |
 | R | Cascade views and evidence | `tracker/PHASE-R-cascade-views.md` | OPEN | 4 | 2 |
