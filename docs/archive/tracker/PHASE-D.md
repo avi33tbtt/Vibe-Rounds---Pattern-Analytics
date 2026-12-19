@@ -5,3 +5,4 @@
 | D2c | D2b | S | `saveDraft` same hash on an existing pattern = no new version, one new `pa_evidence` row only (D2a already inserts the first evidence); test | DONE | 2026-12-18 | PD-4, PD-7 | saveDraft same hash on an existing pattern: no new version, one evidence row for the matching version |
 | D3 | D2 | S | `registry.js` part 2: list, get, filters; lifecycle label function `lifecycle()` per §5.3 with a table-driven test of every state | DONE | 2026-12-18 | §5.3 | registry.js: lifecycle() derived label (table-driven test of every state), listPatterns with filters and paging, getPattern; PostgreSQL tests |
 | D4 | D3, C12 | S | Routes `POST/GET /api/patterns`; permission, audit, test | DONE | 2026-12-19 | §10 | patterns-routes.js: POST/GET /api/patterns, GET /api/patterns/:id; audit pattern.list/view; no sample_refs from client |
+| D6 | D4 | M | Registry tab part 1: table, filters, status chips (three statuses side by side, not merged) | SPLIT |  | §8 |  |
