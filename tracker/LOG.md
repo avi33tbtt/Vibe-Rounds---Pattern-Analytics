@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | C14b | pushed direct | Discover evidence card: counts (2x2 or per kind), effect numbers, status, reasons, run id, demo flag; masked stays masked, no cause wording. 3 UI tests. Next: D7 (M, split first). |
 | 2026-12-19 | D6d | pushed direct | Registry filters (title, kind, label), paging; labels sent by GET /api/patterns so the page writes no status word. 2 UI tests. D6 done. Next: D7 (M, split first). |
 | 2026-12-19 | D6c | pushed direct | Registry table: three separate chips per row (statistical, AI, human), older-run note, unknown never shown as a pass. 2 UI tests. Next: D6d. |
 | 2026-12-19 | D6b | pushed direct | Registry tab table: GET /api/patterns, id, title, kind, version, label; loading, empty, error states; newest answer wins. 4 UI tests. Next: D6c. |
@@ -12,4 +13,3 @@
 | 2026-12-19 | C14 split | pushed direct | Tracker only: C14 (M) split into C14a list, b evidence card, c drill.js sampleRefs, d POST /api/discover/records, e drill-down UI (all S). Next: D4. |
 | 2026-12-19 | C13 | pushed direct | Discover tab part 1: batch, kinds, scope, parameters, demo-value banner, targets, run, progress; result kept for C14. 8 UI tests. Next: C14 (M, split first). |
 | 2026-12-19 | C12d | pushed direct | GET /api/runs, /api/runs/:id (stored record, no results); run.js listRuns; audit run.list, run.view. 4 tests, 2 old tests updated. C12 done. Next: C13. |
-| 2026-12-19 | C12c | pushed direct | discover-routes.js POST /api/discover: params, targets, scope checked; busy map; job not awaited; 202 job_id, 429. In server.js. 6 fake-pool tests. Next: C12d. |

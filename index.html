@@ -229,6 +229,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <div id="dc-progress"></div>
 <p id="dc-done" role="status"></p>
 <div id="dc-cands" aria-live="polite"></div>
+<div id="dc-evidence" aria-live="polite"></div>
 </section>
 <!-- END:discover -->
 <!-- BEGIN:registry -->
@@ -1666,7 +1667,7 @@ window.ElementData = (function () {
   }
   function candidate(label, x, table) {
     var t = table || (x.rule && (x.rule.table || x.rule.cells)) || x.table;
-    return { label: label, status: x.status || (x.masked !== undefined || x.residual !== undefined ? 'needs investigation' : 'not tested'), q: typeof x.q === 'number' ? x.q : null, counts: countsText(t) };
+    return { raw: x, label: label, status: x.status || (x.masked !== undefined || x.residual !== undefined ? 'needs investigation' : 'not tested'), q: typeof x.q === 'number' ? x.q : null, counts: countsText(t) };
   }
   function pairLabel(x, join) { return x.pair ? nameOf(x.pair.a) + join + nameOf(x.pair.b) : nameOf(x.anchor) + join + nameOf(x.lab || x.event); }
   function groupsOf(r) {
@@ -1683,8 +1684,48 @@ window.ElementData = (function () {
     }
     return g;
   }
+  // Row C14b: the evidence card of one candidate, from the masked result only (no new endpoint). Counts, effect numbers, status and reasons, the run id and the settings flag.
+  // Order and difference only: nothing here says a cause. A hidden number stays "hidden" and a small cell stays "<5".
+  var EFFECT = ['support', 'confidence', 'lift', 'odds_ratio', 'or_ci95', 'direction', 'direction_share', 'ratio', 'ordered', 'median_change', 'q1', 'q3', 'rate_pre', 'rate_post', 'residual', 'observed', 'expected', 'p', 'q'];
+  function num(v) { return typeof v === 'number' ? (Math.abs(v) !== 0 && (Math.abs(v) < 0.001 || Math.abs(v) >= 1e6) ? v.toExponential(2) : String(Math.round(v * 1000) / 1000)) : v; }
+  function effText(v) { return Array.isArray(v) ? v.map(num).join(' to ') : (typeof v === 'string' && v !== '' ? v : (typeof v === 'number' ? String(num(v)) : 'hidden')); }
+  function row(parent, name, text) { var p = el('p'); p.appendChild(el('strong', name + ': ')); p.appendChild(el('span', text)); parent.appendChild(p); }
+  function gridOf(t) {
+    var tb = el('table'), th = el('thead'), tr = el('tr'), body = el('tbody');
+    if (t && 'a' in t && 'd' in t) {   // the 2 by 2 table of a pair
+      [['', 'Second element: seen', 'Second element: not seen'], ['First element: seen', t.a, t.b], ['First element: not seen', t.c, t.d]].forEach(function (r, i) {
+        var q = el('tr'); r.forEach(function (c) { q.appendChild(el(i === 0 ? 'th' : 'td', i === 0 ? c : (typeof c === 'string' && /^First/.test(c) ? c : shown(c)))); }); (i === 0 ? th : body).appendChild(q);
+      });
+    } else {
+      ['Count', 'Patients'].forEach(function (c) { tr.appendChild(el('th', c)); }); th.appendChild(tr);
+      Object.keys(t || {}).slice(0, 12).forEach(function (k) { var q = el('tr'); q.appendChild(el('td', k.replace(/_/g, ' '))); q.appendChild(el('td', shown(t[k]))); body.appendChild(q); });
+    }
+    tb.appendChild(th); tb.appendChild(body); return tb;
+  }
+  function showEvidence(kind, c) {
+    var box = $('dc-evidence'), x = c.raw || {}, r = window.discoverResult || {}; box.textContent = '';
+    var card = el('section'); card.id = 'dc-ev-card';
+    card.appendChild(el('h3', 'Evidence: ' + c.label));
+    row(card, 'Kind', GROUP_TITLES[kind] || kind);
+    row(card, 'Status', String(c.status).replace(/_/g, ' '));
+    var why = (x.reasons || (x.rule && x.rule.reasons) || []).map(function (t) { return String(t).replace(/_/g, ' '); });
+    row(card, 'Reasons', why.length ? why.join('; ') : 'none given');
+    card.appendChild(el('h4', 'Counts'));
+    var t = (x.rule && (x.rule.table || x.rule.cells)) || x.table;
+    card.appendChild(t ? gridOf(t) : el('p', 'Counts hidden.'));
+    card.appendChild(el('h4', 'Effect numbers'));
+    var st = 'stats' in x ? x.stats : x, shownAny = false;
+    EFFECT.forEach(function (k) { if (st && st[k] !== undefined && k !== 'cells') { shownAny = true; row(card, k.replace(/_/g, ' '), effText(st[k])); } });
+    if ('stats' in x && x.q !== undefined) row(card, 'q', effText(x.q));
+    if (!shownAny) card.appendChild(el('p', 'Hidden: a group is under 5 patients, so no effect numbers are shown.'));
+    card.appendChild(el('h4', 'This run'));
+    row(card, 'Run', r.run_id === undefined ? 'not recorded' : String(r.run_id));
+    row(card, 'Settings', r.demo_values ? 'Demo values (not tuned for real data).' : 'Changed from the demo values: ' + ((r.changed || []).join(', ') || 'see the run record') + '.');
+    card.appendChild(el('p', 'A lead to investigate, not a finding. It shows order or difference in the counts only; it never shows a cause.'));
+    box.appendChild(card);
+  }
   function showCandidates(r) {
-    var box = $('dc-cands'); box.textContent = '';
+    var box = $('dc-cands'); box.textContent = ''; $('dc-evidence').textContent = '';
     groupsOf(r).forEach(function (pair) {
       var key = pair[0], list = pair[1].slice().sort(function (a, b) { return (a.q === null ? 2 : a.q) - (b.q === null ? 2 : b.q); });
       var sec = el('section'); sec.id = 'dc-c-' + key; sec.appendChild(el('h3', GROUP_TITLES[key] + ' (' + list.length + ')'));
@@ -1692,7 +1733,10 @@ window.ElementData = (function () {
       var ul = el('ul');
       function fill(all) {
         ul.textContent = '';
-        list.slice(0, all ? list.length : TOP).forEach(function (c) { ul.appendChild(el('li', c.label + ' | status: ' + c.status + ' | q ' + qText(c.q) + ' | ' + c.counts)); });
+        list.slice(0, all ? list.length : TOP).forEach(function (c) {
+          var li = el('li'), b = el('button', c.label + ' | status: ' + c.status + ' | q ' + qText(c.q) + ' | ' + c.counts); b.type = 'button';
+          b.addEventListener('click', function () { showEvidence(key, c); }); li.appendChild(b); ul.appendChild(li);
+        });
       }
       fill(false); sec.appendChild(ul);
       if (list.length > TOP) {
@@ -1715,7 +1759,7 @@ window.ElementData = (function () {
   }
   function run() {
     var made = build(); if (made.errors.length || watcher) return;
-    var mine = ++asked; window.discoverResult = null; $('dc-done').textContent = ''; $('dc-cands').textContent = ''; $('dc-run').disabled = true; $('dc-run-status').textContent = 'Starting...';
+    var mine = ++asked; window.discoverResult = null; $('dc-done').textContent = ''; $('dc-cands').textContent = ''; $('dc-evidence').textContent = ''; $('dc-run').disabled = true; $('dc-run-status').textContent = 'Starting...';
     fetch('/api/discover', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(made.body) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (a) {

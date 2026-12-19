@@ -154,3 +154,40 @@ test('C14a: top 50 per group, "show all" lists the rest; the script still has no
   btn.on.click(); assert.strictEqual(ul.children.length, 60);
   assert.ok(panel.includes('id="dc-cands"') && !/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
 });
+
+// ---- Row C14b: evidence card ----
+async function withResult(results, extra = {}) {
+  const p = page(); await p.tick2(); p.choose('association'); await p.tick2(); p.$('dc-run').on.click(); await p.tick2();
+  const result = { run_id: 9, n_tests: 3, demo_values: true, changed: [], results, ...extra };
+  p.window.discoverResult = null; p.watched[0].onDone({ state: 'done', result });
+  const click = (key, n = 0) => p.$('dc-c-' + key).children[1].children[n].children[0].on.click();
+  return { p, click, card: () => p.$('dc-evidence').textContent.replace(/\s+/g, ' ') };
+}
+test('C14b: a click on a candidate shows its 2x2 counts, effect numbers, status, reasons, run id and the demo-values flag', async () => {
+  const x = { ...mk('dm2', 'ins', 0.001, { a: 30, b: '<5', c: 10, d: 50 }), stats: { support: 0.3, lift: 1.875, odds_ratio: 15, or_ci95: [5.59, 40.2], p: 7.4e-8, direction: 'positive' } };
+  const { click, card } = await withResult({ association: { items: [x] } });
+  click('association');
+  const t = card();
+  assert.match(t, /Evidence: Diabetes \(dm2\) with Insulin \(ins\)/); assert.match(t, /Associations/); assert.match(t, /Status: supported/); assert.match(t, /Reasons: none given/);
+  assert.match(t, /First element: seen 30 <5/); assert.match(t, /First element: not seen 10 50/);
+  assert.match(t, /lift: 1\.875/); assert.match(t, /odds ratio: 15/); assert.match(t, /or ci95: 5\.59 to 40\.2/); assert.match(t, /p: 7\.40e-8/); assert.match(t, /direction: positive/);
+  assert.match(t, /Run: 9/); assert.match(t, /Demo values \(not tuned for real data\)/); assert.match(t, /never shows a cause/);
+  assert.ok(!/cause[sd]? by|because|leads to|drives|results in/i.test(t.replace('never shows a cause', '')), 'no cause wording');
+});
+test('C14b: hidden numbers stay hidden, reasons are listed, a changed setting is named, other kinds show their own counts', async () => {
+  const bad = { ...mk('dm2', 'ins', null, { a: null, b: '<5', c: '<5', d: 50 }, 'insufficient_data'), stats: null, reasons: ['too_few_exposed', 'cell_under_5'] };
+  const seq = { ...mk('dm2', 'hba1c', null, { a_then_b: 30, b_then_a: '<5', same_day: '<5' }), stats: { ordered: 36, direction: 'a_first', ratio: null, p: null } };
+  const { click, card } = await withResult({ association: { items: [bad] }, sequence: { items: [seq] } }, { demo_values: false, changed: ['association.min_exposed'] });
+  click('association'); let t = card();
+  assert.match(t, /Status: insufficient data/); assert.match(t, /Reasons: too few exposed; cell under 5/); assert.match(t, /First element: seen hidden <5/);
+  assert.match(t, /Hidden: a group is under 5 patients, so no effect numbers/); assert.match(t, /Changed from the demo values: association\.min_exposed/);
+  assert.ok(!/ 0 /.test(t.replace(/Run: 9/, '')), 'a hidden number is never shown as 0');
+  click('sequence'); t = card();
+  assert.match(t, /a then b 30/); assert.match(t, /b then a <5/); assert.match(t, /ratio: hidden/); assert.match(t, /p: hidden/); assert.match(t, /direction: a_first/);
+});
+test('C14b: a new run clears the card; the script keeps textContent only', async () => {
+  const { p, click, card } = await withResult({ association: { items: [mk('dm2', 'ins', 0.01, { a: 30, b: 10, c: 10, d: 50 })] } });
+  click('association'); assert.ok(card().length > 0);
+  p.$('dc-run').on.click(); await p.tick2(); assert.strictEqual(card(), '');
+  assert.ok(panel.includes('id="dc-evidence"') && !/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
+});
