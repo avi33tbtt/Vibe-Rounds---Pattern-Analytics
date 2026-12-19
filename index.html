@@ -234,7 +234,9 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <section role="tabpanel" id="panel-registry" aria-labelledby="tab-registry" hidden>
 <h2>Registry</h2>
 <p>Versioned patterns with statistical, AI and human status shown separately.</p>
-<p class="soon">Not built yet (row D6).</p>
+<p><button type="button" id="rg-refresh">Refresh</button></p>
+<p id="rg-status" role="status">Loading...</p>
+<div class="wide"><table><thead><tr><th>Pattern</th><th>Title</th><th>Kind</th><th>Version</th><th>Label</th></tr></thead><tbody id="rg-rows"></tbody></table></div>
 </section>
 <!-- END:registry -->
 <!-- BEGIN:review -->
@@ -1743,6 +1745,41 @@ window.ElementData = (function () {
     if (!(j.batches || []).length) $('dc-status').textContent = 'No batch has been imported yet.';
     loadElements();
   }).catch(function () { $('dc-status').textContent = 'The batches could not be read.'; loadElements(); });
+})();
+</script>
+<script>
+// Row D6b: Registry tab, part 1a, the table. GET /api/patterns (registry.js listPatterns). Every word from the server goes in with textContent; nothing is stored in the browser.
+// Status chips are row D6c and the filters are row D6d.
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var asked = 0;
+  function cell(tr, text) { var td = document.createElement('td'); td.textContent = text; tr.appendChild(td); return td; }
+  function show(list, total) {
+    var body = $('rg-rows'); body.textContent = '';
+    list.forEach(function (p) {
+      var tr = document.createElement('tr');
+      cell(tr, p.id); cell(tr, p.title || ''); cell(tr, p.kind || ''); cell(tr, 'v' + p.current_version);
+      cell(tr, p.lifecycle && p.lifecycle.label ? p.lifecycle.label : 'no evidence run');
+      body.appendChild(tr);
+    });
+    $('rg-status').textContent = list.length ? 'Showing ' + list.length + ' of ' + total + ' patterns.' : 'No patterns yet. Save a candidate as a Draft from the Discover or Cascade tab.';
+  }
+  function load() {
+    var mine = ++asked; $('rg-status').textContent = 'Loading...'; $('rg-rows').textContent = ''; $('rg-refresh').disabled = true;
+    return fetch('/api/patterns', { credentials: 'same-origin' })
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (a) {
+        if (mine !== asked) return;
+        if (!a.ok || !a.j || !a.j.success) { $('rg-status').textContent = (a.j && a.j.error) || 'The registry could not be read.'; return; }
+        show(a.j.patterns || [], a.j.total);
+      })
+      .catch(function () { if (mine === asked) $('rg-status').textContent = 'The server could not be reached.'; })
+      .then(function () { if (mine === asked) $('rg-refresh').disabled = false; });
+  }
+  $('rg-refresh').addEventListener('click', load);
+  $('tab-registry').addEventListener('click', load);   // opening the tab reads the registry again
+  window.registryLoad = load;
 })();
 </script>
 </body>

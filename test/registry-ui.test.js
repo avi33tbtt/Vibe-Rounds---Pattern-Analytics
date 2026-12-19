@@ -1,0 +1,62 @@
+// Row D6b tests: Registry tab part 1a, the table. A small stand-in for the DOM, no browser.
+// Run: node --test test/registry-ui.test.js
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const fs = require('fs');
+const path = require('path');
+const vm = require('vm');
+
+const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
+const panel = html.slice(html.indexOf('<section role="tabpanel" id="panel-registry"'), html.indexOf('<!-- END:registry -->'));
+const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes("'rg-rows'"));
+class Node {
+  constructor(tag) { this.tag = tag; this.children = []; this.on = {}; this.text = ''; this.disabled = false; }
+  set textContent(t) { this.text = String(t); this.children = []; }
+  get textContent() { return this.text + this.children.map((c) => c.textContent).join(' '); }
+  appendChild(c) { this.children.push(c); return c; }
+  addEventListener(type, fn) { this.on[type] = fn; }
+}
+const tick = async () => { for (let i = 0; i < 6; i++) await new Promise((r) => setImmediate(r)); };
+function page(reply) {
+  const ids = {}, calls = [];
+  const document = { getElementById: (id) => ids[id] || (ids[id] = new Node('x')), createElement: (t) => new Node(t) };
+  const fetch = async (url, opts) => { calls.push([url, opts]); const a = await reply(); return { ok: a.ok, json: async () => a.j }; };
+  const window = {};
+  vm.runInNewContext(script, { document, window, fetch, Promise, String, console });
+  return { $: (id) => ids[id], calls, window };
+}
+const P = (id, title, extra = {}) => ({ id, title, kind: 'hypothesis', current_version: 2, lifecycle: { label: 'Draft' }, ...extra });
+
+test('the panel has the table and the script writes with textContent only', () => {
+  for (const id of ['rg-refresh', 'rg-status', 'rg-rows']) assert.ok(panel.includes(`id="${id}"`), id);
+  assert.ok(!/Not built yet/.test(panel));
+  assert.ok(script && !/innerHTML|outerHTML|insertAdjacentHTML|document\.write|localStorage|sessionStorage|indexedDB|eval\(/.test(script));
+});
+
+test('opening the tab reads GET /api/patterns and lists id, title, kind, version and label', async () => {
+  const p = page(async () => ({ ok: true, j: { success: true, total: 2, patterns: [P('PAT-000001', 'A then B'), P('PAT-000002', '<b>x</b>', { lifecycle: { label: null }, kind: 'cascade' })] } }));
+  p.$('tab-registry').on.click(); await tick();
+  assert.strictEqual(p.calls[0][0], '/api/patterns'); assert.strictEqual(p.calls[0][1].credentials, 'same-origin');
+  const rows = p.$('rg-rows').children;
+  assert.deepStrictEqual(rows[0].children.map((c) => c.text), ['PAT-000001', 'A then B', 'hypothesis', 'v2', 'Draft']);
+  assert.deepStrictEqual(rows[1].children.map((c) => c.text), ['PAT-000002', '<b>x</b>', 'cascade', 'v2', 'no evidence run']);   // markup stays text
+  assert.match(p.$('rg-status').text, /Showing 2 of 2/); assert.strictEqual(p.$('rg-refresh').disabled, false);
+});
+
+test('empty registry, server refusal and unreachable server are each explained; the list is cleared', async () => {
+  let r = { ok: true, j: { success: true, total: 0, patterns: [] } };
+  const p = page(async () => { if (r instanceof Error) throw r; return r; });
+  p.$('rg-refresh').on.click(); await tick(); assert.match(p.$('rg-status').text, /No patterns yet/); assert.strictEqual(p.$('rg-rows').children.length, 0);
+  r = { ok: false, j: { success: false, error: 'Not allowed.' } }; p.$('rg-refresh').on.click(); await tick(); assert.strictEqual(p.$('rg-status').text, 'Not allowed.');
+  r = new Error('x'); p.$('rg-refresh').on.click(); await tick(); assert.match(p.$('rg-status').text, /could not be reached/); assert.strictEqual(p.$('rg-refresh').disabled, false);
+});
+
+test('a slow older answer never overwrites a newer one', async () => {
+  const gates = []; let n = 0;
+  const p = page(() => new Promise((res) => { gates.push(res); n++; }));
+  p.$('rg-refresh').on.click(); p.$('rg-refresh').on.click(); await tick();
+  gates[1]({ ok: true, j: { success: true, total: 1, patterns: [P('PAT-000002', 'new')] } }); await tick();
+  gates[0]({ ok: true, j: { success: true, total: 1, patterns: [P('PAT-000001', 'old')] } }); await tick();
+  assert.strictEqual(p.$('rg-rows').children[0].children[1].text, 'new');
+});
