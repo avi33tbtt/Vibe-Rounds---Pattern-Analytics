@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | R3 | pushed direct | Tracker only: R3 (timeline view) split into R3a (pure model), R3b (repeats), R3c (job and route), R3d (UI timeline), R3e (UI occurrences and repeats). Next: R3a. |
 | 2026-12-19 | R2d | pushed direct | R2d: cascade graph part 4: filters (smallest patients, most steps), run window shown (not a filter), Expand or Collapse, first layer open; list and label follow; 7 UI tests. Next: R3. |
 | 2026-12-19 | AI-SET | pushed direct | Owner ask: AI settings get Save (browser storage, key as plain text, said on page), Test connection (one tiny request, plain errors) and Clear saved; storage confined to one block; 9 tests. Next: R2d. |
 | 2026-12-19 | R2c | pushed direct | R2c: cascade graph part 3: click, Enter or Space on a node or edge shows patients, share of the parent, status, q and table beside the graph (hidden stays hidden), 5 UI tests. Next: R2d. |
