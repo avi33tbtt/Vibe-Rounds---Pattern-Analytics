@@ -125,6 +125,6 @@ test('O4a: a kind with no runner is refused by runDiscovery, never run as an emp
   const calls = [];
   const registry = { progress: () => true, partial: () => {}, shouldStop: () => false, finish: (id, x) => calls.push(['finish', x]), fail: (id, code) => calls.push(['fail', code]) };
   const db = { query: async () => { calls.push(['db']); return { rows: [] }; } };
-  await runDiscovery({ registry, id: 'j1', db, run: { batches: ['demo'], run_by: 'u' }, params: readRunParams(['cascade'], {}), source: {}, logger: { error() {} } });
+  await runDiscovery({ registry, id: 'j1', db, run: { batches: ['demo'], run_by: 'u' }, params: { ...readRunParams(['cascade'], {}), kinds: ['bogus'] }, source: {}, logger: { error() {} } });
   assert.deepStrictEqual(calls, [['fail', 'BAD_RUN']]);   // no run record was started
 });

@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | O4e | pushed direct | O4e: runDiscovery cascade group (progress, cancel, masked result, tests in n_tests), run-source cascade methods, min_gap_days refused, 7 tests. O4 done. Next: O5. |
 | 2026-12-19 | O4d | pushed direct | O4d: runCascade strata per tested cascade (source.cascadeStrata), disagreeing strata listed, unmasked small counts refused; real age-confounder test, 4 tests. Next: O4e. |
 | 2026-12-19 | O4c | pushed direct | O4c: runCascade crude table per tested cascade, BH q over the tested m, status from q_max and OR interval, masked; progress shapes fixed. 14 tests. Next: O4d. |
 | 2026-12-19 | O4b | pushed direct | O4b: run.js runCascade (sequences, prefixSpan, cascadeTree, cell rule, test count, masked, cancel), planted test, 9 tests. Next: O4c. |
@@ -11,5 +12,3 @@
 | 2026-12-19 | O3c | pushed direct | O3c: miner-cascade.js prefixSpan min_gap_days and max_gap_days (every end position kept), equals holds patient by patient, 8 tests. Next: O3d. |
 | 2026-12-19 | O3b | pushed direct | O3b: miner-cascade.js prefixSpan (distinct patients, min 5, max_length, pruning, repeats), 8 tests incl. exhaustive check against holds. Next: O3c. |
 | 2026-12-19 | O3a | pushed direct | O3a: miner-cascade.js holds and endPositions, the reference matcher (order, min and max gap, every end position tracked), 5 tests. Next: O3b. |
-| 2026-12-19 | O3 | pushed direct | Tracker only: O3 split into O3a (holds, reference matcher), O3b (prefixSpan, order), O3c (gap rules), O3d (cascadeTree, planted test). Next: O3a. |
-| 2026-12-19 | O2d | pushed direct | O2d: miner-cascade.js buildSequences (chunked two passes, progress, cancel, no patient ids), 6 tests, PG-checked 1 vs 4 buckets. O2 done. Next: O3 (M, split first). |

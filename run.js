@@ -7,7 +7,7 @@
 // - demo_values is true when every threshold equals its demo value; changed lists the ones that do not, as 'kind.name'. The small-cell limits are never under 5 (cascade-strength.js MIN_CELL): a lower value is refused, not quietly raised.
 // - Input is not changed; the result is a new object.
 // Row O4a: the cascade kind. Its block (min_patients, max_length 1 to 10, window_days, max_patterns, min_cell, q_max) holds demo values; min_gap_days and max_gap_days are optional with no demo value: leaving them out means any later step, giving one lists it in changed. prefixSpan and cascadeTree (miner-cascade.js) read these names. min_patients and min_cell are never under 5 (refused, not raised).
-// A kind with no runner yet is refused by runDiscovery (BAD_RUN), never run as an empty group; the cascade group comes with row O4e.
+// A kind with no runner is refused by runDiscovery (BAD_RUN), never run as an empty group. Every kind has one since row O4e (the cascade group).
 // Row O4b: runCascade(source, params, opts) is the mining step of the cascade kind. source: { sequences(o) => the buildSequences result (miner-cascade.js: { ok, status, stopped, reasons, n, sequences, n_sequences, ... }) } (the caller binds batch and the owner pool; o is { isCancelled, onProgress, scope, params }).
 // params: the cascade block of readRunParams. opts: { scope, mask (default true), isCancelled(), onProgress(done, total) }. Steps: sequences, prefixSpan (min_patients, max_length, gaps), cascadeTree (max_patterns), the cell rule (PD-10: a cascade with fewer than min_cell patients is insufficient_data and not tested), the count of tests.
 // items are the cascades (the maximal patterns of length 2 or more); the whole tree (every kept pattern, masked) is in result.tree. Not a cause (PD-9): every item is labelled exploratory (mined, not pre-specified).
@@ -46,7 +46,7 @@
 // Row C11h: runDiscovery(job) is the whole run as ONE job (TRACKER rule 10; the caller makes it with registry.create({ owner, kind: 'discovery', steps: JOB_STEPS, total: discoveryTotal(params) }) and does not await it).
 // job: { registry (jobs.js), id, db (owner pool: writes pa_run), readDb (read-only pool for the dataset version, default db), run: { batches, algorithm, algo_version, run_by, kind? }, params (the readRunParams result), source (one object with everything the kinds ask for), targets: { temporal, rate }, scope, version (a cached dataset version, or a test), logger }.
 // Steps: start (the run record: startRun reads the dataset version, the heavy part), discover (one chunk per kind group, through chunked.js runChunked: progress n of N, a yield between chunks, cancel between chunks and between pairs), finish (finishRun sets n_tests once).
-// Kind groups, in this order: association, sequence, temporal, rate, anomaly (unexpected, rare and outlier share one pass of counts). n_tests is the sum of the tests of the groups: the m of each group's own multiple-testing step, stored with the run.
+// Kind groups, in this order: association, sequence, temporal, rate, anomaly (unexpected, rare and outlier share one pass of counts), cascade (row O4e: runCascade; progress inside the group is the sequence phase, then one step per tested cascade; its tests join n_tests). n_tests is the sum of the tests of the groups: the m of each group's own multiple-testing step, stored with the run.
 // The result is MASKED always (small cells '<5', no ids, no raw counts, no patient values): { run_id, batches, kinds, demo_values, changed, n_tests, results: { <group>: runner result } }. The owner's unmasked detail is a later row, behind its own permission. The partial holds counts only: groups done of N and tests so far.
 // A run that is cancelled or fails stays unfinished in pa_run (append-only: no n_tests, no finished_at) and the job says cancelled or failed with a plain code (BAD_RUN for refused input, DISCOVERY_FAILED otherwise); the log gets the code, never the message (it can quote record values).
 // Self-test: node run.js --selftest
@@ -402,7 +402,7 @@ async function runAnomaly(source, params, opts) {
 }
 
 const JOB_STEPS = Object.freeze(['start', 'discover', 'finish']);
-const GROUPS = Object.freeze({ association: ['association'], sequence: ['sequence'], temporal: ['temporal'], rate: ['rate'], anomaly: ['unexpected', 'rare', 'outlier'] });
+const GROUPS = Object.freeze({ association: ['association'], sequence: ['sequence'], temporal: ['temporal'], rate: ['rate'], anomaly: ['unexpected', 'rare', 'outlier'], cascade: ['cascade'] });
 const groupsOf = (kinds) => Object.keys(GROUPS).filter((g) => GROUPS[g].some((k) => kinds.includes(k)));
 const discoveryTotal = (params) => groupsOf(isObj(params) && Array.isArray(params.kinds) ? params.kinds : []).length + 2;   // start, one per group, finish
 
@@ -412,7 +412,7 @@ async function runDiscovery(job) {
   try {
     if (!isObj(params) || !Array.isArray(params.kinds) || !isObj(params.params)) bad('params must be the result of readRunParams');
     const unrun = params.kinds.filter((k) => !Object.values(GROUPS).some((g) => g.includes(k)));
-    if (unrun.length) bad(`kind '${unrun[0]}' has no runner in this version`);   // never a silent empty run (cascade waits for row O4e)
+    if (unrun.length) bad(`kind '${unrun[0]}' has no runner in this version`);   // never a silent empty run
     const groups = groupsOf(params.kinds), total = groups.length + 2, stop = () => registry.shouldStop(id);
     if (!registry.progress(id, { done: 0, total, step: 'start' })) return;
     const record = await startRun(db, { kind: 'discovery', ...run, params }, { readDb: job.readDb, version: job.version });
@@ -426,7 +426,8 @@ async function runDiscovery(job) {
       sequence: () => runSequence(source, P.sequence, o('sequence')),
       temporal: () => runTemporal(source, P.temporal, o('temporal', { targets: T.temporal })),
       rate: () => runRates(source, P.rate, o('rate', { targets: T.rate })),
-      anomaly: () => runAnomaly(source, Object.fromEntries(GROUPS.anomaly.filter((k) => P[k]).map((k) => [k, P[k]])), o('anomaly'))
+      anomaly: () => runAnomaly(source, Object.fromEntries(GROUPS.anomaly.filter((k) => P[k]).map((k) => [k, P[k]])), o('anomaly')),
+      cascade: () => runCascade(source, P.cascade, o('cascade'))
     };
     let doneGroups = 0, tests = 0;
     const r = await runChunked({
@@ -491,6 +492,7 @@ if (require.main === module && process.argv.includes('--selftest')) {
       source: { dictionary: async () => dict, pairCounts: async () => cnt.x, seqCounts: async () => seqRow } });
     const jr = reg.get(jid, 'sita');
     assert.deepStrictEqual([jr.state, jr.done, jr.total, jr.result.n_tests, jr.result.run_id, calls, reg.get(jid, 'other')], ['done', 4, 4, 6, '9', ['INSERT', 'UPDATE'], null]);
+    assert.deepStrictEqual([discoveryTotal(readRunParams(['association', 'cascade'], {})), discoveryTotal(readRunParams(['cascade'], {})), GROUPS.cascade], [4, 3, ['cascade']]);   // row O4e: the cascade group is one chunk
     console.log('run.js self-test ok');
   })().catch((e) => { console.error(e); process.exitCode = 1; });
 }

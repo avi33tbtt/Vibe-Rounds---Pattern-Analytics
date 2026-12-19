@@ -9,6 +9,7 @@
 // kind 'value': target { lab } (an element { system, code }): per patient ONE number, the latest dated row of that lab with a number (a row in the run's unit first, so a mixed-unit patient is not counted as a mismatch for nothing; ties: later time text, then the smaller value). A row in another unit keeps its own unit (never converted) and patientOutliers counts it unit_mismatch.
 // kind 'interval': target { from, to } (two elements): per patient the days from the FIRST dated row of `from` to the FIRST dated row of `to` (as in miner-seq.js and miner-temporal.js). The value is null (counted no_value, never guessed) when a row is missing, a time is coarser than day, the two time kinds differ (PD-12) or `to` is before `from` (an interval is never negative). The unit is 'days'.
 // Every real patient of the batch is one item (patients with nothing to measure have value null). The ids are the patients' own ids: they go to patientOutliers INSIDE the job and the masked result shows none of them. They are not logged and not audited. The read is cut into BUCKETS patient buckets (one statement each, a yield between) so no statement scans everything at once; a patient is in one bucket only, so the pieces add up to the whole.
+// Row O4e: the cascade source. sequences({ isCancelled, onProgress, scope, params }) is buildSequences (miner-cascade.js: chunked, progress, cancel) over the batch; cascadeTable(hypothesis, { isCancelled }) is testBatchChunked (cascade-test.js) and gives the cascade-test result (patient rows stay inside the job); cascadeStrata(hypothesis, { isCancelled, mask }) loads the batch bucket by bucket and gives the cascade-strata.js stratify result. All reads are parameterised SELECTs on the read-only pool; a cancel throws code 'cancelled' (the runner of run.js knows it). Heavy: only inside a job.
 // Heavy work (TRACKER rule 10): one statement per pair, so a run's job calls these one after another with a yield between kinds, never inside a request.
 // Self-test: node run-source.js --selftest
 'use strict';
@@ -59,6 +60,14 @@ FROM pt LEFT JOIN fa ON fa.patient = pt.patient LEFT JOIN fb ON fb.patient = pt.
   return { text, values: [a.system, a.code, b.system, b.code, BUCKETS, bucket] };
 }
 
+// The hypothesis of runCascade (run.js: { pattern, steps, window_days, min_gap_days?, max_gap_days? }) as the pre-specified hypothesis of cascade-def.js ({ steps, window, max_gap_days? }). That schema has no minimum gap, so a cascade mined with min_gap_days is refused here: dropping it would test a different pattern than the one mined.
+function toHypothesis(h) {
+  if (!isObj(h) || !Array.isArray(h.steps)) bad('the cascade hypothesis needs steps');
+  if (h.min_gap_days !== undefined) bad('the cascade test has no minimum gap between steps: leave min_gap_days out of the run');
+  return { steps: h.steps.map((e) => ({ system: e.system, code: e.code })), window: h.window_days, ...(h.max_gap_days !== undefined ? { max_gap_days: h.max_gap_days } : {}) };
+}
+const cancelledError = () => { const e = new Error('run cancelled'); e.code = 'cancelled'; return e; };
+
 const READ_ONLY = /^\s*(SELECT|WITH)\b/i, WRITES = /\b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|TRUNCATE|GRANT)\b/i;
 
 function makeRunSource(db, batch, opts) {
@@ -82,6 +91,24 @@ function makeRunSource(db, batch, opts) {
     seqCounts: async (pair, params) => S.seqCountsOf(await one(S.seqCountsQuery(batch, pair, params))),
     temporal: async (anchor, lab, params) => one(T.temporalQuery(batch, anchor, lab, params)),
     rates: async (anchor, event, params) => one(T.rateQuery(batch, anchor, event, params)),
+    async sequences(q) {
+      const x = isObj(q) ? q : {};
+      const stop = typeof x.isCancelled === 'function' ? x.isCancelled : undefined;
+      return require('./miner-cascade').buildSequences(db, batch, x.params, { shouldStop: stop, onProgress: x.onProgress });
+    },
+    async cascadeTable(hypothesis, q) {
+      const x = isObj(q) ? q : {};
+      const r = await require('./cascade-test').testBatchChunked(db, batch, toHypothesis(hypothesis), { shouldStop: typeof x.isCancelled === 'function' ? x.isCancelled : undefined });
+      if (r.stopped) throw cancelledError();
+      return r.result;
+    },
+    async cascadeStrata(hypothesis, q) {
+      const x = isObj(q) ? q : {}, { runChunked, DEFAULT_BUCKETS } = require('./chunked'), CT = require('./cascade-test');
+      const hyp = toHypothesis(hypothesis), events = [], patients = [], stop = typeof x.isCancelled === 'function' ? x.isCancelled : undefined;
+      const r = await runChunked({ buckets: DEFAULT_BUCKETS, shouldStop: stop, work: async (b) => { const l = await CT.loadBucket(db, batch, DEFAULT_BUCKETS, b); for (const e of l.events) events.push(e); for (const p of l.patients) patients.push(p); return {}; } });
+      if (r.stopped) throw cancelledError();
+      return require('./cascade-strata').stratify(events, patients, hyp, { mask: x.mask !== false });
+    },
     async outlierItems(params) {
       if (!isObj(params) || (params.kind !== 'value' && params.kind !== 'interval')) bad("params.kind must be 'value' or 'interval'");
       if (!isStr(params.unit)) bad('params.unit must be a text');
