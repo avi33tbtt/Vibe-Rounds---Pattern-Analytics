@@ -204,3 +204,5 @@
 | 2026-12-19 | C14 split | pushed direct | Tracker only: C14 (M) split into C14a list, b evidence card, c drill.js sampleRefs, d POST /api/discover/records, e drill-down UI (all S). Next: D4. |
 | 2026-12-19 | D4 | pushed direct | patterns-routes.js: POST/GET /api/patterns, GET /api/patterns/:id; audit pattern.list, pattern.view; no client sample_refs. Selftest, 8 fake-pool tests. Next: D6 (M, split first). |
 | 2026-12-19 | D6 split | pushed direct | Tracker only: D6 (M) split into D6a ai and human status in list, b table, c status chips, d filters (all S). Next: D6a. |
+| 2026-12-19 | C14a | pushed direct | Discover tab: candidates per kind group, best q first, top 50 + show all, masked counts never 0. 2 UI tests. PD-23, 25, 31-34 accepted. Next: D6b (then C14b). |
+| 2026-12-19 | D6a | pushed direct | registry.js statuses(): ai_status (none, reviewed, stale, error) and human_status (none or the decision, current flag) in list and get, apart from the label. 4 tests. Next: D6b. |
