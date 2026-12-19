@@ -13,7 +13,8 @@ const script = html.slice(a, html.indexOf('\n})();', a) + 6);
 test('the section is apart from the forms, says where the values live, and the key is a password field', () => {
   for (const id of ['ai-set', 'ai-set-h', 'ai-endpoint', 'ai-model', 'ai-key', 'ai-set-status']) assert.ok(panel.includes(`id="${id}"`), id);
   assert.match(panel, /<input type="password" id="ai-key" autocomplete="off"/);
-  assert.match(panel, /never saved, never sent to this server/);
+  assert.match(panel, /never sent to this server/);
+  for (const id of ['ai-save', 'ai-test', 'ai-forget', 'ai-act-status', 'ai-act-error']) assert.ok(panel.includes(`id="${id}"`), id);
   const sec = panel.slice(panel.indexOf('id="ai-set"'), panel.indexOf('<form id="rv-form"'));
   assert.ok(!sec.includes('<form') && !sec.includes('rv-decision'), 'no form in the AI settings');
   assert.ok(panel.indexOf('id="ai-set"') > panel.indexOf('id="rv-ai"') && panel.indexOf('id="ai-set"') < panel.indexOf('<form id="rv-form"'));

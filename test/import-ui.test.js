@@ -38,7 +38,10 @@ test('send posts only to the import route, always with attested:true and the pas
 
 test('file names are shown with textContent only, no innerHTML, no browser storage', () => {
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write/.test(html));
-  assert.ok(!/localStorage|sessionStorage|indexedDB/.test(html));
+  // browser storage is allowed only in the AI settings block (owner ask: Save keeps provider, endpoint, model and key); never for patient data
+  const aiBlock = html.slice(html.indexOf('/* BEGIN:ai-saved-settings */'), html.indexOf('/* END:ai-saved-settings */'));
+  assert.ok(aiBlock.length > 100 && html.split('/* BEGIN:ai-saved-settings */').length === 2);
+  assert.ok(!/localStorage|sessionStorage|indexedDB/.test(html.replace(aiBlock, '')));
   assert.match(html, /li\.textContent = /);
 });
 

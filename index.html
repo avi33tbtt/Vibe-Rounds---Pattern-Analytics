@@ -337,7 +337,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 </div>
 <div id="ai-set" aria-labelledby="ai-set-h">
 <h4 id="ai-set-h">AI settings (this browser only)</h4>
-<p class="hint">The model is called from this browser with your own endpoint and key. They stay in this page's memory only: they are never saved, never sent to this server, and gone when you reload.</p>
+<p class="hint">The model is called from this browser with your own endpoint and key. They are never sent to this server. By default they live in this page's memory and are gone when you reload; press Save to keep them in this browser's storage (the key too, as plain text, so save only on a computer you trust). Test connection sends one tiny message to the model.</p>
 <label for="ai-provider">Provider (fills the address and a model suggestion; you can edit both)</label>
 <select id="ai-provider"><option value="">Choose a provider</option><option value="openrouter">OpenRouter (many models, including Gemini)</option><option value="gemini">Gemini (Google)</option><option value="openai">ChatGPT (OpenAI)</option><option value="anthropic">Claude (Anthropic)</option><option value="custom">Other (OpenAI-compatible address)</option></select>
 <label for="ai-endpoint">Model endpoint URL</label>
@@ -347,6 +347,9 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <label for="ai-key">API key</label>
 <input type="password" id="ai-key" autocomplete="off" maxlength="500" aria-describedby="ai-set-status">
 <p id="ai-set-status" role="status" aria-live="polite">Not set yet.</p>
+<p><button type="button" id="ai-save">Save settings</button> <button type="button" id="ai-test">Test connection</button> <button type="button" id="ai-forget">Clear saved settings</button></p>
+<p id="ai-act-status" role="status" aria-live="polite"></p>
+<p id="ai-act-error" role="alert"></p>
 </div>
 <div id="ai-pv" aria-labelledby="ai-pv-h">
 <h4 id="ai-pv-h">Preview what the model would see</h4>
@@ -1273,8 +1276,61 @@ window.ElementData = (function () {
   }
   ['ai-endpoint', 'ai-model', 'ai-key'].forEach(function (id) { $(id).addEventListener('input', show); });
   $('ai-provider').addEventListener('change', preset);
-  window.AiSettings = { get: get, check: check, clear: function () { $('ai-key').value = ''; show(); }, PRESETS: PRESETS };
+  function set(v) { $('ai-provider').value = v.provider || ''; $('ai-endpoint').value = v.endpoint || ''; $('ai-model').value = v.model || ''; $('ai-key').value = v.key || ''; show(); }
+  window.AiSettings = { get: get, check: check, set: set, provider: function () { return $('ai-provider').value; }, clear: function () { $('ai-key').value = ''; show(); }, PRESETS: PRESETS };
   show();
+})();
+(function () {
+  // Row E3a2: Save, Test connection and Clear saved on the AI settings (owner ask). Save keeps provider, endpoint, model and key in this browser's storage only (the key as plain text; said on the page);
+  // nothing here goes to this server. Test connection sends one tiny message from this browser to the model address and reports the answer. Storage use is confined to this block (BEGIN/END below).
+  var $ = function (id) { return document.getElementById(id); };
+  var NAME = 'vr.ai-settings.v1', busy = false, ctl = null;
+  function say(ok, text) { $('ai-act-status').textContent = ok ? text : ''; $('ai-act-error').textContent = ok ? '' : text; }
+  /* BEGIN:ai-saved-settings */
+  function store() { try { return window.localStorage; } catch (e) { return null; } }
+  function readSaved() {
+    var st = store(); if (!st) return null;
+    try { var v = JSON.parse(st.getItem(NAME)); return v && typeof v === 'object' && !Array.isArray(v) ? v : null; } catch (e) { return null; }
+  }
+  function writeSaved(v) { var st = store(); if (!st) return false; try { st.setItem(NAME, JSON.stringify(v)); return true; } catch (e) { return false; } }
+  function dropSaved() { var st = store(); if (!st) return false; try { st.removeItem(NAME); return true; } catch (e) { return false; } }
+  /* END:ai-saved-settings */
+  function save() {
+    var r = window.AiSettings.get();
+    if (!r.ok) { say(false, 'Not saved. ' + r.problems[0]); return; }
+    if (writeSaved({ provider: window.AiSettings.provider(), endpoint: r.endpoint, model: r.model, key: r.key })) say(true, 'Saved in this browser (the key too, as plain text). It is not sent to this server.');
+    else say(false, 'Not saved: this browser did not allow storage here.');
+  }
+  function forget() {
+    var had = !!readSaved();
+    if (dropSaved()) say(true, had ? 'The saved settings were removed from this browser. The fields on this page are unchanged until you reload.' : 'Nothing was saved.');
+    else say(false, 'Could not clear: this browser did not allow storage here.');
+  }
+  function test() {
+    if (busy) { if (ctl) ctl.abort(); return Promise.resolve(); }
+    var set = window.AiSettings.get(), wire = window.AiWire.chat('Reply with the single word OK.', 'Connection test. Reply with OK.', set, { json: false });
+    if (!wire.ok) { say(false, wire.problem); return Promise.resolve(); }
+    busy = true; ctl = new AbortController(); $('ai-test').textContent = 'Cancel test'; say(true, 'Testing ' + window.AiWire.where(set) + '...');
+    var signal = ctl.signal;
+    return fetch(wire.url, { method: 'POST', headers: wire.headers, body: wire.body, signal: signal, credentials: 'omit', referrerPolicy: 'no-referrer' })
+      .then(function (r) { return r.text().then(function (t) { return { ok: r.ok, status: r.status, t: t }; }); })
+      .then(function (m) {
+        var j = null;
+        try { j = JSON.parse(m.t); } catch (e) { j = null; }
+        var got = window.AiWire.extract(j);
+        if (m.ok && got.ok) say(true, 'Connected: ' + window.AiWire.where(set) + ' accepted the key and model "' + set.model + '" and replied.');
+        else if (!m.ok) say(false, 'Test failed: ' + window.AiWire.where(set) + ' answered HTTP ' + m.status + (m.status === 401 || m.status === 403 ? ' (the key was not accepted)' : m.status === 404 ? ' (check the address and the model name)' : m.status === 429 ? ' (rate limit or no credit)' : '') + (got.ok ? '.' : '. ' + (j === null ? 'The answer was not readable JSON.' : got.problem)));
+        else say(false, 'Test failed: ' + (j === null ? 'the answer was not readable JSON.' : got.problem));
+      })
+      .catch(function () { say(false, signal.aborted ? 'Test cancelled.' : 'Test failed: the model could not be reached (network, address or cross-origin block).'); })
+      .then(function () { busy = false; ctl = null; $('ai-test').textContent = 'Test connection'; });
+  }
+  $('ai-save').addEventListener('click', save);
+  $('ai-forget').addEventListener('click', forget);
+  $('ai-test').addEventListener('click', function () { test(); });
+  var saved = readSaved();
+  if (saved) { window.AiSettings.set({ provider: String(saved.provider || ''), endpoint: String(saved.endpoint || ''), model: String(saved.model || ''), key: String(saved.key || '') }); say(true, 'Settings loaded from this browser\'s saved copy.'); }
+  window.AiSettingsActions = { save: save, test: test, forget: forget };
 })();
 (function () {
   // Row E3b: the PDISC-1 disclaimer and its acceptance tick on the Review tab. The text is in the page (it must be shown before the first preview) and a test keeps it equal to DISCLAIMER_TEXT in ai-review-gate.js.
