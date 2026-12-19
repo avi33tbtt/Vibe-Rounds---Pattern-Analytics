@@ -112,3 +112,60 @@ test('P2 rules: too few usable patients and a small key cell give insufficient_d
   assert.throws(() => recurrenceSupport([{ class: 'maybe' }], SP), /patientRecurrence/); assert.throws(() => recurrenceSupport('x', SP), /list/);
   assert.deepStrictEqual(recurrenceSupport([], SP, { mask: false }).reasons, ['too_few_patients', 'small_key_cell']);
 });
+
+// ---- Row P3: repeated sequences within a patient, planted through the real episodeSequence (row O2a) ----
+const { patternRepeats, sequenceRepeatSupport, REPEAT_CLASSES } = require('../miner-recur');
+const { episodeSequence } = require('../miner-cascade');
+const day0 = Date.UTC(2019, 0, 1), dayText = (n) => new Date(day0 + n * 86400000).toISOString().slice(0, 10);
+const E = (element, n) => ({ element, resource: 'Condition', t: dayText(n), t_precision: 'day' });
+const stepsOf = (events) => episodeSequence(events, {}).steps;
+const PAT = ['S|exac', 'S|ster'], RP = { min_repeats: 2 };
+const PLANTED = [];
+for (let i = 0; i < 6; i++) PLANTED.push([0, 200, 400].flatMap((c) => [E('S|exac', c + i), E('S|ster', c + 20 + i)]));          // the pair three times: 3 occurrences
+for (let i = 0; i < 5; i++) PLANTED.push([E('S|exac', i), E('S|ster', 20 + i)]);                                                    // once
+for (let i = 0; i < 5; i++) PLANTED.push([E('S|exac', i), E('S|exac', 100 + i), E('S|exac', 200 + i), E('S|ster', 300 + i)]);       // A A A B: one
+for (let i = 0; i < 5; i++) PLANTED.push([E('S|ster', i), E('S|exac', 40 + i)]);                                                    // B then A: no match
+const planted = () => PLANTED.map((ev) => patternRepeats(stepsOf(ev), PAT, RP));
+
+test('P3 occurrences: A,B,A,B is two; A,A,B,B is one; a gap rule applies inside one occurrence; same time is not before; no steps', () => {
+  const st = (...xs) => xs.map(([e, n]) => ({ elements: [e], t: dayText(n), t_precision: 'day' }));
+  assert.deepStrictEqual(patternRepeats(st(['A', 0], ['B', 4], ['A', 60], ['B', 64]), ['A', 'B'], RP), { occurrences: 2, class: 'repeated' });
+  assert.strictEqual(patternRepeats(st(['A', 0], ['A', 4], ['B', 60], ['B', 64]), ['A', 'B'], RP).occurrences, 1);
+  assert.strictEqual(patternRepeats(st(['A', 0], ['B', 100], ['A', 200], ['B', 210]), ['A', 'B'], { ...RP, max_gap_days: 30 }).occurrences, 1);
+  assert.strictEqual(patternRepeats(st(['A', 0], ['B', 5], ['A', 60], ['B', 62]), ['A', 'B'], { ...RP, min_gap_days: 3 }).occurrences, 1);
+  assert.strictEqual(patternRepeats([{ elements: ['A', 'B'], t: dayText(0), t_precision: 'day' }], ['A', 'B'], RP).class, 'no_match');
+  assert.strictEqual(patternRepeats(st(['A', 0], ['A', 9]), ['A'], RP).occurrences, 2);   // a one-step pattern repeats too
+  assert.deepStrictEqual(patternRepeats([], PAT, RP), { occurrences: 0, class: 'no_steps' });
+  assert.strictEqual(patternRepeats(st(['A', 0], ['B', 3], ['A', 60], ['B', 63]), ['A', 'B'], { min_repeats: 3 }).class, 'few');
+});
+
+test('P3 settings: min_repeats 2 or more, typos and bad gaps refused', () => {
+  const s = [{ elements: ['A'], t: dayText(0), t_precision: 'day' }];
+  assert.throws(() => patternRepeats(s, ['A'], { min_repeats: 1 }), /min_repeats/); assert.throws(() => patternRepeats(s, ['A'], {}), /min_repeats/);
+  assert.throws(() => patternRepeats(s, ['A'], { ...RP, window: 3 }), /not read by the repeated-sequence miner/);
+  assert.throws(() => patternRepeats(s, ['A'], { ...RP, max_gap_days: 5, min_gap_days: 9 }), /max_gap_days/); assert.throws(() => patternRepeats('x', ['A'], RP), /list/);
+  assert.throws(() => patternRepeats(s, [], RP), /pattern/);
+});
+
+test('P3 planted: 6 patients repeat the exacerbation then steroid pair 3 times, 5 have it once, 5 have A A A B (one), 5 have it in the wrong order', () => {
+  const r = planted(), r0 = r.slice(0, 6), rest = r.slice(6);
+  assert.ok(r0.every((x) => x.occurrences === 3 && x.class === 'repeated'));
+  assert.deepStrictEqual([r.slice(6, 11), r.slice(11, 16)].map((g) => g.every((x) => x.occurrences === 1 && x.class === 'once')), [true, true]);
+  assert.ok(r.slice(16).every((x) => x.occurrences === 0 && x.class === 'no_match')); assert.strictEqual(rest.length, 15);
+  const s = sequenceRepeatSupport(r, { min_patients: 10 }, { mask: false });
+  assert.deepStrictEqual(s.classes, { no_steps: 0, no_match: 5, once: 10, few: 0, repeated: 6 });
+  assert.deepStrictEqual([s.n, s.with_pattern, s.repeated_patients, s.occurrences, s.max_occurrences, s.ok], [21, 16, 6, 28, 3, true]);   // 16 patients have the pattern, only 6 repeat it; 28 occurrences
+  assert.strictEqual(Math.round(s.repeated_share * 1000), Math.round(6 / 16 * 1000));
+});
+
+test('P3 masked view and rules: a class of 1 to 4 patients hides what could be worked out; no patient data in the answer; too few patients or a small key cell is insufficient_data', () => {
+  const r = planted(), few = r.filter((x, i) => i < 8 || i >= 16);   // 6 repeated, 2 once, 5 no_match
+  const m = sequenceRepeatSupport(few, { min_patients: 3 });
+  assert.deepStrictEqual([m.classes.once, m.with_pattern, m.occurrences, m.repeated_share, m.repeated_patients], ['<5', null, null, null, 6]);
+  assert.ok(!/pr\d|S\|exac/.test(JSON.stringify(m)));
+  assert.deepStrictEqual(sequenceRepeatSupport(r, { min_patients: 50 }, { mask: false }).reasons, ['too_few_patients']);
+  assert.deepStrictEqual(sequenceRepeatSupport(r.slice(0, 3), { min_patients: 1 }, { mask: false }).reasons, ['small_key_cell']);
+  assert.deepStrictEqual(sequenceRepeatSupport(r, { min_patients: 1, min_cell: 7 }, { mask: false }).reasons, ['small_key_cell']);
+  assert.throws(() => sequenceRepeatSupport([], {}), /min_patients/); assert.throws(() => sequenceRepeatSupport([{ class: 'x', occurrences: 1 }], { min_patients: 1 }), /patternRepeats/);
+  assert.deepStrictEqual(REPEAT_CLASSES, ['no_steps', 'no_match', 'once', 'few', 'repeated']);
+});

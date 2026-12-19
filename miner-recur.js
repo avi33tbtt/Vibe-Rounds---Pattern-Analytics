@@ -9,6 +9,7 @@
 // repeat_window_days (whole, 1 or more, or left out = the whole record): only episodes that START within that many days of the first episode are counted.
 // Class (first hit wins): no_events (nothing), no_time (rows but not one dated: episodes cannot be told), once (fewer rows than min_repeats), one_episode (enough rows but fewer episodes than min_episodes: a repeat inside one episode, NOT a recurrence), recurring (both minimums met).
 // tallyRecurrence(classes) counts a list of classes. Counts describe recurrence in this dataset, not a cause or a prognosis (PD-9). minimum repeats (within a patient) and minimum supporting patients (across patients) never replace each other.
+// Row P3: patternRepeats and sequenceRepeatSupport (a whole ordered pattern again and again in one patient).
 // Row P2: recurrenceSupport adds the population view (patients and rows side by side, small-cell rule, mask).
 // Self-test: node miner-recur.js --selftest
 'use strict';
@@ -87,7 +88,51 @@ function recurrenceSupport(results, params, opts) {
     cells: ok ? { ...Object.fromEntries(CLASSES.map((k) => [k, t[k]])) } : null };
 }
 
-module.exports = { CLASSES, DEMO, readParams, patientRecurrence, tallyRecurrence, recurrenceSupport };
+// Row P3: repeated sequences within a patient. patternRepeats(steps, pattern, params) counts how many times ONE patient has a whole ordered pattern (a list of element names, 1 or more) again and again.
+// steps: the ordered steps of that patient as episodeSequence of miner-cascade.js (row O2a) gives them ({ elements, t, t_precision }); the patient id is not taken. An occurrence is the pattern in order, each step strictly after the one before (miner-cascade.js endPositions, so min_gap_days and max_gap_days between the steps of ONE occurrence work as in the cascade miner).
+// Occurrences never share a step: the next one must lie entirely after the end of the one before (earliest end first, which gives the largest number of separate occurrences). A, B, A, B is two; A, A, B, B is one (the second B has no new A before it).
+// params: min_repeats (whole, 2 or more: occurrences needed to call the patient repeating), min_gap_days and max_gap_days (optional, whole, 0 or more; max not below min).
+// Class (first hit wins): no_steps (no steps), no_match (the pattern never occurs), once (one occurrence), repeated (min_repeats or more; with min_repeats above 2 a patient with 2 occurrences is once-or-more but not repeated, shown as `few`).
+// sequenceRepeatSupport(results, params, opts) is the population view: params { min_patients (whole, 1 or more), min_cell (optional, never under 5) }; patients (with the pattern, repeating) and occurrences added are shown side by side, never one for the other (CS3). Same small-cell rule and mask as recurrenceSupport (PD-10).
+const REPEAT_CLASSES = Object.freeze(['no_steps', 'no_match', 'once', 'few', 'repeated']);
+function patternRepeats(steps, pattern, params) {
+  const C = require('./miner-cascade'), p = isObj(params) ? params : {};
+  if (!whole(p.min_repeats, 2)) bad('min_repeats must be a whole number, 2 or more');
+  const extra = Object.keys(p).find((k) => !['min_repeats', 'min_gap_days', 'max_gap_days'].includes(k));
+  if (extra) bad(`${extra} is not read by the repeated-sequence miner`);
+  if (!Array.isArray(steps)) bad('steps must be a list');
+  const gaps = { ...(p.min_gap_days === undefined ? {} : { min_gap_days: p.min_gap_days }), ...(p.max_gap_days === undefined ? {} : { max_gap_days: p.max_gap_days }) };
+  let from = 0, n = 0;
+  while (from < steps.length) {
+    const ends = C.endPositions(steps.slice(from), pattern, gaps);
+    if (!ends.length) break;
+    n += 1; from += ends[0] + 1;
+  }
+  if (!steps.length) { C.endPositions([], pattern, gaps); return { occurrences: 0, class: 'no_steps' }; }
+  return { occurrences: n, class: n === 0 ? 'no_match' : n === 1 ? 'once' : n >= p.min_repeats ? 'repeated' : 'few' };
+}
+
+function sequenceRepeatSupport(results, params, opts) {
+  if (!Array.isArray(results)) bad('results must be a list');
+  const p = isObj(params) ? params : {}, mask = !(isObj(opts) && opts.mask === false);
+  if (!whole(p.min_patients, 1)) bad('params.min_patients must be a whole number, 1 or more');
+  if (p.min_cell !== undefined && !whole(p.min_cell, 1)) bad('params.min_cell must be a whole number, 1 or more');
+  for (const r of results) if (!isObj(r) || !REPEAT_CLASSES.includes(r.class) || !whole(r.occurrences, 0)) bad('results must be answers of patternRepeats');
+  const MIN = 5, minCell = Math.max(MIN, p.min_cell === undefined ? MIN : p.min_cell), t = Object.fromEntries(REPEAT_CLASSES.map((k) => [k, results.filter((r) => r.class === k).length]));
+  const withPattern = t.once + t.few + t.repeated, repeating = t.few + t.repeated, reasons = [];
+  if (withPattern < p.min_patients) reasons.push('too_few_patients');
+  if (t.repeated < minCell) reasons.push('small_key_cell');
+  const hidden = mask && REPEAT_CLASSES.some((k) => t[k] > 0 && t[k] < MIN), hide = (v) => (v < MIN ? '<5' : v), ok = reasons.length === 0;
+  const occ = results.map((r) => r.occurrences);
+  return { ok, status: ok ? null : 'insufficient_data', reasons, min_patients: p.min_patients, min_cell: minCell, n: results.length,
+    classes: Object.fromEntries(REPEAT_CLASSES.map((k) => [k, mask ? hide(t[k]) : t[k]])),
+    with_pattern: hidden ? null : withPattern, repeated_patients: mask ? hide(t.repeated) : t.repeated,
+    repeated_share: hidden || withPattern === 0 ? null : t.repeated / withPattern,
+    occurrences: hidden ? null : occ.reduce((a, b) => a + b, 0), max_occurrences: hidden ? null : Math.max(0, ...occ),
+    cells: ok ? Object.fromEntries(REPEAT_CLASSES.map((k) => [k, t[k]])) : null, repeating_patients: hidden ? null : repeating };
+}
+
+module.exports = { CLASSES, REPEAT_CLASSES, DEMO, readParams, patientRecurrence, tallyRecurrence, recurrenceSupport, patternRepeats, sequenceRepeatSupport };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -114,5 +159,11 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.throws(() => patientRecurrence([ev('2020-01-01'), { ...ev('2020-01-02'), patient: 'q' }], P), /one patient/);
   assert.deepStrictEqual(tallyRecurrence(['once', 'recurring', 'recurring', 'no_time']), { no_events: 0, no_time: 1, once: 1, one_episode: 0, recurring: 2, n: 4, usable: 3 });
   assert.throws(() => tallyRecurrence(['x']), /unknown class/);
+  const st = (...xs) => xs.map(([e, t]) => ({ elements: [e], t, t_precision: 'day' })), RP = { min_repeats: 2 };
+  assert.deepStrictEqual(patternRepeats(st(['A', '2020-01-01'], ['B', '2020-01-05'], ['A', '2020-03-01'], ['B', '2020-03-05']), ['A', 'B'], RP), { occurrences: 2, class: 'repeated' });
+  assert.strictEqual(patternRepeats(st(['A', '2020-01-01'], ['A', '2020-01-05'], ['B', '2020-03-01'], ['B', '2020-03-05']), ['A', 'B'], RP).occurrences, 1);   // A, A, B, B is one
+  assert.strictEqual(patternRepeats(st(['A', '2020-01-01'], ['B', '2020-04-10'], ['A', '2020-07-01'], ['B', '2020-07-10']), ['A', 'B'], { ...RP, max_gap_days: 30 }).occurrences, 1);
+  assert.strictEqual(patternRepeats([{ elements: ['A', 'B'], t: '2020-01-01', t_precision: 'day' }], ['A', 'B'], RP).class, 'no_match');   // same time is not before
+  assert.strictEqual(patternRepeats([], ['A'], RP).class, 'no_steps');
   console.log('miner-recur.js self-test ok');
 }
