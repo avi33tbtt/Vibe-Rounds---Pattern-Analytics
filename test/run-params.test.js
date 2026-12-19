@@ -88,9 +88,9 @@ test('every miner accepts the stored parameters: the parameter names match what 
 const M = require('../miner-cascade');
 const { runDiscovery, DATA_SPECIFIC } = require('../run');
 
-test('O4a cascade: demo values, no gap given, nothing changed', () => {
+test('O4a cascade: demo values, no gap given, nothing changed (mode mixed, row O5b)', () => {
   const r = readRunParams(['cascade'], {});
-  assert.deepStrictEqual(r.params.cascade, { min_patients: 20, max_length: 4, window_days: 365, max_patterns: 500, min_cell: 5, q_max: 0.05 });
+  assert.deepStrictEqual(r.params.cascade, { min_patients: 20, max_length: 4, window_days: 365, max_patterns: 500, min_cell: 5, q_max: 0.05, mode: 'mixed' });
   assert.deepStrictEqual([r.demo_values, r.changed], [true, []]);
   assert.ok(KINDS.includes('cascade') && Object.isFrozen(DEMO_PARAMS.cascade) && !('min_gap_days' in DEMO_PARAMS.cascade));
   assert.ok(!DATA_SPECIFIC.has('cascade.min_gap_days'));

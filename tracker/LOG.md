@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | O5b | pushed direct | O5b: run.js cascade mode param (demo mixed, in changed), resources to source.sequences, mode in result and stored params, 7 tests. Next: O5c. |
 | 2026-12-19 | O5a | pushed direct | O5a: miner-cascade.js modeResources and resources filter in both queries and buildSequences (one list, n unchanged), 7 tests. Next: O5b. |
 | 2026-12-19 | O5 | pushed direct | Tracker only: O5 split into O5a (resources filter, modeResources), O5b (cascade mode param), O5c (discover routes), O5d (Discover tab). Next: O5a. |
 | 2026-12-19 | O4e | pushed direct | O4e: runDiscovery cascade group (progress, cancel, masked result, tests in n_tests), run-source cascade methods, min_gap_days refused, 7 tests. O4 done. Next: O5. |
@@ -11,4 +12,3 @@
 | 2026-12-19 | O4a | pushed direct | O4a: run.js cascade kind (demo values, optional gaps, refused typos), runDiscovery refuses a kind with no runner, 5 tests; miners read the names. Next: O4b. |
 | 2026-12-19 | O4 | pushed direct | Tracker only: O4 split into O4a (cascade params), O4b (mine and count tests), O4c (crude table, FDR), O4d (strata), O4e (runDiscovery wiring). Next: O4a. |
 | 2026-12-19 | O3d | pushed direct | O3d: miner-cascade.js cascadeTree (parent links, branching, maximal cascades, max_patterns and truncated, masked counts), planted test, 6 tests. O3 done. Next: O4. |
-| 2026-12-19 | O3c | pushed direct | O3c: miner-cascade.js prefixSpan min_gap_days and max_gap_days (every end position kept), equals holds patient by patient, 8 tests. Next: O3d. |

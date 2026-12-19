@@ -7,6 +7,8 @@
 // - demo_values is true when every threshold equals its demo value; changed lists the ones that do not, as 'kind.name'. The small-cell limits are never under 5 (cascade-strength.js MIN_CELL): a lower value is refused, not quietly raised.
 // - Input is not changed; the result is a new object.
 // Row O4a: the cascade kind. Its block (min_patients, max_length 1 to 10, window_days, max_patterns, min_cell, q_max) holds demo values; min_gap_days and max_gap_days are optional with no demo value: leaving them out means any later step, giving one lists it in changed. prefixSpan and cascadeTree (miner-cascade.js) read these names. min_patients and min_cell are never under 5 (refused, not raised).
+// Row O5b: the cascade block also holds `mode` (PD-22): 'conditions' (Condition to Condition), 'observations' (Observation to Observation) or 'mixed' (both, the demo value); anything else is refused. It is a scope, not a threshold, but it is stored with the run and a mode other than mixed is listed in `changed` (the demo-value banner).
+// runCascade gives source.sequences({ ..., resources: modeResources(mode) }) (miner-cascade.js, row O5a) and shows the mode in its result. A block without a mode reads as 'mixed'; a bad mode is refused. Mixed means Condition and Observation only: other resource types are not in a cascade in v1.
 // A kind with no runner is refused by runDiscovery (BAD_RUN), never run as an empty group. Every kind has one since row O4e (the cascade group).
 // Row O4b: runCascade(source, params, opts) is the mining step of the cascade kind. source: { sequences(o) => the buildSequences result (miner-cascade.js: { ok, status, stopped, reasons, n, sequences, n_sequences, ... }) } (the caller binds batch and the owner pool; o is { isCancelled, onProgress, scope, params }).
 // params: the cascade block of readRunParams. opts: { scope, mask (default true), isCancelled(), onProgress(done, total) }. Steps: sequences, prefixSpan (min_patients, max_length, gaps), cascadeTree (max_patterns), the cell rule (PD-10: a cascade with fewer than min_cell patients is insufficient_data and not tested), the count of tests.
@@ -90,7 +92,8 @@ const SPEC = {
   cascade: {
     min_patients: [whole(MIN_CELL), `a whole number, ${MIN_CELL} or more`, 20], max_length: [whole(1, 10), 'a whole number from 1 to 10', 4], window_days: [whole(1), 'a whole number, 1 or more', 365],
     min_gap_days: [whole(0), 'a whole number, 0 or more (optional, no demo value)', undefined], max_gap_days: [whole(0), 'a whole number, 0 or more (optional, no demo value)', undefined],
-    max_patterns: [whole(1, 5000), 'a whole number from 1 to 5000', 500], min_cell: [whole(MIN_CELL), `a whole number, ${MIN_CELL} or more`, 5], q_max: [range(0, 1, true, false), 'above 0 and at most 1', 0.05]
+    max_patterns: [whole(1, 5000), 'a whole number from 1 to 5000', 500], min_cell: [whole(MIN_CELL), `a whole number, ${MIN_CELL} or more`, 5], q_max: [range(0, 1, true, false), 'above 0 and at most 1', 0.05],
+    mode: [(x) => x === 'conditions' || x === 'observations' || x === 'mixed', "'conditions', 'observations' or 'mixed'", 'mixed']
   },
   outlier: {
     kind: [(x) => x === 'value' || x === 'interval', "'value' or 'interval' (no demo value)", undefined], unit: [text, 'the unit, as text (no demo value)', undefined], z_min: [range(0, Infinity, true, true), 'above 0', 3.5],
@@ -247,10 +250,11 @@ async function runCascade(source, params, opts) {
   const mask = o.mask !== false, cancelled = () => typeof o.isCancelled === 'function' && o.isCancelled();
   const stop = () => { const e = new Error('run cancelled'); e.code = 'cancelled'; throw e; };
   if (cancelled()) stop();
-  const seq = await source.sequences({ isCancelled: o.isCancelled, onProgress: typeof o.onProgress === 'function' ? (x) => o.onProgress(x.done, x.total) : undefined, scope: o.scope, params });
+  const mode = params.mode === undefined ? 'mixed' : params.mode, resources = M.modeResources(mode);   // a bad mode is refused here, before any read
+  const seq = await source.sequences({ isCancelled: o.isCancelled, onProgress: typeof o.onProgress === 'function' ? (x) => o.onProgress(x.done, x.total) : undefined, scope: o.scope, params, resources });
   if (!isObj(seq)) bad('source.sequences must return the buildSequences result');
   if (seq.stopped || cancelled()) stop();
-  const base = { kind: 'cascade', items: [], tests: 0, untested: 0, tree: null, candidates: { patterns: 0, cascades: 0, truncated: false }, status: null, reasons: [] };
+  const base = { kind: 'cascade', mode, items: [], tests: 0, untested: 0, tree: null, candidates: { patterns: 0, cascades: 0, truncated: false }, status: null, reasons: [] };
   if (!seq.ok) return { ...base, status: seq.status || 'insufficient_data', reasons: Array.isArray(seq.reasons) ? [...seq.reasons] : [] };
   const gaps = {};
   if (params.min_gap_days !== undefined) gaps.min_gap_days = params.min_gap_days;
