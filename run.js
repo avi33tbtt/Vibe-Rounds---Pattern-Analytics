@@ -14,6 +14,8 @@
 // Row O4c: each cascade that passes the first cell rule (patients >= min_cell) is tested against patients without step 1: source.cascadeTable({ pattern, steps: [{ system, code }], window_days, min_gap_days?, max_gap_days? }, { isCancelled }) gives a cascade-test.js result (the patient rows with ids stay inside this function; only cascade-strength.js strength of it is kept).
 // A cascade whose complete count a (step 1 and the last step within the window) is under min_cell, or that has no measures, is insufficient_data and not tested. tests = the cascades with a p value: the m for BH (adjustRun, FDR) and for finishRun. q is BH over exactly those p values (Fisher exact), worked out on the true counts first.
 // status: supported when q <= q_max and the odds ratio interval is above 1; else unsupported, with reasons. With mask on, an item whose table has a hidden cell shows no measures and no q (they would give the count back); its status is still the true one, as in runSequence. Each item adds table, left_out, measures, limitations (strength) beside the crude numbers; strata come in O4d.
+// Row O4d: each tested cascade also gets its strata beside the crude result: source.cascadeStrata(hypothesis, { isCancelled, mask }) gives a cascade-strata.js stratify result (the same hypothesis as cascadeTable; age band, sex, encounters, observation length, each with the same crude table). Kept per item: crude_direction, strata, strata_disagreement, disagreeing (the dimension and stratum that point the other way from the crude result), strata_note, reverse_order, strata_limitations.
+// A source that returns an unmasked small count with the mask on is refused (PD-10). No adjusted model (PD-33); a disagreeing stratum is a warning that the crude association may come from age, sex, visits or follow-up length, not a verdict. Strata are not part of the test count or of q.
 // onProgress(done, total): first the sequence phase of the source (done, total as buildSequences counts them), then one step per tested cascade.
 // Not ok from the source (too few patients) gives no items and the status insufficient_data; a stop or a cancel throws code 'cancelled', nothing partial. The sequences stay inside this function: the result has counts and element names only, never a patient id or a step time. With mask false (owner) the exact counts are added.
 // Row C11c: the run record in pa_run (run-schema.js). startRun(db, run, opts) inserts the row when a run starts, finishRun(db, id, nTests) sets n_tests and finished_at once, getRun(db, id) reads it back.
@@ -226,9 +228,21 @@ async function runSequence(source, params, opts) {
   return { kind: 'sequence', items, tests: adj.tests, untested: adj.untested, candidates: totals };
 }
 
+// What a source returns for strata (cascade-strata.js stratify) is checked before it is kept: with the mask on, no stratum count or cell under MIN_CELL may be a number (PD-10).
+function checkStrata(st, mask) {
+  if (!isObj(st) || !isObj(st.strata)) bad('source.cascadeStrata must return a stratify result');
+  if (!mask) return;
+  const leak = (x) => typeof x === 'number' && x < MIN_CELL;
+  for (const list of Object.values(st.strata)) {
+    if (!Array.isArray(list)) bad('source.cascadeStrata must return a stratify result');
+    for (const x of list) if (!isObj(x) || leak(x.patients) || Object.values(x.table || {}).some(leak)) bad('source.cascadeStrata returned a small count that is not masked (PD-10)');
+  }
+  if (st.reverse_order && leak(st.reverse_order.complete)) bad('source.cascadeStrata returned a small count that is not masked (PD-10)');
+}
+
 async function runCascade(source, params, opts) {
   const M = require('./miner-cascade'), { hide } = require('./cascade-strength'), o = isObj(opts) ? opts : {};
-  if (!isObj(source) || typeof source.sequences !== 'function') bad('source needs sequences(options)');
+  if (!isObj(source) || typeof source.sequences !== 'function' || typeof source.cascadeTable !== 'function' || typeof source.cascadeStrata !== 'function') bad('source needs sequences(options), cascadeTable(hypothesis, options) and cascadeStrata(hypothesis, options)');
   if (!isObj(params)) bad('params must be the cascade block of readRunParams');
   const mask = o.mask !== false, cancelled = () => typeof o.isCancelled === 'function' && o.isCancelled();
   const stop = () => { const e = new Error('run cancelled'); e.code = 'cancelled'; throw e; };
@@ -260,13 +274,22 @@ async function runCascade(source, params, opts) {
     if (mask === false) it.counts = { patients: n.patients };
     if (!it.rule.ok) { raw.push({ pair: it.id, rule: { ok: false, reasons: it.reasons }, stats: null }); continue; }
     if (cancelled()) stop();
-    const run = await source.cascadeTable({ pattern: [...n.pattern], steps: n.pattern.map(parse), window_days: params.window_days, ...gaps }, { isCancelled: o.isCancelled });
+    const hyp = { pattern: [...n.pattern], steps: n.pattern.map(parse), window_days: params.window_days, ...gaps };
+    const run = await source.cascadeTable(hyp, { isCancelled: o.isCancelled });
     if (!isObj(run) || !Array.isArray(run.patients)) bad('source.cascadeTable must return a cascade-test result');
     const exact = CS.strength(run, { mask: false }), view = CS.strength(run, { mask });
     const usable = exact.table.a >= params.min_cell && exact.measures !== null;
     if (!usable) { it.rule = { ok: false, min_cell: params.min_cell }; it.status = 'insufficient_data'; it.reasons = ['fewer than min_cell complete patients in the window']; }
     it.table = view.table; it.left_out = view.left_out; it.measures = view.measures; it.limitations = view.limitations;
     c.exact = exact;
+    if (usable) {
+      if (cancelled()) stop();
+      const st = await source.cascadeStrata(hyp, { isCancelled: o.isCancelled, mask });
+      checkStrata(st, mask);
+      it.crude_direction = st.crude_direction; it.strata = st.strata; it.strata_disagreement = !!st.disagreement; it.strata_note = st.disagreement_note || null;
+      it.disagreeing = Object.entries(st.strata).flatMap(([dimension, list]) => list.filter((x) => x.disagrees === true).map((x) => ({ dimension, stratum: x.stratum })));
+      it.reverse_order = st.reverse_order || null; it.strata_limitations = Array.isArray(st.limitations) ? [...st.limitations] : [];
+    }
     raw.push(usable ? { pair: it.id, rule: { ok: true }, stats: { p: exact.measures.fisher_p } } : { pair: it.id, rule: { ok: false, reasons: it.reasons }, stats: null });
     tabled += 1;
     if (typeof o.onProgress === 'function') o.onProgress(tabled, todo.length);

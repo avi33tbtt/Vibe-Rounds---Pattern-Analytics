@@ -228,3 +228,4 @@
 | 2026-12-19 | O1b | pushed direct | O1b: SQL counts of the six outcomes of one pair (miner-seq.js), 6 tests, checked on PostgreSQL against followOutcome in 6 windows. Next: O2 (M, split first). |
 | 2026-12-19 | O2a | pushed direct | O2a: miner-cascade.js episodeSequence (episodes into ordered steps, same-time set, undated and coarse counted), 9 tests. Next: O2b. |
 | 2026-12-19 | O2b | pushed direct | O2b: miner-cascade.js distinct patients per element per bucket (SQL) and keepFrequent (min cell 5, support, eligibility), 6 tests, PG-checked over 4 buckets. Next: O2c. |
+| 2026-12-19 | O2c | pushed direct | O2c: miner-cascade.js sequenceRowsQuery (kept elements, one bucket) and rowsByPatient (ids dropped), 6 tests, PG-checked over 4 buckets. Next: O2d. |

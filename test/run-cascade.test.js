@@ -5,6 +5,10 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { readRunParams, runCascade } = require('../run');
 const { fisherExact, bhFdr } = require('../stats');
+const fs = require('fs');
+const path = require('path');
+const Sa = require('../cascade-strata');
+const CT = require('../cascade-test');
 
 const P = (over) => readRunParams(['cascade'], { cascade: { min_patients: 5, ...over } }).params.cascade;
 const D = (n) => `2020-01-${String(n).padStart(2, '0')}`;
@@ -26,11 +30,13 @@ const tableRun = (n, { a, b, c, d }) => {
   return { patients: rows };
 };
 const STRONG = { a: 30, b: 10, c: 8, d: 100 };
-const src = (sequences, extra, cells = () => STRONG) => ({
+const NO_STRATA = (h, o) => ({ crude_direction: 'positive', strata: { age_band: [{ stratum: '18 to 44', patients: o.mask ? '<5' : 3, table: { a: '<5', b: '<5', c: '<5', d: '<5' }, measures: null, direction: null, assessable: false, disagrees: null }] }, disagreement: false, disagreement_note: null, reverse_order: { steps: [...h.pattern].reverse(), complete: '<5' }, limitations: ['Strata are crude.'] });
+const src = (sequences, extra, cells = () => STRONG, strata = NO_STRATA) => ({
   sequences: async (o) => { src.last = o; return { ok: true, status: null, stopped: false, reasons: [], n: sequences.length, sequences, n_sequences: sequences.length, ...extra }; },
-  cascadeTable: async (h, o) => { src.tables.push({ h, o }); return tableRun(h.steps.length, cells(h.pattern.join('>'))); }
+  cascadeTable: async (h, o) => { src.tables.push({ h, o }); return tableRun(h.steps.length, cells(h.pattern.join('>'))); },
+  cascadeStrata: async (h, o) => { src.stratified.push({ h, o }); return strata(h, o); }
 });
-src.tables = [];
+src.tables = []; src.stratified = [];
 const find = (r, pt) => r.items.find((i) => i.pattern.join('>') === pt);
 
 test('planted: obesity, then HTN, then CKD is the one cascade; noise and the lone flu are not chained', async () => {
@@ -83,22 +89,25 @@ test('max_patterns caps the tree and says so', async () => {
   assert.ok(r.tree.nodes.every((n) => n.parent === null || r.tree.nodes.some((o) => o.id === n.parent)));
 });
 
+const STUBS = { cascadeTable: async () => ({ patients: [] }), cascadeStrata: async () => ({ strata: {} }) };
+
 test('not ok from the source (too few patients): no items, insufficient_data, nothing tested', async () => {
-  const r = await runCascade({ sequences: async () => ({ ok: false, status: 'insufficient_data', reasons: ['too few patients'], sequences: [] }) }, P());
+  const r = await runCascade({ ...STUBS, sequences: async () => ({ ok: false, status: 'insufficient_data', reasons: ['too few patients'], sequences: [] }) }, P());
   assert.deepStrictEqual([r.items, r.tests, r.status, r.reasons, r.tree], [[], 0, 'insufficient_data', ['too few patients'], null]);
 });
 
 test('cancel: before, from the source (stopped), or after the source gives code cancelled and nothing', async () => {
   await assert.rejects(runCascade(src(planted()), P(), { isCancelled: () => true }), { code: 'cancelled' });
-  await assert.rejects(runCascade({ sequences: async () => ({ ok: false, stopped: true, status: 'stopped' }) }, P()), { code: 'cancelled' });
+  await assert.rejects(runCascade({ ...STUBS, sequences: async () => ({ ok: false, stopped: true, status: 'stopped' }) }, P()), { code: 'cancelled' });
   let calls = 0;
   await assert.rejects(runCascade(src(planted()), P(), { isCancelled: () => ++calls > 1 }), { code: 'cancelled' });
 });
 
 test('bad input is refused', async () => {
   await assert.rejects(runCascade({}, P()), /sequences\(options\)/);
+  await assert.rejects(runCascade({ sequences: async () => ({}), cascadeTable: async () => ({}) }, P()), /cascadeStrata/);
   await assert.rejects(runCascade(src([]), 'x'), /cascade block/);
-  await assert.rejects(runCascade({ sequences: async () => 'x' }, P()), /buildSequences/);
+  await assert.rejects(runCascade({ ...STUBS, sequences: async () => 'x' }, P()), /buildSequences/);
 });
 
 // ---- O4c: crude table, FDR, status ----
@@ -147,4 +156,70 @@ test('cancel between cascades gives code cancelled; a bad table is refused', asy
   let n = 0;
   await assert.rejects(runCascade(src(GROUPS3(), undefined, (k) => CELLS[k]), P(), { isCancelled: () => { n += 1; return n > 4; } }), { code: 'cancelled' });
   await assert.rejects(runCascade({ ...src(planted()), cascadeTable: async () => ({}) }, P()), /cascade-test result/);
+});
+
+// ---- O4d: strata ----
+const SNOMED = 'http://snomed.info/sct', CAT = `${SNOMED}|CAT`, OA = `${SNOMED}|OA`;
+const X = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'flagship', 'expected.json'), 'utf8'));
+function confounded() {   // the planted age-only link of the flagship fixture: crude odds ratio 2, none inside the age bands (cascade-strata tests use the same numbers)
+  const f = X.A.age_only_cataract_oa, events = [], patients = [];
+  let n = 0;
+  const add = (birth, tbl) => {
+    for (const [k, count] of Object.entries({ both: tbl.a_and_b, a: tbl.a_only, b: tbl.b_only, none: tbl.neither })) {
+      for (let i = 0; i < count; i++) {
+        const id = `pt${++n}`;
+        patients.push({ id, birth, gender: n % 2 ? 'female' : 'male' });
+        if (k === 'both' || k === 'a') events.push({ patient: id, resource: 'Condition', system: SNOMED, code: 'CAT', t: '2020-01-01', t_precision: 'day', value_num: null, unit: null, status: 'active' });
+        if (k === 'both' || k === 'b') events.push({ patient: id, resource: 'Condition', system: SNOMED, code: 'OA', t: k === 'both' ? '2020-01-11' : '2020-01-01', t_precision: 'day', value_num: null, unit: null, status: 'active' });
+        events.push({ patient: id, resource: 'Encounter', system: null, code: null, t: '2024-01-01', t_precision: 'day', value_num: null, unit: null, status: 'finished' });
+      }
+    }
+  };
+  add('1950-01-01', f.old); add('1990-01-01', f.young);
+  return { events, patients };
+}
+const realSource = () => {
+  const { events, patients } = confounded();
+  const hypOf = (h) => ({ steps: h.steps, window: h.window_days });   // the source maps the run's hypothesis to the one of cascade-def.js
+  return {
+    sequences: async () => ({ ok: true, stopped: false, reasons: [], n: 200, n_sequences: 200, sequences: rep(40, () => [St(1, CAT), St(11, OA)]) }),
+    cascadeTable: async (h) => CT.runCascade(events, patients, hypOf(h)),
+    cascadeStrata: async (h, o) => Sa.stratify(events, patients, hypOf(h), { mask: o.mask })
+  };
+};
+
+test('O4d with the real strata: the crude cascade is supported, but the age strata point the other way and say so', async () => {
+  const r = await runCascade(realSource(), P(), { mask: false });
+  const it = r.items[0];
+  assert.deepStrictEqual(it.pattern, [CAT, OA]);
+  assert.deepStrictEqual([it.crude_direction, it.strata_disagreement, it.disagreeing.some((d) => d.dimension === 'age_band' && d.stratum === '65 and over')], ['positive', true, true]);
+  assert.match(it.strata_note, /other way/);
+  assert.ok(it.strata.sex.length >= 1 && it.strata.encounters.length >= 1 && it.strata.observation.length >= 1);
+  assert.deepStrictEqual([it.reverse_order.steps.length, it.strata_limitations.length > 0], [2, true]);
+  assert.strictEqual(r.tests, 1);   // strata do not change the test count or q
+});
+
+test('O4d masked: the young stratum is withheld and cannot be assessed; the old one still shows the disagreement; no patient id travels', async () => {
+  const r = await runCascade(realSource(), P());
+  const it = r.items[0], young = it.strata.age_band.find((x) => x.stratum === '18 to 44'), old = it.strata.age_band.find((x) => x.stratum === '65 and over');
+  assert.deepStrictEqual([young.table.a, young.measures, young.assessable, young.disagrees, old.disagrees, it.strata_disagreement], ['<5', null, false, null, true, true]);
+  assert.ok(!JSON.stringify(r).includes('"pt1"'));
+});
+
+test('O4d: strata are asked for the tested cascades only, with the same hypothesis and the run mask', async () => {
+  src.stratified.length = 0;
+  await runCascade(src(GROUPS3(), undefined, (k) => CELLS[k]), P({ window_days: 200 }), { mask: true });
+  assert.strictEqual(src.stratified.length, 2);   // S|e>S|f has a under 5 in its table: not tested, no strata
+  assert.deepStrictEqual([src.stratified[0].h.window_days, src.stratified[0].h.pattern, src.stratified[0].o.mask], [200, ['S|a', 'S|b'], true]);
+  const r = await runCascade(src(GROUPS3(), undefined, (k) => CELLS[k]), P(), { mask: false });
+  assert.strictEqual(r.items.find((i) => i.pattern.join('>') === 'S|e>S|f').strata, undefined);
+});
+
+test('O4d: an unmasked small count from the source is refused when the mask is on (PD-10); fine for the owner', async () => {
+  const leaky = (h) => ({ ...NO_STRATA(h, { mask: false }) });   // a source that ignored the mask: patients 3, cells numbers
+  const leakyTable = () => { const r = NO_STRATA({ pattern: ['x', 'y'] }, { mask: false }); r.strata.age_band[0].table = { a: 3, b: 2, c: 1, d: 0 }; return r; };
+  await assert.rejects(runCascade(src(planted(), undefined, undefined, leaky), P()), /not masked/);
+  await assert.rejects(runCascade(src(planted(), undefined, undefined, () => leakyTable()), P()), /not masked/);
+  await assert.doesNotReject(runCascade(src(planted(), undefined, undefined, leaky), P(), { mask: false }));
+  await assert.rejects(runCascade(src(planted(), undefined, undefined, () => ({})), P()), /stratify result/);
 });
