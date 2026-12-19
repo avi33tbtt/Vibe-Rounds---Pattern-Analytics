@@ -489,6 +489,54 @@ test('R2b: no tree, no graph; a new run clears it; a tree with no edge says so; 
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
 });
 
+// ---- Row R2c: click or Enter on a node or an edge shows its figures beside the graph ----
+const detailText = (p) => p.$('dc-graph-detail').textContent.replace(/\s+/g, ' ');
+const shapeOf = (p, tag, i) => gparts(p).all.filter((n) => n.tag === tag)[i];
+test('R2c: every circle and line is keyboard reachable (tabindex 0, role button, a label); the detail area is a live region that starts with a hint', async () => {
+  const { p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree: GTREE } });
+  const g = gparts(p);
+  [...g.circles, ...g.lines].forEach((n) => { assert.strictEqual(n.attrs.tabindex, '0'); assert.strictEqual(n.attrs.role, 'button'); assert.match(n.attrs['aria-label'], /Press Enter/); assert.ok(n.on.click && n.on.keydown); });
+  const d = p.$('dc-graph-detail'); assert.strictEqual(d.attrs['aria-live'], 'polite'); assert.strictEqual(d.attrs.role, 'region');
+  assert.match(detailText(p), /Click a circle or a line, or focus it and press Enter/);
+});
+test('R2c: a click on a tested node shows patients, share of the parent, status, q and the table (by hand: 60 of 100 = 60%)', async () => {
+  const { p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree: GTREE } });
+  const node2 = shapeOf(p, 'circle', 1);   // pattern dm2 then ins, patients 60
+  node2.on.click();
+  const t = detailText(p);
+  assert.match(t, /Diabetes \(dm2\) then Insulin \(ins\)/); assert.match(t, /Patients: 60/); assert.match(t, /Share of the parent pattern: 60 of 100 patients \(60%\)/);
+  assert.match(t, /Test status: supported/); assert.match(t, /q \(adjusted p\): 0\.002/);
+  assert.match(t, /Step 1 recorded and the last step followed in the window 30/); assert.match(t, /No step 1, last step not recorded 50/);
+  assert.match(t, /never a cause/); assert.strictEqual(node2.attrs['aria-current'], 'true');
+});
+test('R2c: Enter and Space on an edge show its figures; Tab-only keys do nothing; the chosen mark moves', async () => {
+  const { p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree: GTREE } });
+  const e = shapeOf(p, 'line', 0), e2 = shapeOf(p, 'line', 2); let prevented = 0;
+  e.on.keydown({ key: 'Tab', preventDefault() { prevented++; } }); assert.match(detailText(p), /Click a circle/);
+  e.on.keydown({ key: 'Enter', preventDefault() { prevented++; } });
+  let t = detailText(p); assert.match(t, /goes on to Insulin \(ins\)/); assert.match(t, /Patients in the first pattern: 100/); assert.match(t, /Patients who go on: 60/); assert.match(t, /Share: 60%/); assert.match(t, /Test status: supported/);
+  e2.on.keydown({ key: ' ', preventDefault() { prevented++; } });
+  t = detailText(p); assert.match(t, /Patients in the first pattern: 60/); assert.match(t, /Share: 50%/); assert.match(t, /no test result in this run/);
+  assert.strictEqual(prevented, 2); assert.strictEqual(e2.attrs['aria-current'], 'true'); assert.notStrictEqual(e.attrs['aria-current'], 'true');
+});
+test('R2c: a node with no test result says so; a root has no parent share', async () => {
+  const { p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree: GTREE } });
+  shapeOf(p, 'circle', 0).on.click();
+  let t = detailText(p); assert.match(t, /Patients: 100/); assert.match(t, /Share of the parent pattern: none/); assert.match(t, /no test result in this run/); assert.ok(!/Test status/.test(t));
+  shapeOf(p, 'circle', 2).on.click(); assert.match(detailText(p), /Patients: 20/);
+});
+test('R2c: hidden stays hidden in the detail: no number, no share, no zero is made up', async () => {
+  const tree = { nodes: [gn(1, null, ['dm2'], 100), gn(2, 1, ['dm2', 'ins'], '<5'), gn(3, 1, ['dm2', 'hba1c'], null)] };
+  const hid = casc({ a: '<5', b: 20, c: 10, d: 50 }, LEFT, { pattern: ['S|dm2', 'S|ins'] });
+  const { p } = await withResult({ cascade: { items: [hid], tree } });
+  shapeOf(p, 'circle', 1).on.click();
+  let t = detailText(p); assert.match(t, /Patients: hidden \(under 5\)/); assert.match(t, /Share of the parent pattern: hidden \(a group is under 5\)/); assert.match(t, /Step 1 recorded and the last step followed in the window <5/);
+  assert.ok(!/\d+%|\b0 of|of 0/.test(t));
+  shapeOf(p, 'line', 1).on.keydown({ key: 'Enter' });
+  t = detailText(p); assert.match(t, /Patients who go on: hidden \(under 5\)/); assert.match(t, /Share: hidden/); assert.ok(!/\d+%/.test(t));
+  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
+});
+
 // Example runs: made from the batch's own elements and lab units.
 const exBlock = html.slice(html.indexOf('/* BEGIN:discover-examples */'), html.indexOf('/* END:discover-examples */'));
 const discoverExamples = vm.runInNewContext(`(function () {\n${exBlock}\nreturn discoverExamples; })()`);

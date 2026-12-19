@@ -2136,11 +2136,12 @@ window.ElementData = (function () {
   function nodeName(g) { return g.pattern.length ? g.pattern.map(stepName).join(' then ') : 'pattern ' + g.id; }
   function nodeRadius(g, max) { return 8 + (g.patients !== null && max > 0 ? 20 * Math.sqrt(g.patients / max) : 0); }
   function edgeWidth(e) { return 1 + (e.strength === null ? 0 : 7 * Math.min(1, e.strength)); }
-  function drawGraph(tree) {
+  function drawGraph(tree, items) {
     var box = $('dc-graph'); box.textContent = '';
     var g = graphOf(tree);
     if (!g.nodes.length) return;
     var byId = {}; g.nodes.forEach(function (n) { byId[n.id] = n; });
+    var tested = {}; (Array.isArray(items) ? items : []).forEach(function (x) { if (x && Array.isArray(x.pattern)) tested[x.pattern.join('\n')] = x; });   // R2c: the tested cascades of this run, found by their steps
     var anyHidden = g.nodes.some(function (n) { return n.hidden; }) || g.edges.some(function (e) { return e.strength === null; });
     var sec = el('section'); sec.id = 'dc-graph-card'; sec.appendChild(el('h3', 'Cascade graph'));
     sec.appendChild(el('p', 'Each circle is a pattern of steps; its size is the number of patients. A line goes from a pattern to the same pattern with one more step; its width is the share of the first pattern\'s patients who go on to that step, and the arrow shows the order. It shows order and counts only, never a cause.'));
@@ -2153,13 +2154,51 @@ window.ElementData = (function () {
     g.edges.forEach(function (e) {
       var a = pos[e.from], b = pos[e.to], line = svgEl('line', { x1: a.x + a.r, y1: a.y, x2: b.x - b.r - 4, y2: b.y, stroke: 'currentColor', 'stroke-width': edgeWidth(e), 'marker-end': 'url(#dc-arrow)', 'stroke-dasharray': e.strength === null ? '4 3' : 'none', 'class': 'dc-edge' });
       var t = svgEl('title'); t.textContent = nodeName(byId[e.from]) + ' then ' + stepName(byId[e.to].pattern[byId[e.to].pattern.length - 1]) + ': ' + edgeText(e, byId); line.appendChild(t); svg.appendChild(line);
+      pickable(line, 'Link: ' + t.textContent, function () { showEdge(e); });
     });
     g.nodes.forEach(function (n) {
       var p = pos[n.id], c = svgEl('circle', { cx: p.x, cy: p.y, r: p.r, fill: 'currentColor', 'fill-opacity': n.hidden ? 0.25 : 0.6, stroke: 'currentColor', 'class': 'dc-node' });
       var t = svgEl('title'); t.textContent = nodeName(n) + ': ' + (n.hidden ? 'patients hidden (under 5)' : n.patients + ' patients'); c.appendChild(t); svg.appendChild(c);
+      pickable(c, 'Pattern: ' + t.textContent, function () { showNode(n); });
       var tx = svgEl('text', { x: p.x + p.r + 6, y: p.y + 4, 'font-size': 12, fill: 'currentColor' }); tx.textContent = stepName(n.pattern[n.pattern.length - 1] || n.id); svg.appendChild(tx);
     });
-    var wrap = el('div'); wrap.style.overflowX = 'auto'; wrap.appendChild(svg); sec.appendChild(wrap);
+    var wrap = el('div'); wrap.style.overflowX = 'auto'; wrap.style.flex = '1 1 360px'; wrap.appendChild(svg);
+    var detail = el('div'); detail.id = 'dc-graph-detail'; detail.setAttribute('role', 'region'); detail.setAttribute('aria-label', 'Figures of the selected pattern or link'); detail.setAttribute('aria-live', 'polite'); detail.style.flex = '1 1 260px';
+    detail.appendChild(el('p', 'Click a circle or a line, or focus it and press Enter, to see its figures here.'));
+    var both = el('div'); both.style.display = 'flex'; both.style.flexWrap = 'wrap'; both.style.gap = '1rem'; both.appendChild(wrap); both.appendChild(detail); sec.appendChild(both);
+    var chosen = null;
+    function pickable(shape, name, act) {   // R2c: a click, or Enter or Space on the focused shape, shows its figures; the chosen one is marked with aria-current
+      shape.setAttribute('tabindex', '0'); shape.setAttribute('role', 'button'); shape.setAttribute('aria-label', name + '. Press Enter for its figures.'); shape.setAttribute('style', 'cursor:pointer');
+      function go() { if (chosen) chosen.removeAttribute ? chosen.removeAttribute('aria-current') : chosen.setAttribute('aria-current', 'false'); chosen = shape; shape.setAttribute('aria-current', 'true'); act(); }
+      shape.addEventListener('click', go);
+      shape.addEventListener('keydown', function (ev) { if (ev.key === 'Enter' || ev.key === ' ') { if (ev.preventDefault) ev.preventDefault(); go(); } });
+    }
+    function testedOf(g2) { return tested[g2.pattern.join('\n')] || null; }
+    function figures(title, lines, x) {
+      detail.textContent = ''; detail.appendChild(el('h4', title));
+      lines.forEach(function (l) { row(detail, l[0], l[1]); });
+      if (x) {
+        row(detail, 'Test status', String(x.status || 'not tested')); row(detail, 'q (adjusted p)', qText(typeof x.q === 'number' ? x.q : null));
+        var t = x.table || (x.rule && (x.rule.table || x.rule.cells));
+        if (t && typeof t === 'object') {
+          var tb = el('table'), hd = el('thead'), hr = el('tr'), bd = el('tbody');
+          ['Group', 'Patients'].forEach(function (c) { hr.appendChild(el('th', c)); }); hd.appendChild(hr);
+          OUTCOMES.forEach(function (o) { var q = el('tr'); q.appendChild(el('td', o[1])); q.appendChild(el('td', shown(t[o[0]]))); bd.appendChild(q); });
+          tb.appendChild(hd); tb.appendChild(bd); detail.appendChild(tb);
+        }
+      } else detail.appendChild(el('p', 'This pattern has no test result in this run (it was not mined as a cascade, or its result is not in the list).'));
+      detail.appendChild(el('p', 'Order and counts only, never a cause.'));
+    }
+    function parentOf(g2) { for (var i = 0; i < g.edges.length; i++) if (g.edges[i].to === g2.id) return g.edges[i]; return null; }
+    function showNode(n) {
+      var pe = parentOf(n);
+      figures(nodeName(n), [['Patients', n.hidden ? 'hidden (under 5)' : String(n.patients)], ['Steps', String(n.length)],
+        ['Share of the parent pattern', !pe ? 'none: this pattern has no parent in the graph' : (pe.strength === null ? 'hidden (a group is under 5)' : n.patients + ' of ' + byId[pe.from].patients + ' patients (' + Math.round(pe.strength * 100) + '%)')]], testedOf(n));
+    }
+    function showEdge(e) {
+      var a = byId[e.from], b = byId[e.to];
+      figures(nodeName(a) + ' goes on to ' + stepName(b.pattern[b.pattern.length - 1]), [['Patients in the first pattern', a.hidden ? 'hidden (under 5)' : String(a.patients)], ['Patients who go on', b.hidden ? 'hidden (under 5)' : String(b.patients)], ['Share', e.strength === null ? 'hidden (a group is under 5)' : Math.round(e.strength * 100) + '%']], testedOf(b));
+    }
     sec.appendChild(el('h4', 'The same graph as a list'));
     var ul = el('ul'); ul.id = 'dc-graph-list';
     g.edges.forEach(function (e) { ul.appendChild(el('li', nodeName(byId[e.from]) + ' goes on to ' + stepName(byId[e.to].pattern[byId[e.to].pattern.length - 1]) + ': ' + edgeText(e, byId))); });
@@ -2410,7 +2449,7 @@ window.ElementData = (function () {
   }
   function showCandidates(r) {
     var box = $('dc-cands'); box.textContent = ''; $('dc-evidence').textContent = '';
-    drawGraph(r && r.results && r.results.cascade ? r.results.cascade.tree : null);
+    drawGraph(r && r.results && r.results.cascade ? r.results.cascade.tree : null, r && r.results && r.results.cascade ? r.results.cascade.items : null);
     var groups = groupsOf(r), everyone = [];
     groups.forEach(function (pair) { pair[1].forEach(function (c) { c.kind = pair[0]; everyone.push(c); }); });
     saveAllBox(box, everyone);
