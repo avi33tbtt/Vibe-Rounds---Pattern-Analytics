@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | Q3 | pushed direct | Tracker only: Q3 split into Q3a (comparable group), Q3b (trajectory difference), Q3c (patient-scope result and mask). Next: Q3a. |
 | 2026-12-19 | Q2 | pushed direct | Q2: miner-patient.js patientRareCombinations and rapidLabChange (patient scope, never a population finding, masked counts), selftest, 6 tests. Next: Q3 (M, split first). |
 | 2026-12-19 | Q1 | pushed direct | Q1: miner-unexpected.js stratumOf, stratifiedExpected (within age and sex strata, crude baseline), rankUnexpectedStrata (evidence tier, novelty, explained list, mask), 8 tests. Next: Q2. |
 | 2026-12-19 | P3 | pushed direct | P3: miner-recur.js patternRepeats (separate occurrences of an ordered pattern in one patient) and sequenceRepeatSupport (cell rule, mask), planted test, 5 tests. Next: Q1. |
