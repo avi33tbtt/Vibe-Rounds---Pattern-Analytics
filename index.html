@@ -1723,6 +1723,40 @@ window.ElementData = (function () {
     return { raw: x, label: label, status: x.status || (x.masked !== undefined || x.residual !== undefined ? 'needs investigation' : 'not tested'), q: typeof x.q === 'number' ? x.q : null, counts: countsText(t) };
   }
   function pairLabel(x, join) { return x.pair ? nameOf(x.pair.a) + join + nameOf(x.pair.b) : nameOf(x.anchor) + join + nameOf(x.lab || x.event); }
+  // Row R2a: graphOf(tree) is the model of the cascade graph (plan CS5 view 2), pure: no page, no drawing. tree is the masked tree of a cascade run: nodes { id, parent, pattern, length, patients (a number, or "<5" or null when hidden) }.
+  // A node is a pattern of steps; an edge goes from a node to the node that adds one step (parent to child). Layers are the number of steps. Order inside a layer follows the parent's order, then more patients first, then id, so the picture does not jump.
+  // strength of an edge = child patients over parent patients (the share of the parent's patients that go on to the next step in this order), or null when either number is hidden: a hidden number is never turned into a size or a width.
+  // The graph says order and counts only, never a cause. Input is not changed. Bad input gives an empty graph.
+  /* BEGIN:cascade-graph */
+  function graphOf(tree) {
+    var empty = { layers: [], nodes: [], edges: [], max_patients: 0 };
+    if (!tree || !Array.isArray(tree.nodes)) return empty;
+    var byId = {}, ok = [];
+    tree.nodes.forEach(function (n) {
+      if (!n || n.id === undefined || n.id === null || byId[n.id] !== undefined || !Number.isInteger(n.length) || n.length < 1) return;
+      var hidden = typeof n.patients !== 'number' || !isFinite(n.patients) || n.patients < 0;
+      var g = { id: n.id, parent: n.parent === undefined ? null : n.parent, pattern: Array.isArray(n.pattern) ? n.pattern.slice() : [], length: n.length, patients: hidden ? null : n.patients, hidden: hidden, layer: n.length - 1, row: 0 };
+      byId[n.id] = g; ok.push(g);
+    });
+    var rank = {}, layers = [];
+    ok.forEach(function (g) { while (layers.length <= g.layer) layers.push([]); layers[g.layer].push(g); });
+    layers.forEach(function (list, li) {
+      list.sort(function (a, b) {
+        var pa = li && byId[a.parent] ? rank[a.parent] : -1, pb = li && byId[b.parent] ? rank[b.parent] : -1;
+        return (pa - pb) || ((b.patients === null ? -1 : b.patients) - (a.patients === null ? -1 : a.patients)) || (String(a.id) < String(b.id) ? -1 : String(a.id) > String(b.id) ? 1 : 0);
+      });
+      list.forEach(function (g, i) { g.row = i; rank[g.id] = li * 1e6 + i; });
+    });
+    var edges = [];
+    ok.forEach(function (g) {
+      var p = g.parent !== null ? byId[g.parent] : null;
+      if (!p || p.layer !== g.layer - 1) return;
+      edges.push({ from: p.id, to: g.id, strength: p.patients !== null && g.patients !== null && p.patients > 0 ? g.patients / p.patients : null });
+    });
+    var max = ok.reduce(function (m, g) { return g.patients !== null && g.patients > m ? g.patients : m; }, 0);
+    return { layers: layers.map(function (l) { return l.map(function (g) { return g.id; }); }), nodes: layers.reduce(function (a, l) { return a.concat(l); }, []), edges: edges, max_patients: max };
+  }
+  /* END:cascade-graph */
   function groupsOf(r) {
     var g = [], res = r && r.results ? r.results : {};
     if (res.association) g.push(['association', res.association.items.map(function (x) { return candidate(pairLabel(x, ' with '), x); })]);
