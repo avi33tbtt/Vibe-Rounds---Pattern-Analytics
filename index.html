@@ -360,10 +360,25 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 </section>
 <!-- END:review -->
 <!-- BEGIN:revalidate -->
-<section role="tabpanel" id="panel-revalidate" aria-labelledby="tab-revalidate" hidden>
+<section role="tabpanel" id="panel-revalidate" aria-labelledby="tab-revalidate" class="imp" hidden>
 <h2>Revalidate</h2>
 <p>Recompute verified patterns on new data; history is kept.</p>
-<p class="soon">Not built yet (row G4).</p>
+<p class="hint">Each chosen pattern (its current version) is recomputed on the batch you pick and compared with its latest saved run. The new run is added next to the old one: earlier runs and earlier decisions are never changed, and the app never decides for you. Associations, not causal claims.</p>
+<label for="rl-batch">New batch</label><select id="rl-batch"></select>
+<p id="rl-status" role="status"></p>
+<h3 id="rl-pick-h">Patterns to recompute</h3>
+<label for="rl-title">Title contains</label><input type="text" id="rl-title" maxlength="200">
+<p><button type="button" id="rl-apply">Apply filter and reload</button> <span id="rl-count" role="status"></span></p>
+<div class="wide"><table aria-labelledby="rl-pick-h"><thead><tr><th>Choose</th><th>Pattern</th><th>Title</th><th>Kind</th><th>Version</th><th>Label</th></tr></thead><tbody id="rl-rows"></tbody></table></div>
+<p id="rl-hint" role="status"></p>
+<p><button type="button" id="rl-run" class="primary" disabled>Recompute chosen patterns</button></p>
+<p id="rl-run-status" role="status"></p>
+<div id="rl-progress"></div>
+<h3 id="rl-cmp-h">Comparison</h3>
+<p id="rl-done" role="status"></p>
+<div class="wide"><table aria-labelledby="rl-cmp-h"><thead><tr><th>Pattern</th><th>Result</th><th>Reasons</th><th>Earlier run (as saved)</th><th>New run (as saved)</th><th>Next step</th></tr></thead><tbody id="rl-cmp-rows"></tbody></table></div>
+<ul id="rl-skipped"></ul>
+<p id="rl-redecide" role="status"></p>
 </section>
 <!-- END:revalidate -->
 <!-- BEGIN:relationships -->
@@ -2134,6 +2149,140 @@ window.ElementData = (function () {
   $('rg-next').addEventListener('click', function () { if (offset + shownCount < total) { offset += limit(); load(); } });
   $('tab-registry').addEventListener('click', load);   // opening the tab reads the registry again
   window.registryLoad = load;
+})();
+</script>
+<script>
+// Row G4: Revalidate tab. Choose patterns (the current version of each) and one batch; POST /api/revalidate starts a job and window.watchJob (PJ4) shows the progress.
+// The comparison table puts the job's classification words beside the two saved runs of each pattern (GET /api/patterns/:id, numbers exactly as saved: a hidden number stays hidden).
+// "Re-decide" only opens the Review tab on the new run (window.ReviewEvidence); it never picks a decision. Every word from the server goes in with textContent; nothing is stored in the browser.
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var MAX = 20, chosen = {}, watcher = null, asked = 0, listed = 0;   // MAX is the limit of POST /api/revalidate
+  var CLASSES = { remains_supported: 'Remains supported', weaker: 'Weaker', unsupported: 'Unsupported', stronger_or_new_evidence: 'Stronger, or new evidence', insufficient_data: 'Insufficient data' };
+  var SKIPS = { no_version: 'this version does not exist', no_evidence: 'it has no evidence run to compare with', unsupported_definition: 'its definition cannot be recomputed yet', no_recompute: 'this kind of pattern cannot be recomputed yet', invalid: 'its saved definition cannot be read' };
+  function el(tag, text) { var e = document.createElement(tag); if (text !== undefined) e.textContent = text; return e; }
+  function words(s) { return String(s === null || s === undefined ? '' : s).replace(/[-_]+/g, ' '); }
+  function read(r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); }
+  function lt(a, b) { return a.length < b.length || (a.length === b.length && a < b); }   // whole-number ids as text
+  function plural(n, w) { return n + ' ' + w + (n === 1 ? '' : 's'); }
+  function flat(name, v, out, depth) {   // one saved number per entry; null means the server hid it
+    if (v === null) out.push(name + ' hidden');
+    else if (typeof v === 'number' || typeof v === 'string') out.push(name + ' ' + v);
+    else if (v && typeof v === 'object' && depth < 3) Object.keys(v).forEach(function (k) { flat(name ? name + '.' + k : k, v[k], out, depth + 1); });
+  }
+  function describe(e) {
+    if (!e) return 'not found';
+    var out = [], s = e.stats && typeof e.stats === 'object' ? e.stats : {};
+    Object.keys(s).forEach(function (k) { if (k !== 'limitations') flat(k, s[k], out, 0); });
+    return 'run ' + e.id + ': status ' + words(e.stat_status) + (out.length ? '; ' + out.join('; ') : '; no numbers saved');
+  }
+  function pair(p, it) {   // the new run, and the run of the same version just before it
+    var runs = p && Array.isArray(p.evidence) ? p.evidence.filter(function (e) { return e && e.version === it.version; }) : [], to = null, from = null;
+    runs.forEach(function (e) { if (String(e.id) === String(it.evidence_id)) to = e; });
+    runs.forEach(function (e) { if (to && lt(String(e.id), String(to.id)) && (!from || lt(String(from.id), String(e.id)))) from = e; });
+    return { from: from, to: to };
+  }
+  function redecide(id) {
+    var say = $('rl-redecide'); say.textContent = 'Opening ' + id + ' in Review...';
+    fetch('/api/patterns/' + encodeURIComponent(id), { credentials: 'same-origin' }).then(read).then(function (a) {
+      if (!a.ok || !a.j.success || !a.j.pattern) { say.textContent = a.j.error || 'The pattern could not be read.'; return; }
+      if (window.ReviewEvidence) window.ReviewEvidence.show(a.j.pattern);   // fills the pattern, version and latest run of the review form
+      say.textContent = ''; $('tab-review').click();
+      var d = $('rv-decision'); if (d && d.focus) d.focus();
+    }).catch(function () { say.textContent = 'The server could not be reached.'; });
+  }
+  function link(it) {
+    var a = el('a', 'Re-decide ' + it.pattern_id + ' v' + it.version); a.href = '#panel-review';
+    a.addEventListener('click', function (ev) { if (ev && ev.preventDefault) ev.preventDefault(); redecide(it.pattern_id); });
+    return a;
+  }
+  function table(res, patterns) {
+    var body = $('rl-cmp-rows'); body.textContent = '';
+    res.items.forEach(function (it, n) {
+      var p = patterns[n], r = pair(p, it), v = p && Array.isArray(p.versions) ? p.versions.filter(function (x) { return x.version === it.version; })[0] : null, tr = el('tr'), last = el('td');
+      last.appendChild(link(it));
+      [it.pattern_id + ' v' + it.version + (v && v.title ? ': ' + v.title : ''), CLASSES[it.classification] || words(it.classification), (it.reasons || []).map(words).join('; ') || 'none', describe(r.from), describe(r.to)].forEach(function (t) { tr.appendChild(el('td', t)); });
+      tr.appendChild(last); body.appendChild(tr);
+    });
+    var sk = $('rl-skipped'); sk.textContent = '';
+    res.skipped.forEach(function (s) { sk.appendChild(el('li', 'Not recomputed: ' + s.pattern_id + ' v' + s.version + ' (' + (SKIPS[s.code] || words(s.code)) + ').')); });
+  }
+  function compare(res, mine) {
+    var items = Array.isArray(res.items) ? res.items : [], skipped = Array.isArray(res.skipped) ? res.skipped : [];
+    $('rl-done').textContent = 'Done. Run ' + res.run_id + ' recomputed ' + plural(items.length, 'pattern') + ' on batch ' + res.batch + (skipped.length ? ' and left ' + skipped.length + ' out' : '') + '. Earlier runs and earlier decisions were not changed. A result that is not "Remains supported" is a reason to look again, not a decision.';
+    var fetched = items.map(function (it) {
+      return fetch('/api/patterns/' + encodeURIComponent(it.pattern_id), { credentials: 'same-origin' }).then(read).then(function (a) { return a.ok && a.j.success ? a.j.pattern : null; }).catch(function () { return null; });
+    });
+    return Promise.all(fetched).then(function (patterns) { if (mine === asked) table({ items: items, skipped: skipped }, patterns); });
+  }
+  function finished(job, mine) {
+    if (mine !== asked) return;
+    watcher = null; var say = $('rl-done');
+    if (job.state === 'done' && job.result) compare(job.result, mine);
+    else if (job.state === 'cancelled') say.textContent = 'Cancelled. Patterns already recomputed keep their saved comparison; open them in the Registry.';
+    else if (job.state === 'failed') say.textContent = 'The revalidation failed' + (job.error ? ' (' + job.error + ')' : '') + '. Patterns already recomputed keep their saved comparison. Check the batch, then run it again.';
+    else if (job.state === 'lost') say.textContent = 'The server was restarted, so the job was lost. Run it again.';
+    else if (job.state === 'missing') say.textContent = 'The server does not know this job any more. Run it again.';
+    else say.textContent = 'The job could not be read. It may still be running; wait a moment, then reload the patterns.';
+    refresh();
+  }
+  function refresh() {
+    var n = Object.keys(chosen).length, b = $('rl-batch').value;
+    $('rl-run').disabled = !!watcher || !b || n < 1 || n > MAX;
+    $('rl-hint').textContent = !b ? 'Choose a batch.' : n < 1 ? 'Choose 1 to ' + MAX + ' patterns.' : n > MAX ? 'Choose at most ' + MAX + ' patterns at a time (' + n + ' chosen).' : plural(n, 'pattern') + ' chosen.';
+  }
+  function run() {
+    var ids = Object.keys(chosen), b = $('rl-batch').value;
+    if (watcher || !b || ids.length < 1 || ids.length > MAX) return;
+    var mine = ++asked;
+    $('rl-done').textContent = ''; $('rl-cmp-rows').textContent = ''; $('rl-skipped').textContent = ''; $('rl-redecide').textContent = ''; $('rl-run-status').textContent = 'Starting...'; $('rl-run').disabled = true;
+    fetch('/api/revalidate', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch: b, patterns: ids.map(function (i) { return chosen[i]; }) }) })
+      .then(read).then(function (a) {
+        if (mine !== asked) return;
+        if (!a.ok || !a.j.success || !a.j.job_id) { $('rl-run-status').textContent = a.j.error || 'The revalidation could not be started.'; refresh(); return; }
+        $('rl-run-status').textContent = 'Running as a job. You can cancel it.';
+        watcher = window.watchJob(a.j.job_id, function (job) { finished(job, mine); }, { host: $('rl-progress'), label: 'Revalidation progress' });
+        refresh();
+      })
+      .catch(function () { if (mine !== asked) return; $('rl-run-status').textContent = 'The server could not be reached.'; refresh(); });
+  }
+  function showList(list, total) {
+    var body = $('rl-rows'), keep = {}; body.textContent = '';
+    list.forEach(function (p) {
+      var tr = el('tr'), td = el('td'), box = el('input'), ok = !!(p.lifecycle && p.lifecycle.label);   // no label means no evidence run for the current version: nothing to compare with
+      box.type = 'checkbox'; box.id = 'rl-c-' + p.id; box.disabled = !ok; box.setAttribute('aria-label', 'Choose ' + p.id);
+      if (ok && chosen[p.id]) { keep[p.id] = { pattern_id: p.id, version: p.current_version }; box.checked = true; }
+      box.addEventListener('change', function () { if (box.checked) chosen[p.id] = { pattern_id: p.id, version: p.current_version }; else delete chosen[p.id]; refresh(); });
+      td.appendChild(box); tr.appendChild(td);
+      [p.id, p.title || '', p.kind || '', 'v' + p.current_version, ok ? p.lifecycle.label : 'no evidence run'].forEach(function (t) { tr.appendChild(el('td', t)); });
+      body.appendChild(tr);
+    });
+    chosen = keep;   // a choice follows the current version of a pattern and drops one that is gone
+    $('rl-count').textContent = list.length ? 'Showing ' + list.length + ' of ' + total + ' patterns.' + (total > list.length ? ' Use the title filter to find the others.' : '') : 'No patterns found. Save a candidate as a Draft from the Discover or Test Your Cascade tab first.';
+    refresh();
+  }
+  function loadPatterns() {
+    var mine = ++listed, t = $('rl-title').value.trim();
+    $('rl-count').textContent = 'Loading...';
+    return fetch('/api/patterns?limit=200' + (t ? '&title=' + encodeURIComponent(t) : ''), { credentials: 'same-origin' }).then(read).then(function (a) {
+      if (mine !== listed) return;
+      if (!a.ok || !a.j.success) { $('rl-count').textContent = a.j.error || 'The registry could not be read.'; return; }
+      showList(a.j.patterns || [], a.j.total || 0);
+    }).catch(function () { if (mine === listed) $('rl-count').textContent = 'The server could not be reached.'; });
+  }
+  function loadBatches() {
+    return window.ElementData.batches().then(function (j) {
+      var sel = $('rl-batch'), keep = sel.value, names = (j.batches || []).map(function (b) { return typeof b === 'string' ? b : b.batch; });
+      sel.textContent = '';
+      names.forEach(function (n) { var o = el('option', n); o.value = n; sel.appendChild(o); });
+      if (keep && names.indexOf(keep) >= 0) sel.value = keep;
+      $('rl-status').textContent = names.length ? '' : 'No batch has been imported yet.';
+      refresh();
+    }).catch(function () { $('rl-status').textContent = 'The batches could not be read.'; });
+  }
+  $('rl-batch').addEventListener('change', refresh); $('rl-run').addEventListener('click', run); $('rl-apply').addEventListener('click', loadPatterns);
+  $('tab-revalidate').addEventListener('click', function () { loadBatches(); loadPatterns(); });   // opening the tab reads both again; the choices stay
 })();
 </script>
 </body>
