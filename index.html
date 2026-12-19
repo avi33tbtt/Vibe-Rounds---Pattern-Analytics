@@ -153,6 +153,10 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <section id="el-cases" aria-labelledby="el-cases-title" hidden>
 <h3 id="el-cases-title">Case ids</h3>
 <p id="el-cases-status" role="status"></p>
+<div id="el-cases-export">
+<button type="button" id="el-cases-csv">Download case ids (CSV)</button>
+<button type="button" id="el-cases-copy" aria-label="Copy the whole list of case ids"><span aria-hidden="true">&#128203;</span> Copy list</button>
+<span id="el-cases-export-status" role="status"></span></div>
 <div id="el-tl-bar"><span id="el-tl-count" role="status">0 case ids ticked.</span>
 <button type="button" id="el-tl-tick">Tick all shown</button>
 <button type="button" id="el-tl-untick" disabled>Clear ticks</button>
@@ -817,7 +821,75 @@ window.ElementTimeline = (function () {
     return '/api/elements/cases?batch=' + encodeURIComponent(b) + '&match=' + f.match + '&offset=' + offset
       + '&elements=' + encodeURIComponent(JSON.stringify(f.els.map(function (e) { return { resource: e.resource, system: e.system, code: e.code }; })));
   }
-  function closeCases() { casesTick++; casesFor = null; casesBox.hidden = true; casesMore.hidden = true; fill('el-cases-list', []); casesNote.textContent = ''; tlReset(); }
+  /* BEGIN:case-export */
+  // Download and copy of the whole case id list (owner ask). Pages of 500 until the list ends, at most EXPORT_MAX ids; the note says when the list was cut.
+  var EXPORT_PAGE = 500, EXPORT_MAX = 50000;
+  function csvCell(v) {
+    var t = String(v);
+    if (/^[=@\t\r]/.test(t) || /^[+-][^0-9.]/.test(t)) t = "'" + t;   // a spreadsheet would run it as a formula
+    return /[",\r\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
+  }
+  function csvOf(ids) { return '\uFEFF' + ['case_id'].concat(ids.map(csvCell)).join('\r\n') + '\r\n'; }
+  function fileNameOf(batch) { return 'case-ids-' + String(batch).replace(/[^A-Za-z0-9._-]/g, '_') + '.csv'; }
+  // fetchPage(offset) resolves to { cases, has_more }. Stops when the list ends, at max ids, or when stale() says the list on screen has changed.
+  function collectAll(fetchPage, max, stale) {
+    var ids = [];
+    function next() {
+      return fetchPage(ids.length).then(function (j) {
+        if (stale()) return { stale: true };
+        ids = ids.concat(j.cases);
+        if (j.has_more && j.cases.length && ids.length < max) return next();
+        return { ids: ids.slice(0, max), cut: ids.length > max || (!!j.has_more && j.cases.length > 0 && ids.length >= max) };
+      });
+    }
+    return next();
+  }
+  /* END:case-export */
+  var expCsv = document.getElementById('el-cases-csv'), expCopy = document.getElementById('el-cases-copy'), expNote = document.getElementById('el-cases-export-status'), expTick = 0, expCache = null;
+  function expReset() { expTick++; expCache = null; expCsv.disabled = false; expCopy.disabled = false; expNote.textContent = ''; }
+  function expBusy(b) { expCsv.disabled = b; expCopy.disabled = b; }
+  // The whole list of the case ids on screen (same elements, same match). Kept after the first read, so a second press is instant and still counts as the click for the clipboard.
+  function exportAll(done) {
+    if (expCache) return done(expCache.ids, expCache.f, expCache.cut);
+    var f = casesFor, mine = ++expTick;
+    if (!f) return;
+    expBusy(true); expNote.textContent = 'Reading all case ids...';
+    collectAll(function (offset) { return fetch(casesUrl(f.batch, f, offset) + '&limit=' + EXPORT_PAGE, { credentials: 'same-origin' }).then(read); }, EXPORT_MAX, function () { return mine !== expTick; })
+      .then(function (r) {
+        if (r.stale) return;
+        expBusy(false);
+        if (!r.ids.length) { expNote.textContent = 'There are no case ids to export.'; return; }
+        expCache = { ids: r.ids, f: f, cut: r.cut };
+        done(r.ids, f, r.cut);
+      }).catch(function (e) { if (mine === expTick) { expBusy(false); expNote.textContent = 'The case ids could not be read' + why(e) + '.'; } });
+  }
+  function cutText(cut) { return cut ? ' The list was cut at ' + EXPORT_MAX + ' case ids; narrow the elements to get the rest.' : ''; }
+  function copyText(t) {
+    if (navigator.clipboard && navigator.clipboard.writeText) return navigator.clipboard.writeText(t);
+    return new Promise(function (ok, no) {
+      var ta = document.createElement('textarea'), good = false;
+      ta.value = t; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+      document.body.appendChild(ta); ta.select();
+      try { good = document.execCommand('copy'); } catch (e) { good = false; }
+      document.body.removeChild(ta); good ? ok() : no(new Error('copy'));
+    });
+  }
+  expCsv.addEventListener('click', function () {
+    exportAll(function (ids, f, cut) {
+      var name = fileNameOf(f.batch), u = URL.createObjectURL(new Blob([csvOf(ids)], { type: 'text/csv;charset=utf-8' })), a = document.createElement('a');
+      a.href = u; a.download = name; document.body.appendChild(a); a.click(); document.body.removeChild(a);
+      setTimeout(function () { URL.revokeObjectURL(u); }, 1000);
+      expNote.textContent = ids.length + ' case ids saved as ' + name + '.' + cutText(cut);
+    });
+  });
+  expCopy.addEventListener('click', function () {
+    var first = !expCache;
+    exportAll(function (ids, f, cut) {
+      copyText(ids.join('\n')).then(function () { expNote.textContent = ids.length + ' case ids copied, one per line.' + cutText(cut); })
+        .catch(function () { expNote.textContent = first ? 'The browser did not allow copying after the wait. Press Copy list again, or use Download.' : 'The browser did not allow copying. Use Download instead.'; });
+    });
+  });
+  function closeCases() { expReset(); casesTick++; casesFor = null; casesBox.hidden = true; casesMore.hidden = true; fill('el-cases-list', []); casesNote.textContent = ''; tlReset(); }
   // Timeline (owner ask): tick case ids in the list (1 to 20), then Show timeline. Data points: all of each case, or only the elements ticked in the dictionary. Cases: one at a time, or all ticked together.
   // The data is read once per choice of data points; one case or all cases is only a different view of the same answer.
   function tlBar(extra) {
@@ -900,7 +972,7 @@ window.ElementTimeline = (function () {
     casesFor = { batch: batch, els: els, match: match };
     casesTitle.textContent = els.length === 1 ? 'Case ids: ' + (els[0].display || els[0].code) + ' (' + els[0].resource + ', ' + els[0].code + ')'
       : 'Case ids that have ' + (match === 'all' ? 'all' : 'any') + ' of ' + els.length + ' selected elements: ' + els.map(function (e) { return e.display || e.code; }).join(', ');
-    casesBox.hidden = false; fill('el-cases-list', []); tlReset();   // a new list: earlier ticks and timeline are dropped
+    expReset(); casesBox.hidden = false; fill('el-cases-list', []); tlReset();   // a new list: earlier ticks, timeline and the saved full list are dropped
     pageCases(true);
     if (casesBox.scrollIntoView) casesBox.scrollIntoView({ block: 'nearest' });
   }

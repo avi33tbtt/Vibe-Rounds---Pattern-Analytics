@@ -31,11 +31,10 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 
 ## SNAPSHOT
 
-- Last delivered: EL-T (owner ask), then R3a; 2026-12-19, pushed direct.
-- **Next row: R3b.** All phases unlocked 2026-12-18.
+- Last delivered: EL-X and rows OA1 to OA7; 2026-12-19, pushed direct.
+- **Next row: OA1** (owner asks first), then R3b. All phases unlocked.
 - A, B, M, PF, PP, PJ, N, D, F, E, C, G, O, P, Q done; rest OPEN.
-- PD-1 to PD-18 and section 3 answers accepted 2026-12-16.
-- PD-23, 25, 31 to 34 accepted 2026-12-19; PD-35, 36 accepted. Phase IS added.
+- PD-1 to PD-18, section 3 accepted 12-16; PD-23, 25, 31 to 36 on 12-19.
 
 ## PHASES (release order, §17; "do next" follows this table)
 
@@ -56,6 +55,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 | O | Cascade discovery | `tracker/PHASE-O-cascade-discovery.md` | DONE | 0 | 0 |
 | P | Recurrence | `tracker/PHASE-P-recurrence.md` | DONE | 0 | 0 |
 | Q | Unexpected and anomalies | `tracker/PHASE-Q-unexpected-anomalies.md` | DONE | 0 | 0 |
+| OA | Owner asks (explorer, any order) | `tracker/PHASE-OA-owner-asks.md` | OPEN | 7 | 0 |
 | R | Cascade views and evidence | `tracker/PHASE-R-cascade-views.md` | OPEN | 5 | 1 |
 | IS | Interestingness Score (triage rank) | `tracker/PHASE-IS-interestingness.md` | OPEN | 7 | 0 |
 | S | Cascade in review, registry and sharing | `tracker/PHASE-S-cascade-knowledge.md` | OPEN | 3 | 0 |
@@ -73,7 +73,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 | K | Links to other apps | `tracker/PHASE-K-links-to-other-apps.md` | OPEN | 3 | 2 |
 | I-cases | De-identified case sharing | `tracker/PHASE-I-cases-de-identified-case-sharing.md` | OPEN | 4 | 2 |
 
-Total 78 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
+Total 85 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
 
 ## Logs
 
