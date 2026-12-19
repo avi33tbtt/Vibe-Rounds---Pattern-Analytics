@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | D6d | pushed direct | Registry filters (title, kind, label), paging; labels sent by GET /api/patterns so the page writes no status word. 2 UI tests. D6 done. Next: D7 (M, split first). |
 | 2026-12-19 | D6c | pushed direct | Registry table: three separate chips per row (statistical, AI, human), older-run note, unknown never shown as a pass. 2 UI tests. Next: D6d. |
 | 2026-12-19 | D6b | pushed direct | Registry tab table: GET /api/patterns, id, title, kind, version, label; loading, empty, error states; newest answer wins. 4 UI tests. Next: D6c. |
 | 2026-12-19 | C14a | pushed direct | Discover tab: candidates per kind group, best q first, top 50 + show all, masked counts never 0. 2 UI tests. PD-23, 25, 31-34 accepted. Next: D6b (then C14b). |
@@ -12,4 +13,3 @@
 | 2026-12-19 | C13 | pushed direct | Discover tab part 1: batch, kinds, scope, parameters, demo-value banner, targets, run, progress; result kept for C14. 8 UI tests. Next: C14 (M, split first). |
 | 2026-12-19 | C12d | pushed direct | GET /api/runs, /api/runs/:id (stored record, no results); run.js listRuns; audit run.list, run.view. 4 tests, 2 old tests updated. C12 done. Next: C13. |
 | 2026-12-19 | C12c | pushed direct | discover-routes.js POST /api/discover: params, targets, scope checked; busy map; job not awaited; 202 job_id, 429. In server.js. 6 fake-pool tests. Next: C12d. |
-| 2026-12-19 | C12b | pushed direct | run-source.js outlierItems: value, interval, 8 buckets, ids stay in the job. Fake-pool tests incl. no-id; PostgreSQL not run. Next: C12c. |

@@ -197,3 +197,4 @@
 | 2026-12-19 | C11h | pushed direct | run.js runDiscovery job: start record, chunk per kind group, progress n of N, cancel, finishRun once with summed n_tests, masked result. Selftest, 7 tests. C11 done. Next: C12. |
 | 2026-12-19 | C12 split | pushed direct | Tracker only: C12 (M) split into C12a source for pair kinds, C12b outlier items, C12c POST /api/discover, C12d GET /api/runs (all S). Next: C12a. |
 | 2026-12-19 | C12a | pushed direct | run-source.js makeRunSource(db, batch): dictionary, pairCounts, seqCounts, temporal, rates; SELECT only, counts only. Selftest, 6 fake-pool tests; PostgreSQL part written, not run. Next: C12b. |
+| 2026-12-19 | C12b | pushed direct | run-source.js outlierItems: value, interval, 8 buckets, ids stay in the job. Fake-pool tests incl. no-id; PostgreSQL not run. Next: C12c. |

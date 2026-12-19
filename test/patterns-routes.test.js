@@ -73,7 +73,7 @@ test('GET list passes checked filters and audits the count only', async () => {
   const list = async (pool, f) => { seen.push(f); return { total: 2, patterns: [{ id: 'PAT-000001' }, { id: 'PAT-000002' }] }; };
   await withApp({ list }, async ({ call, audits }) => {
     const r = await call('GET', '/api/patterns?kind=cascade&limit=10&lifecycle=Draft');
-    assert.strictEqual(r.status, 200); assert.strictEqual(r.json.patterns.length, 2);
+    assert.strictEqual(r.status, 200); assert.strictEqual(r.json.patterns.length, 2); assert.ok(r.json.labels.includes('Draft') && r.json.labels.length === 6);
     assert.deepStrictEqual(seen[0], { kind: 'cascade', limit: 10, lifecycle: 'Draft' });
     assert.deepStrictEqual(audits[0], { count: 2, total: 2 });
     for (const q of ['?bad=1', '?limit=x', '?kind=a&kind=b']) assert.strictEqual((await call('GET', `/api/patterns${q}`)).status, 400, q);

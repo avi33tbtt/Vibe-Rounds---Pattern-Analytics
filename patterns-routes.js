@@ -1,6 +1,7 @@
 // VibeRounds Pattern Analytics: registry routes (row D4, plan section 10, PD-4, PD-7).
 // POST /api/patterns: body { kind?, pattern_id?, title, definition, evidence: { stats, stat_status, run_id?, missingness?, time_summary? } }. Saves a candidate as a Draft (a new PAT, or a new version / new evidence run of pattern_id).
 //   The saver is the signed-in user, never a body field. Unknown fields are refused. sample_refs is refused: a client never sends record references (the aggregate evidence is masked counts only, PD-10).
+// The answer also lists the lifecycle labels (labels), so the page builds its label filter from the server and writes no status word itself.
 // GET /api/patterns?kind=&created_by=&title=&lifecycle=&limit=&offset=: the registry list. GET /api/patterns/:id: one pattern with versions, evidence runs and the derived label.
 // Permissions come from security.js: POST patterns:run, GET app:access. Audit rules pattern.save, pattern.list and pattern.view (security.js): ids, version and counts only, never the title, definition or statistics.
 // Owner pool (pa_ tables). Nothing here reads patient data. The label is derived from the human and AI review tables on every read (PD-6).
@@ -86,7 +87,7 @@ function register(app, { getPool = () => null, logger = console, save = registry
     try {
       const out = await list(pool, readFilters(req.query), { reviews: reviews(pool) });
       req.auditDetails = { count: out.patterns.length, total: out.total };
-      res.json({ success: true, ...out });
+      res.json({ success: true, labels: registry.LABELS, ...out });
     } catch (e) { fail(res, e, 'list'); }
   });
 

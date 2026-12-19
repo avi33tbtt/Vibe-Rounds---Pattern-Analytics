@@ -11,7 +11,7 @@ const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const panel = html.slice(html.indexOf('<section role="tabpanel" id="panel-registry"'), html.indexOf('<!-- END:registry -->'));
 const script = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => s.includes("'rg-rows'"));
 class Node {
-  constructor(tag) { this.tag = tag; this.children = []; this.on = {}; this.text = ''; this.disabled = false; }
+  constructor(tag) { this.tag = tag; this.children = []; this.on = {}; this.text = ''; this.disabled = false; this.value = ''; }
   set textContent(t) { this.text = String(t); this.children = []; }
   get textContent() { return this.text + this.children.map((c) => c.textContent).join(' '); }
   appendChild(c) { this.children.push(c); return c; }
@@ -23,8 +23,8 @@ function page(reply) {
   const document = { getElementById: (id) => ids[id] || (ids[id] = new Node('x')), createElement: (t) => new Node(t) };
   const fetch = async (url, opts) => { calls.push([url, opts]); const a = await reply(); return { ok: a.ok, json: async () => a.j }; };
   const window = {};
-  vm.runInNewContext(script, { document, window, fetch, Promise, String, console });
-  return { $: (id) => ids[id], calls, window };
+  vm.runInNewContext(script, { document, window, fetch, Promise, String, Number, Math, encodeURIComponent, console });
+  return { $: (id) => ids[id] || (ids[id] = new Node('x')), calls, window };
 }
 const P = (id, title, extra = {}) => ({ id, title, kind: 'hypothesis', current_version: 2, lifecycle: { label: 'Draft' }, ...extra });
 
@@ -37,11 +37,11 @@ test('the panel has the table and the script writes with textContent only', () =
 test('opening the tab reads GET /api/patterns and lists id, title, kind, version and label', async () => {
   const p = page(async () => ({ ok: true, j: { success: true, total: 2, patterns: [P('PAT-000001', 'A then B'), P('PAT-000002', '<b>x</b>', { lifecycle: { label: null }, kind: 'cascade' })] } }));
   p.$('tab-registry').on.click(); await tick();
-  assert.strictEqual(p.calls[0][0], '/api/patterns'); assert.strictEqual(p.calls[0][1].credentials, 'same-origin');
+  assert.strictEqual(p.calls[0][0], '/api/patterns?limit=50'); assert.strictEqual(p.calls[0][1].credentials, 'same-origin');
   const rows = p.$('rg-rows').children;
   assert.deepStrictEqual(rows[0].children.slice(0, 5).map((c) => c.text), ['PAT-000001', 'A then B', 'hypothesis', 'v2', 'Draft']);
   assert.deepStrictEqual(rows[1].children.slice(0, 5).map((c) => c.text), ['PAT-000002', '<b>x</b>', 'cascade', 'v2', 'no evidence run']);   // markup stays text
-  assert.match(p.$('rg-status').text, /Showing 2 of 2/); assert.strictEqual(p.$('rg-refresh').disabled, false);
+  assert.match(p.$('rg-status').text, /Showing 1 to 2 of 2/); assert.strictEqual(p.$('rg-refresh').disabled, false);
 });
 
 test('empty registry, server refusal and unreachable server are each explained; the list is cleared', async () => {
@@ -81,4 +81,30 @@ test('D6c: missing or unknown statuses are shown as not reviewed, no decision, n
   assert.deepStrictEqual(out[0], ['Statistical: none', 'AI: not reviewed', 'Human: no decision']);
   assert.deepStrictEqual(out[1], ['Statistical: ok', 'AI: review failed', 'Human: needs investigation']);
   assert.deepStrictEqual(out[2], ['Statistical: none', 'AI: unknown', 'Human: unknown']);
+});
+
+// ---- Row D6d: filters and paging ----
+test('D6d: filters and paging go to GET /api/patterns; apply starts at the first page; next and previous move by the page size', async () => {
+  const LABELS = ['Draft', 'Rejected'];
+  const mkp = (n, from) => Array.from({ length: n }, (_, i) => P('PAT-' + String(from + i).padStart(6, '0'), 't' + i));
+  const p = page(async () => ({ ok: true, j: { success: true, total: 60, labels: LABELS, patterns: mkp(25, 1) } }));
+  p.$('rg-limit').value = '25'; p.$('rg-refresh').on.click(); await tick();
+  assert.strictEqual(p.calls[0][0], '/api/patterns?limit=25');
+  assert.deepStrictEqual(p.$('rg-lifecycle').children.map((o) => o.value), LABELS);            // the label list came from the server, once
+  assert.deepStrictEqual([p.$('rg-prev').disabled, p.$('rg-next').disabled], [true, false]);
+  p.$('rg-next').on.click(); await tick(); assert.strictEqual(p.calls[1][0], '/api/patterns?limit=25&offset=25');
+  p.$('rg-next').on.click(); await tick(); assert.strictEqual(p.calls[2][0], '/api/patterns?limit=25&offset=50');
+  p.$('rg-prev').on.click(); await tick(); assert.strictEqual(p.calls[3][0], '/api/patterns?limit=25&offset=25');
+  p.$('rg-title').value = ' a&b '; p.$('rg-kind').value = 'cascade'; p.$('rg-lifecycle').value = 'Rejected';
+  p.$('rg-apply').on.click(); await tick();
+  assert.strictEqual(p.calls[4][0], '/api/patterns?title=a%26b&kind=cascade&lifecycle=Rejected&limit=25');   // typed text is encoded; the first page again
+  assert.strictEqual(p.$('rg-lifecycle').children.length, 2, 'labels are not added twice');
+});
+test('D6d: no match says so; the page itself writes no status word for the filter', async () => {
+  const p = page(async () => ({ ok: true, j: { success: true, total: 0, labels: [], patterns: [] } }));
+  p.$('rg-kind').value = 'x'; p.$('rg-apply').on.click(); await tick();
+  assert.match(p.$('rg-status').text, /No patterns match these filters/);
+  assert.deepStrictEqual([p.$('rg-prev').disabled, p.$('rg-next').disabled], [true, true]);
+  for (const id of ['rg-title', 'rg-kind', 'rg-lifecycle', 'rg-limit', 'rg-apply', 'rg-prev', 'rg-next']) assert.ok(panel.includes(`id="${id}"`), id);
+  assert.ok(!/Draft|Rejected|Needs Investigation|Revalidation/.test(panel), 'label words come from the server');
 });

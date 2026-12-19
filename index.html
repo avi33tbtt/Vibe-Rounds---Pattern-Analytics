@@ -235,7 +235,14 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <section role="tabpanel" id="panel-registry" aria-labelledby="tab-registry" hidden>
 <h2>Registry</h2>
 <p>Versioned patterns with statistical, AI and human status shown separately.</p>
-<p><button type="button" id="rg-refresh">Refresh</button></p>
+<div class="filters">
+<label for="rg-title">Title contains</label><input type="text" id="rg-title" maxlength="200">
+<label for="rg-kind">Kind</label><input type="text" id="rg-kind" maxlength="50">
+<label for="rg-lifecycle">Label</label><select id="rg-lifecycle"><option value="">Any label</option></select>
+<label for="rg-limit">Per page</label><select id="rg-limit"><option value="25">25</option><option value="50" selected>50</option><option value="100">100</option></select>
+<button type="button" id="rg-apply">Apply filters</button> <button type="button" id="rg-refresh">Refresh</button>
+</div>
+<p><button type="button" id="rg-prev" disabled>Previous</button> <button type="button" id="rg-next" disabled>Next</button></p>
 <p id="rg-status" role="status">Loading...</p>
 <div class="wide"><table><thead><tr><th>Pattern</th><th>Title</th><th>Kind</th><th>Version</th><th>Label</th><th>Statistical</th><th>AI review</th><th>Human review</th></tr></thead><tbody id="rg-rows"></tbody></table></div>
 </section>
@@ -1750,11 +1757,11 @@ window.ElementData = (function () {
 </script>
 <script>
 // Row D6b: Registry tab, part 1a, the table. GET /api/patterns (registry.js listPatterns). Every word from the server goes in with textContent; nothing is stored in the browser.
-// Row D6c adds the three status chips; the filters are row D6d.
+// Row D6c adds the three status chips. Row D6d adds the filters (title, kind, label) and paging (limit, offset); the label list comes from the server, so no status word is written in this page.
 (function () {
   'use strict';
   var $ = function (id) { return document.getElementById(id); };
-  var asked = 0;
+  var asked = 0, offset = 0, total = 0, shownCount = 0, haveLabels = false;
   function cell(tr, text) { var td = document.createElement('td'); td.textContent = text; tr.appendChild(td); return td; }
   // Row D6c: three separate chips per row, never merged into one: statistical status, AI review, human decision (each in its own cell, with its own words).
   var AI = { none: 'not reviewed', reviewed: 'reviewed', stale: 'stale (run changed)', error: 'review failed' };
@@ -1774,21 +1781,39 @@ window.ElementData = (function () {
       chip(tr, 'human', 'Human: ' + words(HUMAN, h.state) + (h.state && h.state !== 'none' && h.current === false ? ' (older run)' : ''));
       body.appendChild(tr);
     });
-    $('rg-status').textContent = list.length ? 'Showing ' + list.length + ' of ' + total + ' patterns.' : 'No patterns yet. Save a candidate as a Draft from the Discover or Cascade tab.';
+    shownCount = list.length;
+    $('rg-status').textContent = list.length ? 'Showing ' + (offset + 1) + ' to ' + (offset + list.length) + ' of ' + total + ' patterns.' : (total === 0 && offset === 0 && !filtered() ? 'No patterns yet. Save a candidate as a Draft from the Discover or Cascade tab.' : 'No patterns match these filters.');
+    $('rg-prev').disabled = offset <= 0; $('rg-next').disabled = offset + list.length >= total;
+  }
+  function filtered() { return !!($('rg-title').value.trim() || $('rg-kind').value.trim() || $('rg-lifecycle').value); }
+  function labels(list) {
+    if (haveLabels || !Array.isArray(list)) return;
+    var sel = $('rg-lifecycle'); haveLabels = true;
+    list.forEach(function (t) { var o = document.createElement('option'); o.textContent = t; o.value = t; sel.appendChild(o); });
+  }
+  function limit() { var n = Number($('rg-limit').value); return n >= 1 && n <= 200 ? n : 50; }
+  function query() {
+    var q = [], t = $('rg-title').value.trim(), k = $('rg-kind').value.trim(), l = $('rg-lifecycle').value;
+    if (t) q.push('title=' + encodeURIComponent(t)); if (k) q.push('kind=' + encodeURIComponent(k)); if (l) q.push('lifecycle=' + encodeURIComponent(l));
+    q.push('limit=' + limit()); if (offset > 0) q.push('offset=' + offset);
+    return '?' + q.join('&');
   }
   function load() {
     var mine = ++asked; $('rg-status').textContent = 'Loading...'; $('rg-rows').textContent = ''; $('rg-refresh').disabled = true;
-    return fetch('/api/patterns', { credentials: 'same-origin' })
+    return fetch('/api/patterns' + query(), { credentials: 'same-origin' })
       .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (a) {
         if (mine !== asked) return;
         if (!a.ok || !a.j || !a.j.success) { $('rg-status').textContent = (a.j && a.j.error) || 'The registry could not be read.'; return; }
-        show(a.j.patterns || [], a.j.total);
+        total = a.j.total || 0; labels(a.j.labels); show(a.j.patterns || [], total);
       })
       .catch(function () { if (mine === asked) $('rg-status').textContent = 'The server could not be reached.'; })
       .then(function () { if (mine === asked) $('rg-refresh').disabled = false; });
   }
   $('rg-refresh').addEventListener('click', load);
+  $('rg-apply').addEventListener('click', function () { offset = 0; load(); });
+  $('rg-prev').addEventListener('click', function () { offset = Math.max(0, offset - limit()); load(); });
+  $('rg-next').addEventListener('click', function () { if (offset + shownCount < total) { offset += limit(); load(); } });
   $('tab-registry').addEventListener('click', load);   // opening the tab reads the registry again
   window.registryLoad = load;
 })();
