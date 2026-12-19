@@ -136,7 +136,7 @@ function register(app, { getReadonly = () => null, logger = console } = {}) {
   route('/api/elements/cascade-examples', async (req, res, db) => {
     const batch = await checked(req, res, db);
     if (!batch) return;
-    const out = await res.locals.timed('cascade_examples', () => cascadeExamples(db, batch));
+    const out = await res.locals.timed('cascade_examples', () => cascadeExamples(db, batch, req.query.random === '1' ? { random: true, skip: typeof req.query.skip === 'string' ? req.query.skip.slice(0, 400) : '' } : undefined));
     res.json({ success: true, batch, ...out });
   });
 

@@ -149,6 +149,28 @@ test('examples/start: 202, a cascade-examples job, the same examples as one whol
   });
 });
 
+test('examples/start with all: true lists every patient of each group (up to ALL_CAP), with totals, the same fields and no ids; the short list is unchanged', async () => {
+  const db = fakeDb('A'), whole = fromBundle('A');
+  await withApp(db, async (call, until) => {
+    const r = await call('POST', '/api/cascade/examples/start', { batch: 'demo', hypothesis: HYP, all: true });
+    assert.strictEqual(r.status, 202);
+    const job = await until(r.json.job_id, (j) => j.state !== 'running');
+    assert.strictEqual(job.state, 'done');
+    const { batch, ...result } = job.result;
+    assert.deepStrictEqual(result, C.examples(whole.events, whole.patients, HYP, { all: true }));
+    assert.strictEqual(result.all, true); assert.strictEqual(result.cap, C.ALL_CAP);
+    for (const g of ['supporting', 'contradicting', 'incomplete']) assert.strictEqual(result.groups[g].length, Math.min(result.totals[g], C.ALL_CAP), g);
+    assert.ok(result.totals.supporting > C.EXAMPLE_CAP, 'the flagship batch has more than 5 supporting patients, so all shows more than the short list');
+    assert.deepStrictEqual(Object.keys(result.groups.supporting[0]).sort(), ['class', 'steps', 'stopped_at']);
+    assert.ok(!/\"[ab]0\d\d\"|38341003/.test(JSON.stringify(job)), 'no patient id or code');
+    const short = C.examples(whole.events, whole.patients, HYP);
+    assert.strictEqual(short.all, false); assert.strictEqual(short.groups.supporting.length, C.EXAMPLE_CAP); assert.deepStrictEqual(short.totals, result.totals);
+    const off = await call('POST', '/api/cascade/examples/start', { batch: 'demo', hypothesis: HYP, all: 'yes' });   // only the boolean true counts
+    const job2 = await until(off.json.job_id, (j) => j.state !== 'running');
+    assert.strictEqual(job2.result.all, false);
+  });
+});
+
 test('examples/start: refuses like the test route: no user 403, bad batch 400, bad hypothesis 400, unknown batch 404, no database 503', async () => {
   await withApp(fakeDb('A'), async (call) => {
     assert.strictEqual((await call('POST', '/api/cascade/examples/start', { batch: 'x;drop', hypothesis: HYP })).json.code, 'BAD_BATCH');

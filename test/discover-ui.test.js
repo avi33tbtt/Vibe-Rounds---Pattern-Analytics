@@ -514,6 +514,23 @@ test('discoverExamples: seven examples from a full batch; every target and unit 
   for (const e of ex) for (const k of e.kinds) assert.ok(Object.keys(DEMO_PARAMS).includes(k), k);
 });
 
+const MANY = BIG.concat([{ resource: 'Condition', system: 'S', code: 'asthma', display: 'Asthma', patients: 200 }, { resource: 'Observation', system: 'L', code: 'ldl', display: 'LDL', patients: 180 }]);
+const MANY_LABS = LABS.concat([{ system: 'L', code: 'ldl', units: [{ unit: 'mg/dL', n: 500 }] }]);
+test('discoverExamples: without a random source the list is always the same; with one the anchor, lab and event change, and the last choice is avoided', () => {
+  const first = plain(discoverExamples(MANY, MANY_LABS)), again = plain(discoverExamples(MANY, MANY_LABS));
+  assert.deepStrictEqual(first, again);                                              // deterministic by default
+  const sigs = (ex) => Object.fromEntries(ex.filter((e) => e.sig).map((e) => [e.id, e.sig]));
+  const seen = new Set(), pickAt = (v) => () => v;
+  for (const v of [0, 0.34, 0.67, 0.99]) { const ex = plain(discoverExamples(MANY, MANY_LABS, { rand: pickAt(v) })); seen.add(JSON.stringify(sigs(ex))); for (const e of ex) for (const k of e.kinds) assert.ok(Object.keys(DEMO_PARAMS).includes(k), k); }
+  assert.ok(seen.size > 1, 'different random values give different choices');
+  let n = 0; const rand = () => (n++ % 2 === 0 ? 0 : 0.99), avoid = sigs(plain(discoverExamples(MANY, MANY_LABS, { rand: () => 0 })));
+  const next = sigs(plain(discoverExamples(MANY, MANY_LABS, { rand, avoid })));
+  for (const id of Object.keys(avoid)) assert.notStrictEqual(next[id], avoid[id], id);
+  const ex = plain(discoverExamples(MANY, MANY_LABS, { rand: () => 0.99 })), num = ex.find((e) => e.id === 'numeric'), rate = ex.find((e) => e.id === 'rate');
+  assert.notStrictEqual(num.targets.numeric.a.code, num.targets.numeric.b.code);     // two different labs
+  assert.notStrictEqual(rate.targets.rate.anchor.code, rate.targets.rate.event.code);
+});
+
 test('discoverExamples: a small batch gets a size of 5 (never lower); no labs or no events leaves those examples out', () => {
   const small = [{ resource: 'Condition', system: 'S', code: 'a', display: 'A', patients: 30 }, { resource: 'Condition', system: 'S', code: 'b', patients: 12 }];
   const ex = plain(discoverExamples(small, []));
@@ -561,4 +578,18 @@ test('every example makes a request the server accepts (readRunParams and readTa
     assert.deepStrictEqual(r.kinds, ex.kinds, ex.id);
     readTargets(ex.kinds, targets, r.params);
   }
+});
+
+test('Try other examples (Discover): off until examples are drawn; a press draws a new set for the same batch', async () => {
+  assert.ok(panel.includes('id="dc-ex-again"'));
+  const p = page({ dict: MANY, labs: MANY_LABS }); await p.tick2();
+  assert.strictEqual(p.$('dc-ex-again').disabled, false);
+  const before = p.$('dc-ex-list').children.map((c) => c.textContent);
+  assert.ok(before.length >= 4);
+  const real = Math.random; let calls = 0; Math.random = () => (calls++ % 2 ? 0.99 : 0.5);
+  try { p.$('dc-ex-again').on.click(); await p.tick2(); } finally { Math.random = real; }
+  const after = p.$('dc-ex-list').children.map((c) => c.textContent);
+  assert.strictEqual(after.length, before.length);
+  assert.notDeepStrictEqual(after, before, 'the examples that name an event or a lab changed');
+  assert.strictEqual(p.$('dc-ex-again').disabled, false);
 });

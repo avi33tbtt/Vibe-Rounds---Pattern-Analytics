@@ -55,17 +55,23 @@ const name = (display, code) => (typeof display === 'string' && display.trim() ?
 const windowFor = (p75) => (WINDOWS.find(([days]) => days >= p75) || WINDOWS[WINDOWS.length - 1])[1];
 
 // suggest(db, batch) -> { basis, examples: [{ id, title, why, hypothesis }] } (empty when the batch has no pair of at least MIN_N patients).
-async function suggest(db, batch) {
+// Try again (owner ask): with opts.random the pair is chosen at random among the pairs seen in at least MIN_N patients (not the one in opts.skip, when another exists),
+// so each press gives new choices; opts.rand is the random source (tests pass their own). The reply names the chosen pair in `pair` so the page can send it back as skip.
+const pairKey = (p) => `${p.a_system}|${p.a_code}>${p.b_system}|${p.b_code}`;
+async function suggest(db, batch, opts) {
   if (!db || typeof db.query !== 'function') throw new Error('suggest needs the read-only database pool');
   const pairs = (await db.query(pairsSql(batch))).rows;
   if (!pairs.length) return { basis: `Pairs seen in at least ${MIN_N} patients`, examples: [] };
   const out = [], push = (id, title, why, hypothesis) => { if (validateHypothesis(hypothesis).ok) out.push({ id, title, why, hypothesis }); };
   const label = (x, side) => name(x[`${side}_display`], x[`${side}_code`]);
-  const a = pairs[0], A = el(a.a_system, a.a_code), B = el(a.b_system, a.b_code);
+  const random = !!(opts && opts.random), rand = (opts && typeof opts.rand === 'function') ? opts.rand : Math.random, skip = opts && typeof opts.skip === 'string' ? opts.skip : '';
+  const choose = (list) => list[Math.min(list.length - 1, Math.floor(rand() * list.length))];
+  const fresh = (list) => { const o = list.filter((p) => pairKey(p) !== skip); return o.length ? o : list; };
+  const a = random ? choose(fresh(pairs)) : pairs[0], A = el(a.a_system, a.a_code), B = el(a.b_system, a.b_code);
   push('common-pair', 'The most common two-step sequence',
     `${a.n} patients have ${label(a, 'a')}, then ${label(a, 'b')} on a later day. The window holds most of them.`,
     { steps: [A, B], window: windowFor(a.p75) });
-  const q = pairs.filter((p) => p.n30 >= MIN_N).sort((x, y) => y.n30 - x.n30)[0];
+  const quick = pairs.filter((p) => p.n30 >= MIN_N).sort((x, y) => y.n30 - x.n30), others = quick.filter((p) => pairKey(p) !== pairKey(a)), q = !quick.length ? undefined : random ? choose(others.length ? others : quick) : quick[0];
   if (q) push('quick-follow-up', 'A quick follow-up (within 30 days)',
     `${q.n30} patients have ${label(q, 'a')}, then ${label(q, 'b')} within 30 days.`,
     { steps: [el(q.a_system, q.a_code), el(q.b_system, q.b_code)], window: 'd30' });
@@ -77,10 +83,10 @@ async function suggest(db, batch) {
   if (cohort) push('with-cohort', 'The same sequence among patients with another element',
     `Among patients who also have ${name(cohort.display, cohort.code)} (${cohort.n} of the patients with the sequence), ${label(a, 'a')} then ${label(a, 'b')}.`,
     { scope: { require: [el(cohort.system, cohort.code)] }, steps: [A, B], window: windowFor(a.p75) });
-  return { basis: `First day each patient has each of the ${TOP} most common coded elements; pairs seen in at least ${MIN_N} patients`, examples: out };
+  return { pair: pairKey(a), basis: `First day each patient has each of the ${TOP} most common coded elements; pairs seen in at least ${MIN_N} patients`, examples: out };
 }
 
-module.exports = { MIN_N, TOP, pairsSql, thirdSql, cohortSql, windowFor, suggest };
+module.exports = { MIN_N, TOP, pairKey, pairsSql, thirdSql, cohortSql, windowFor, suggest };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -93,6 +99,11 @@ if (require.main === module && process.argv.includes('--selftest')) {
     assert.strictEqual(r.examples[0].hypothesis.window, 'd30');
     assert.strictEqual(r.examples[1].hypothesis.steps[1].code, 'b');   // 9 within 30 days beats 8
     assert.deepStrictEqual(r.examples[3].hypothesis.scope.require, [{ system: 'S', code: 'z' }]);
-    return suggest(fake([], null, null), 'demo');
+    assert.strictEqual(r.pair, 'S|a>S|b');
+    const many = [row({}), row({ b_code: 'c', n: 8, n30: 8 }), row({ b_code: 'd', n: 7, n30: 6 })];
+    return suggest(fake(many, null, null), 'demo', { random: true, rand: () => 0.99, skip: 'S|a>S|d' }).then((x) => {
+      assert.strictEqual(x.pair, 'S|a>S|c');                           // the last pair is the skipped one, so the last of the others is taken
+      return suggest(fake(many, null, null), 'demo', { random: true, rand: () => 0, skip: 'S|a>S|b' });
+    }).then((x) => { assert.strictEqual(x.pair, 'S|a>S|c'); return suggest(fake([], null, null), 'demo'); });
   }).then((r) => { assert.deepStrictEqual(r.examples, []); console.log('cascade-suggest.js selftest: ok'); }).catch((e) => { console.error(e); process.exit(1); });
 }

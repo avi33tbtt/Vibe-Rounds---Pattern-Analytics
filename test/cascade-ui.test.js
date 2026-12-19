@@ -26,7 +26,7 @@ class Node {
   removeAttribute() {}
 }
 const tick = () => new Promise((r) => setImmediate(r));
-let exampleRuns = [];   // what GET /api/elements/cascade-examples answers in the stand-in page
+let exampleRuns = [], examplePair = '';   // what GET /api/elements/cascade-examples answers in the stand-in page
 // Row PJ7: Run posts to /api/cascade/test/start and follows the job. `reply()` is the run's answer: an error is returned as the start answer; a good
 // answer becomes a job that `job()` reports (default: done at once with that answer as the result).
 function page(reply, job, labs, exJob, saveJob) {
@@ -36,7 +36,7 @@ function page(reply, job, labs, exJob, saveJob) {
   const fetch = async (url, opts) => {
     if (url === '/api/elements/batches') return { ok: true, json: async () => ({ batches: ['demo'] }) };
     if (url.startsWith('/api/elements/missingness?')) { urls.push(url); return { ok: true, json: async () => ({ missingness: [{ resource: 'Condition', total: 30, no_time: 2, no_code: 0, numeric_values: 0, no_unit: 0 }] }) }; }
-    if (url.startsWith('/api/elements/cascade-examples?')) { urls.push(url); return { ok: true, json: async () => ({ examples: exampleRuns }) }; }
+    if (url.startsWith('/api/elements/cascade-examples?')) { urls.push(url); return { ok: true, json: async () => ({ examples: exampleRuns, pair: examplePair }) }; }
     if (url.startsWith('/api/elements/labs?')) return labs ? { ok: true, status: 200, json: async () => ({ success: true, labs: labs() }) } : { ok: false, status: 500, json: async () => ({}) };
     if (url.startsWith('/api/elements?')) { urls.push(url); return { ok: true, json: async () => ({ elements: ['1', '2', '3'].map((code) => ({ system: S, code, display: `c${code}` })) }) }; }
     if (url.startsWith('/api/jobs/')) {
@@ -170,10 +170,10 @@ test('intervals, strength, other orders, data quality and limitations are shown;
 
 const found = { success: true, groups: { supporting: [{ class: 'complete', stopped_at: null, steps: [{ date: '2020-01-01' }, { date: '2020-02-01' }] }],
   contradicting: [{ class: 'partial', stopped_at: 1, steps: [{ date: '2020-03-01' }, null] }], incomplete: [] } };
-async function shown(status, body) {
+async function shown(status, body, button = 'tc-show') {
   let first = true;
   const p = await ran(() => { const run = first; first = false; return { ok: run || status === 200, status: run ? 200 : status, json: async () => (run ? answer : body) }; });
-  p.$('tc-show').on.click();
+  p.$(button).on.click();
   for (let i = 0; i < 4; i++) await tick();
   return p;
 }
@@ -456,4 +456,41 @@ test('codes that are not in the batch code list are refused in words and leave t
   assert.match(p.$('tc-run-status').textContent, /could not be put in as steps: some codes are not in the code list/);
   assert.strictEqual(p.$('tc-steps').children.length, 2);
   assert.deepStrictEqual(p.$('tc-steps').children.map((r) => r.children[1].children[0].value), ['', '']);
+});
+
+// Show all patients (owner ask): the same job with all: true; each group says how many of how many it shows.
+test('Show all patients asks for all: true and says "showing n of N" for each group; the short button does not send all', async () => {
+  const all = { success: true, all: true, cap: 500, totals: { supporting: 7, contradicting: 1, incomplete: 0 }, groups: found.groups };
+  const p = await shown(200, all, 'tc-show-all');
+  assert.strictEqual(p.sent[1].url, '/api/cascade/examples/start');
+  assert.deepStrictEqual(p.sent[1].body, { ...p.sent[0].body, all: true });
+  const t = p.$('tc-examples').textContent.replace(/\s+/g, ' ');
+  assert.match(t, /Supporting \(complete\) \(showing 1 of 7\)/); assert.match(t, /Contradicting \(partial\) \(showing 1 of 1\)/); assert.match(t, /Not followed up long enough \(showing 0 of 0\)/);
+  assert.match(p.$('tc-ex-status').textContent, /All patients, up to 500 in each group\./);
+  assert.strictEqual(p.$('tc-show').disabled, false); assert.strictEqual(p.$('tc-show-all').disabled, false);
+  const q = await shown(200, found);
+  assert.ok(!('all' in q.sent[1].body)); assert.ok(!/showing/.test(q.$('tc-examples').textContent));
+});
+test('Show all patients: a refusal says so and turns both buttons back on', async () => {
+  const p = await shown(403, { success: false, error: 'no' }, 'tc-show-all');
+  assert.match(p.$('tc-ex-status').textContent, /Only an administrator/);
+  assert.strictEqual(p.$('tc-show').disabled, false); assert.strictEqual(p.$('tc-show-all').disabled, false);
+  assert.ok(panel.includes('id="tc-show-all"'));
+});
+
+// Try other examples (owner ask): the server picks another pair at random, not the one just shown.
+test('Try other examples: off until examples are drawn; a press asks for random=1 and skips the pair just shown', async () => {
+  exampleRuns = [exOf('a', { steps: [{ system: S, code: '1' }, { system: S, code: '2' }], window: 'd30' })]; examplePair = 'S|1>S|2';
+  const p = page(); assert.ok(panel.includes('id="tc-exr-again"'));
+  await p.open();
+  assert.strictEqual(p.$('tc-exr-again').disabled, false);
+  exampleRuns = [exOf('b', { steps: [{ system: S, code: '2' }, { system: S, code: '3' }], window: 'd30' })]; examplePair = 'S|2>S|3';
+  p.$('tc-exr-again').on.click(); for (let i = 0; i < 4; i++) await tick();
+  assert.ok(p.urls.includes('/api/elements/cascade-examples?batch=demo&random=1&skip=' + encodeURIComponent('S|1>S|2')));
+  assert.strictEqual(p.$('tc-exr').children[0].children[0].textContent, 'Example b');
+  p.$('tc-exr-again').on.click(); for (let i = 0; i < 4; i++) await tick();
+  assert.ok(p.urls.includes('/api/elements/cascade-examples?batch=demo&random=1&skip=' + encodeURIComponent('S|2>S|3')));   // the next press skips the new one
+  exampleRuns = []; examplePair = '';
+  p.$('tc-exr-again').on.click(); for (let i = 0; i < 4; i++) await tick();
+  assert.strictEqual(p.$('tc-exr-again').disabled, true);
 });

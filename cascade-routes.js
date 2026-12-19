@@ -53,14 +53,18 @@ function answer(events, patients, hypothesis) {
 
 // Example patients (row N6a, CS5): supporting = complete, contradicting = partial, incomplete = not followed up.
 // Up to 5 of each, lowest id first. Class, stop step and step dates only: no id, birth date, sex or code.
-const EXAMPLE_CAP = 5;
+// Show all (owner ask): the same fields for every patient of a group, up to ALL_CAP per group (the job is admin only and audited like the short list); totals says how many there are.
+const EXAMPLE_CAP = 5, ALL_CAP = 500;
 const GROUPS = Object.freeze({ supporting: 'complete', contradicting: 'partial', incomplete: 'not_followed_up' });
-function examples(events, patients, hypothesis) {
+function examples(events, patients, hypothesis, opts) {
+  const all = !!(opts && opts.all), cap = all ? ALL_CAP : EXAMPLE_CAP;
   const rows = [...runCascade(events, patients, hypothesis).patients].sort((a, b) => String(a.id).localeCompare(String(b.id)));
   const one = (r) => ({ class: r.class, stopped_at: r.stopped_at, steps: r.at.map((e) => (e ? { date: e.t, precision: e.t_precision } : null)) });
+  const by = Object.fromEntries(Object.entries(GROUPS).map(([g, c]) => [g, rows.filter((r) => r.class === c)]));
   return {
-    label: LABELS.hypothesis, hypothesis_hash: hypothesisHash(hypothesis), cap: EXAMPLE_CAP,
-    groups: Object.fromEntries(Object.entries(GROUPS).map(([g, c]) => [g, rows.filter((r) => r.class === c).slice(0, EXAMPLE_CAP).map(one)]))
+    label: LABELS.hypothesis, hypothesis_hash: hypothesisHash(hypothesis), cap, all,
+    totals: Object.fromEntries(Object.entries(by).map(([g, l]) => [g, l.length])),
+    groups: Object.fromEntries(Object.entries(by).map(([g, l]) => [g, l.slice(0, cap).map(one)]))
   };
 }
 
@@ -192,8 +196,9 @@ function register(app, { getReadonly = () => null, getPool = () => null, logger 
           throw refused('BAD_SAVE');
         }
       } : null;
-      req.auditDetails = { batch, hypothesis_hash: hypothesisHash(hypothesis), steps: v.definition.steps.length, buckets: DEFAULT_BUCKETS, ...(rerun ? { pattern_id: req.body.pattern_id } : {}) };
-      runTestJob({ registry, id, db, batch, hypothesis, busy, logger, compute, save });   // not awaited: the reply does not wait for the work
+      req.auditDetails = { batch, hypothesis_hash: hypothesisHash(hypothesis), steps: v.definition.steps.length, buckets: DEFAULT_BUCKETS, ...(kind === 'cascade-examples' ? { all: req.body.all === true } : {}), ...(rerun ? { pattern_id: req.body.pattern_id } : {}) };
+      const run = kind === 'cascade-examples' && req.body.all === true ? (e, pt, h) => examples(e, pt, h, { all: true }) : compute;   // owner ask: Show all
+      runTestJob({ registry, id, db, batch, hypothesis, busy, logger, compute: run, save });   // not awaited: the reply does not wait for the work
       res.status(202).json({ success: true, job_id: id });
     } catch (e) {
       if (e instanceof JobError && /^JOB_LIMIT/.test(e.code)) return no(429, 'TOO_MANY_JOBS', 'Too many jobs are running. Wait for one to finish or cancel it.');
@@ -208,4 +213,4 @@ function register(app, { getReadonly = () => null, getPool = () => null, logger 
   startJob('/api/cascade/rerun/start', 'cascade-rerun', answer, true, true);   // row N10
 }
 
-module.exports = { EXAMPLE_CAP, JOB_STEPS, SAVE_STEPS, whereOf, answer, examples, report, compare, runTestJob, register };
+module.exports = { EXAMPLE_CAP, ALL_CAP, JOB_STEPS, SAVE_STEPS, whereOf, answer, examples, report, compare, runTestJob, register };

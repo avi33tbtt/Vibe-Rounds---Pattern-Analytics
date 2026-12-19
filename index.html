@@ -159,6 +159,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <h3>Example runs</h3>
 <p class="hint">Made from the codes in the chosen batch, so each one works on your data. Press Run this example: it fills in the form below and runs it. You can then change anything.</p>
 <p id="tc-exr-status" role="status"></p>
+<p><button type="button" id="tc-exr-again" disabled>Try other examples</button></p>
 <div id="tc-exr"></div>
 <h3>Cohort requirement</h3>
 <p class="hint">Optional: patients must have all of these (up to 3).</p>
@@ -207,7 +208,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <ul id="tc-limits"></ul>
 <h4>Example patients</h4>
 <p class="hint">Up to 5 of each, without patient ids. Administrators only. The dates come from the data.</p>
-<p><button type="button" id="tc-show">Show example patients</button></p>
+<p><button type="button" id="tc-show">Show example patients</button> <button type="button" id="tc-show-all">Show all patients</button></p>
 <p id="tc-ex-status" role="status"></p>
 <div id="tc-ex-progress"></div>
 <div id="tc-examples" class="tc-row"></div>
@@ -231,6 +232,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <h3>Example runs</h3>
 <p class="hint">Made from the codes and lab units in the chosen batch, so each one works on your data. Press Run this example: it sets the kinds, targets and numbers below and starts the run. You can change anything afterwards. Results are leads, not findings.</p>
 <p id="dc-ex-status" role="status"></p>
+<p><button type="button" id="dc-ex-again" disabled>Try other examples</button> <span class="hint">Gives new choices for the examples that name an event or a lab. The first four look at the whole batch, so they stay.</span></p>
 <div id="dc-ex-list"></div>
 <h3>Kinds</h3>
 <div id="dc-kinds" role="group" aria-label="Kinds of discovery"></div>
@@ -1396,12 +1398,13 @@ window.ElementData = (function () {
     if (exJobId) { var u = '/api/jobs/' + encodeURIComponent(exJobId) + '/cancel'; fetch(u, { method: 'POST', credentials: 'same-origin' }).catch(function () {}); exJobId = null; }
     $('tc-ex-progress').textContent = '';
   }
-  function clearExamples() { dropExamplesJob(); $('tc-examples').textContent = ''; $('tc-ex-status').textContent = ''; $('tc-show').disabled = false; }
+  function clearExamples() { dropExamplesJob(); $('tc-examples').textContent = ''; $('tc-ex-status').textContent = ''; $('tc-show').disabled = false; $('tc-show-all').disabled = false; }
   var GROUP = { supporting: 'Supporting (complete)', contradicting: 'Contradicting (partial)', incomplete: 'Not followed up long enough' };
-  function showExamples(groups) {
+  // Show all (owner ask): totals is how many patients each group has; a group longer than the cap says it is cut off. Same fields as the short list: step dates and class, never an id.
+  function showExamples(groups, totals) {
     Object.keys(GROUP).forEach(function (g) {
-      var box = el('div'), list = el('ol');
-      box.appendChild(el('strong', GROUP[g]));
+      var box = el('div'), list = el('ol'), total = totals && typeof totals[g] === 'number' ? totals[g] : null;
+      box.appendChild(el('strong', GROUP[g] + (total === null ? '' : ' (showing ' + groups[g].length + ' of ' + total + ')')));
       groups[g].forEach(function (p) {
         var steps = p.steps.map(function (x, i) { return 'Step ' + (i + 1) + ': ' + (x ? x.date || 'no date' : 'not recorded'); }).join('; ');
         list.appendChild(el('li', steps + (p.class === 'partial' ? ' (step ' + (p.stopped_at + 1) + ' not reached in time)' : '')));
@@ -1413,9 +1416,9 @@ window.ElementData = (function () {
   function examplesFinished(job, mine) {
     if (mine !== asked) return;
     exJobId = null; exWatcher = null;
-    $('tc-show').disabled = false;
+    $('tc-show').disabled = false; $('tc-show-all').disabled = false;
     var status = $('tc-ex-status');
-    if (job.state === 'done' && job.result && job.result.groups) { status.textContent = ''; showExamples(job.result.groups); }
+    if (job.state === 'done' && job.result && job.result.groups) { status.textContent = job.result.all ? 'All patients, up to ' + job.result.cap + ' in each group.' : ''; showExamples(job.result.groups, job.result.all ? job.result.totals : null); }
     else if (job.state === 'cancelled') status.textContent = 'Cancelled. There are no examples.';
     else if (job.state === 'failed') status.textContent = 'The examples failed' + (job.error ? ' (' + job.error + ')' : '') + '. Try again.';
     else if (job.state === 'lost') status.textContent = 'The server was restarted, so the examples were lost. Try again.';
@@ -1423,22 +1426,22 @@ window.ElementData = (function () {
     else status.textContent = 'The job could not be read. It may still be running; wait a moment, then try again.';
   }
   // Row PJ12c: POST /api/cascade/examples/start answers with a job id; window.watchJob shows the progress with Cancel and reports the end.
-  function examples() {
+  function examples(all) {
     if (!current || !pick.value) return;
     clearExamples();
     var mine = asked;   // dropped when a field changes or a new run starts
-    $('tc-show').disabled = true;
+    $('tc-show').disabled = true; $('tc-show-all').disabled = true;
     $('tc-ex-status').textContent = 'Starting...';
-    fetch('/api/cascade/examples/start', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ batch: pick.value, hypothesis: current }) })
+    fetch('/api/cascade/examples/start', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(all === true ? { batch: pick.value, hypothesis: current, all: true } : { batch: pick.value, hypothesis: current }) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, status: r.status, j: j }; }); })
       .then(function (a) {
         if (mine !== asked) return;
-        if (!a.ok || !a.j.success || !a.j.job_id) { $('tc-show').disabled = false; $('tc-ex-status').textContent = a.status === 403 ? 'Only an administrator may see example patients.' : plainError(a.status, a.j); return; }
+        if (!a.ok || !a.j.success || !a.j.job_id) { $('tc-show').disabled = false; $('tc-show-all').disabled = false; $('tc-ex-status').textContent = a.status === 403 ? 'Only an administrator may see example patients.' : plainError(a.status, a.j); return; }
         exJobId = a.j.job_id;
         $('tc-ex-status').textContent = 'Running as a job. You can cancel it.';
         exWatcher = window.watchJob(exJobId, function (job) { examplesFinished(job, mine); }, { host: $('tc-ex-progress'), label: 'Example patients progress' });
       })
-      .catch(function () { if (mine !== asked) return; $('tc-show').disabled = false; $('tc-ex-status').textContent = 'The server could not be reached.'; });
+      .catch(function () { if (mine !== asked) return; $('tc-show').disabled = false; $('tc-show-all').disabled = false; $('tc-ex-status').textContent = 'The server could not be reached.'; });
   }
   // Row PJ12d/PJ12e: Save as Draft runs POST /api/cascade/save/start as a job. The server reruns the test and writes the Draft in its last step; the page
   // sends the batch, the hypothesis and an optional title only. Once the write has begun, Cancel cannot undo it.
@@ -1661,7 +1664,7 @@ window.ElementData = (function () {
       });
       refill();
       applyPending();
-      if (elements.length) loadExampleRuns();
+      lastPair = ''; if (elements.length) loadExampleRuns();
       status.textContent = elements.length ? (j.truncated ? 'The code list is cut off: there are more codes.' : '') : 'This batch has no coded elements.';
     }).catch(function () { if (mine === latest) status.textContent = 'The codes could not be read.'; });
   }
@@ -1687,16 +1690,19 @@ window.ElementData = (function () {
     box.appendChild(el('strong', x.title)); box.appendChild(el('span', ' ' + x.why + ' ')); box.appendChild(btn);
     $('tc-exr').appendChild(box);
   }
-  function loadExampleRuns() {
+  // Try other examples (owner ask): the server picks a pair at random among the pairs seen in 5 or more patients, not the one just shown (skip).
+  var lastPair = '';
+  function loadExampleRuns(again) {
     var mine = ++exrAsked, note = $('tc-exr-status');
-    $('tc-exr').textContent = '';
+    $('tc-exr').textContent = ''; $('tc-exr-again').disabled = true;
     if (!pick.value) { note.textContent = ''; return; }
     note.textContent = 'Finding examples in this batch...';
-    fetch('/api/elements/cascade-examples?batch=' + encodeURIComponent(pick.value), { credentials: 'same-origin' })
+    fetch('/api/elements/cascade-examples?batch=' + encodeURIComponent(pick.value) + (again === true ? '&random=1&skip=' + encodeURIComponent(lastPair) : ''), { credentials: 'same-origin' })
       .then(function (r) { return r.ok ? r.json() : Promise.reject(); })
       .then(function (j) {
         if (mine !== exrAsked) return;
         var list = Array.isArray(j.examples) ? j.examples : [];
+        lastPair = typeof j.pair === 'string' ? j.pair : ''; $('tc-exr-again').disabled = !list.length;
         note.textContent = list.length ? '' : 'No example fits this batch: no two coded elements occur in order in 5 or more patients. Build your own below.';
         list.forEach(drawExample);
       })
@@ -1714,8 +1720,10 @@ window.ElementData = (function () {
     }).catch(function () { status.textContent = 'The batch list could not be read.'; });
   }
   pick.addEventListener('change', loadElements);
+  $('tc-exr-again').addEventListener('click', function () { loadExampleRuns(true); });
   $('tc-run').addEventListener('click', run);
-  $('tc-show').addEventListener('click', examples);
+  $('tc-show').addEventListener('click', function () { examples(false); });
+  $('tc-show-all').addEventListener('click', function () { examples(true); });
   $('tc-save').addEventListener('click', save);
   $('tab-cascade').addEventListener('click', load);
   $('tc-add-cohort').addEventListener('click', function () { addRow('cohort'); changed(); });
@@ -1746,7 +1754,9 @@ window.ElementData = (function () {
   // Example runs made from the batch: discoverExamples(elements, labs) is pure (no page, no network). elements: the dictionary rows { resource, system, code, display, patients };
   // labs: /api/elements/labs rows { system, code, units: [{ unit, n }] }. Each example is { id, title, why, kinds, params, targets }; one that needs a target the batch does not have is left out.
   // The size setting (min exposed, min pairs, min patients) is 5% of the largest element, between 5 and 20, so a small batch still gives results; nothing is lowered under 5 (PD-10).
-  function discoverExamples(elements, labs) {
+  // opts (owner ask, Try other examples): { rand, avoid }. With rand, the anchor, lab and event of the examples that name them are chosen at random, not the most common; avoid is { id: sig } of what was shown last, and a different choice is tried (8 times) when there is one.
+  // Without opts the first (most common) is always taken, so the list is the same every time. Each example carries sig, the codes it chose.
+  function discoverExamples(elements, labs, opts) {
     var rows = (elements || []).filter(function (e) { return e && e.system && e.code; }).sort(function (a, b) { return (b.patients || 0) - (a.patients || 0); });
     var biggest = rows.length ? (rows[0].patients || 0) : 0, me = biggest > 0 ? Math.min(20, Math.max(5, Math.floor(biggest * 0.05))) : 20;
     var name = function (e) { return e.display || e.code; }, ref = function (e) { return { system: e.system, code: e.code }; };
@@ -1759,26 +1769,32 @@ window.ElementData = (function () {
     var anchors = rows.filter(function (e) { return ANCHORS.indexOf(e.resource) >= 0; });
     var labRows = rows.filter(function (e) { return e.resource === 'Observation' && unitOf[e.system + '\n' + e.code]; });
     var conds = rows.filter(function (e) { return e.resource === 'Condition'; });
+    var rnd = opts && typeof opts.rand === 'function' ? opts.rand : null;
+    function one(list) { return rnd ? list[Math.min(list.length - 1, Math.floor(rnd() * list.length))] : list[0]; }
+    function fresh(id, make) { var r = make(); for (var i = 0; rnd && opts.avoid && opts.avoid[id] && r.sig === opts.avoid[id] && i < 8; i++) r = make(); return r; }
     var out = [];
     out.push({ id: 'association', title: 'Which things go together?', why: 'Looks at every pair of elements and lists the ones seen together more or less often than chance (association, not cause).', kinds: ['association'], params: { association: { min_exposed: me } }, targets: {} });
     out.push({ id: 'sequence', title: 'Which usually comes first?', why: 'For pairs of elements, tests whether one tends to be recorded before the other within a year (order, not cause).', kinds: ['sequence'], params: { sequence: { min_exposed: me } }, targets: {} });
     out.push({ id: 'surprises', title: 'Surprises: unexpected pairs and rare combinations', why: 'Pairs that occur more or less than the element counts predict, and combinations that are rarer than expected.', kinds: ['unexpected', 'rare'], params: { unexpected: { min_exposed: me }, rare: { min_exposed: me } }, targets: {} });
     out.push({ id: 'cascade', title: 'Chains of steps (cascades)', why: 'Finds sequences of up to 4 steps that many patients share' + (conds.length >= 3 ? ', among conditions.' : ', among conditions and observations.'), kinds: ['cascade'], params: { cascade: { min_patients: me, mode: conds.length >= 3 ? 'conditions' : 'mixed' } }, targets: {} });
     if (anchors.length && labRows.length) {
-      var an = anchors[0], lb = labRows[0];
-      out.push({ id: 'temporal', title: 'How does a lab change after an event?', why: 'Compares ' + name(lb) + ' (' + unitOf[lb.system + '\n' + lb.code] + ') before and after ' + name(an) + ', within each patient.', kinds: ['temporal'],
+      var tp = fresh('temporal', function () { var an = one(anchors), lb = one(labRows); return { an: an, lb: lb, sig: an.code + '>' + lb.code }; }), an = tp.an, lb = tp.lb;
+      out.push({ id: 'temporal', sig: tp.sig, title: 'How does a lab change after an event?', why: 'Compares ' + name(lb) + ' (' + unitOf[lb.system + '\n' + lb.code] + ') before and after ' + name(an) + ', within each patient.', kinds: ['temporal'],
         params: { temporal: { min_pairs: me, unit: unitOf[lb.system + '\n' + lb.code] } }, targets: { temporal: { anchor: ref(an), lab: ref(lb) } } });
     }
     var evs = rows.filter(function (e) { return EVENTS.indexOf(e.resource) >= 0; });
     if (anchors.length && evs.some(function (e) { return e !== anchors[0]; })) {
-      var ev = evs.filter(function (e) { return e !== anchors[0]; })[0];
-      out.push({ id: 'rate', title: 'Is an event more frequent after another?', why: 'Compares how often ' + name(ev) + ' is recorded before and after ' + name(anchors[0]) + ', per patient.', kinds: ['rate'],
-        params: { rate: { min_usable: me } }, targets: { rate: { anchor: ref(anchors[0]), event: ref(ev) } } });
+      var rt = fresh('rate', function () {
+        var an = rnd ? one(anchors.filter(function (a) { return evs.some(function (e) { return e !== a; }); })) : anchors[0];
+        var ev = one(evs.filter(function (e) { return e !== an; })); return { an: an, ev: ev, sig: an.code + '>' + ev.code };
+      });
+      out.push({ id: 'rate', sig: rt.sig, title: 'Is an event more frequent after another?', why: 'Compares how often ' + name(rt.ev) + ' is recorded before and after ' + name(rt.an) + ', per patient.', kinds: ['rate'],
+        params: { rate: { min_usable: me } }, targets: { rate: { anchor: ref(rt.an), event: ref(rt.ev) } } });
     }
     if (anchors.length && labRows.length >= 2) {
-      var la = labRows[0], lc = labRows[1];
-      out.push({ id: 'numeric', title: 'Do two labs change together?', why: name(la) + ' and ' + name(lc) + ', measured around ' + name(anchors[0]) + ': whether their changes move together within a patient.', kinds: ['numeric'],
-        params: { numeric: { min_pairs: me, unit_a: unitOf[la.system + '\n' + la.code], unit_b: unitOf[lc.system + '\n' + lc.code] } }, targets: { numeric: { anchor: ref(anchors[0]), a: ref(la), b: ref(lc) } } });
+      var nm = fresh('numeric', function () { var an = one(anchors), la = one(labRows), lc = one(labRows.filter(function (x) { return x !== la; })); return { an: an, la: la, lc: lc, sig: an.code + '>' + la.code + '>' + lc.code }; }), la = nm.la, lc = nm.lc;
+      out.push({ id: 'numeric', sig: nm.sig, title: 'Do two labs change together?', why: name(la) + ' and ' + name(lc) + ', measured around ' + name(nm.an) + ': whether their changes move together within a patient.', kinds: ['numeric'],
+        params: { numeric: { min_pairs: me, unit_a: unitOf[la.system + '\n' + la.code], unit_b: unitOf[lc.system + '\n' + lc.code] } }, targets: { numeric: { anchor: ref(nm.an), a: ref(la), b: ref(lc) } } });
     }
     return out;
   }
@@ -2282,13 +2298,15 @@ window.ElementData = (function () {
       box.appendChild(el('strong', ex.title)); box.appendChild(el('span', ' ' + ex.why + ' ')); box.appendChild(btn); host.appendChild(box);
     });
   }
-  function loadExamples(b) {
+  var lastSig = {};
+  function loadExamples(b, again) {
     var mine = ++exAsked, labsP = window.ElementData.labs ? window.ElementData.labs(b).catch(function () { return { labs: [] }; }) : Promise.resolve({ labs: [] });
     $('dc-ex-list').textContent = ''; $('dc-ex-status').textContent = 'Making examples from this batch...';
-    labsP.then(function (j) { if (mine === exAsked && b === $('dc-batch').value) drawExamples(discoverExamples(elements, (j && j.labs) || [])); });
+    labsP.then(function (j) { if (mine === exAsked && b === $('dc-batch').value) { var made = discoverExamples(elements, (j && j.labs) || [], again === true ? { rand: Math.random, avoid: lastSig } : undefined); lastSig = {}; made.forEach(function (x) { if (x.sig) lastSig[x.id] = x.sig; }); drawExamples(made); $('dc-ex-again').disabled = !made.length; } });
   }
+  $('dc-ex-again').addEventListener('click', function () { var b = $('dc-batch').value; if (b && !$('dc-ex-again').disabled) loadExamples(b, true); });
   function loadElements() {
-    elements = []; $('dc-status').textContent = ''; exAsked++; $('dc-ex-list').textContent = ''; $('dc-ex-status').textContent = '';
+    elements = []; $('dc-status').textContent = ''; exAsked++; $('dc-ex-list').textContent = ''; $('dc-ex-status').textContent = ''; $('dc-ex-again').disabled = true; lastSig = {};
     var b = $('dc-batch').value;
     if (!b) { build_(); return; }
     window.ElementData.dictionary(b).then(function (j) { if (b !== $('dc-batch').value) return; elements = (j.elements || []).filter(function (e) { return e.system && e.code; }); if (j.truncated) $('dc-status').textContent = 'This batch has many elements; only the most common ones can be picked as targets.'; build_(); loadExamples(b); })
