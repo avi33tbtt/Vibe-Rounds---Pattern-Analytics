@@ -4,5 +4,4 @@ Status: **OPEN** (flagship, §17, 2026-12-18). Rules: `TRACKER.md`. Ref files: `
 
 | ID | Needs | Size | Task (one chunk) | Status | Date | Ref | Notes |
 |----|-------|------|------------------|--------|------|-----|-------|
-| D8 | D7 | S | Provenance block on the pattern page: dataset and version, algorithm and parameters, first and last discovery, supporting statistics | TODO |  | PD-7 |  |
 | D9 | D7 | S | Registry export to JSON and CSV (patterns, statuses, no patient data) | TODO |  | §6 |  |

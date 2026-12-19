@@ -223,3 +223,28 @@ test('D7c: no evidence, a missing run id, a missing block and a non-object stats
   assert.deepStrictEqual(d, ['Stats: none saved.', 'Missingness: none saved.', 'Time summary: not shown.']);
   assert.ok(['rg-evidence', 'rg-ev-h', 'rg-ev-note'].every((id) => panel.includes(`id="${id}"`)));
 });
+
+// ---- Row D8: provenance block ----
+const RUN = (algo, kind, at, more = {}) => ({ kind, batches: ['demo'], dataset_version: [{ batch: 'demo', hash: 'abcdef0123456789', counts: { patients: 120, resources: 900 } }], algorithm: algo, algo_version: '1.2', params: { min_exposed: 20, q_max: 0.05 }, started_at: at, ...more });
+const prov = (p) => p.$('rg-prov').children.map((c) => c.text);
+test('D8: provenance shows dataset and version, algorithm and parameters, first and last discovery and the supporting statistics, as saved', async () => {
+  const p = await opened(FULL({ current_version: 2, versions: [V(2, 'b', SEQ)], evidence: [
+    EV(1, 2, { run: RUN('assoc', 'discovery', '2026-12-01T08:00:00.000Z') }), EV(2, 2, { run: RUN('assoc', 'revalidation', '2026-12-10T08:00:00.000Z') }),
+    EV(3, 2, { run: RUN('assoc', 'discovery', '2026-12-15T10:30:00.000Z') }), EV(4, 1, { run: null })] }));
+  assert.deepStrictEqual(prov(p), [
+    'Dataset: demo. Version: demo (hash abcdef01) counts: patients: 120; resources: 900.',
+    'Algorithm: assoc 1.2. Parameters: min exposed: 20; q max: 0.05.',
+    'First discovery: 2026-12-01 08:00. Last discovery: 2026-12-15 10:30.',
+    'Supporting statistics (latest run of version 2): status supported; counts both: 12; counts a only: <5; counts b only: 30; counts neither: 400; effect lift: 2.5; effect odds ratio: not shown; q: 0.01.']);
+  assert.ok(panel.includes('<h4 id="rg-prov-h">Provenance</h4>'));
+});
+test('D8: no evidence, no run record and no discovery run are each said plainly; ids and markup stay out or text', async () => {
+  let p = await opened(FULL({ current_version: 1, versions: [V(1, 'a', ASSOC)], evidence: [] }));
+  assert.match(prov(p)[0], /No evidence run is stored for the current version/);
+  p = await opened(FULL({ current_version: 1, versions: [V(1, 'a', ASSOC)], evidence: [EV(1, 1, { run: null, stats: { counts: { a: '<5' }, sample_refs: ['Patient/9'] } })] }));
+  const t = prov(p); assert.match(t[0], /no run record/); assert.strictEqual(t[1], 'No discovery run is on record.');
+  assert.ok(/counts a: <5\.$/.test(t[2]) && !/Patient\/9/.test(t.join(' ')));
+  p = await opened(FULL({ current_version: 1, versions: [V(1, 'a', ASSOC)], evidence: [EV(1, 1, { run: RUN('<i>x</i>', 'revalidation', '2026-12-01T08:00:00.000Z', { params: {}, batches: undefined, dataset_version: null }) })] }));
+  assert.deepStrictEqual(prov(p).slice(0, 3), ['Dataset: not recorded. Version: not recorded.', 'Algorithm: <i>x</i> 1.2. Parameters: none.', 'No discovery run is on record.']);
+  assert.ok(panel.includes('id="rg-prov"'));
+});

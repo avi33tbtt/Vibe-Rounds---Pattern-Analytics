@@ -254,6 +254,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <div id="rg-head" hidden><h3 id="rg-head-title"></h3><p id="rg-head-line"></p><p id="rg-head-chips"></p>
 <h4 id="rg-def-h">Definition</h4><ul id="rg-def"></ul>
 <h4 id="rg-ver-h">Versions</h4><div class="wide"><table><thead><tr><th>Version</th><th>Title</th><th>Saved by</th><th>When</th><th>Hash</th><th>Definition</th></tr></thead><tbody id="rg-versions"></tbody></table></div>
+<h4 id="rg-prov-h">Provenance</h4><ul id="rg-prov"></ul>
 <h4 id="rg-ev-h">Evidence runs</h4><p id="rg-ev-note"></p><div class="wide"><table><thead><tr><th>Run</th><th>Version</th><th>Statistical status</th><th>When</th><th>Saved numbers</th></tr></thead><tbody id="rg-evidence"></tbody></table></div>
 </div>
 </div>
@@ -1933,6 +1934,7 @@ window.ElementData = (function () {
 // Row D7a adds the pattern page shell: Open on a row reads GET /api/patterns/:id and shows the header (id, title, kind, current version, label) with the three status chips; Back to the list.
 // Row D7b adds the definition in words (only what the definition holds: element names as coded, no clinical meaning added) and the version list; a click on a version shows that version's definition.
 // Row D7c adds the evidence runs, newest first: one entry per run with the numbers exactly as saved (a hidden number stays hidden, a small cell stays "<5"); no patient or record ids are shown.
+// Row D8 adds the provenance block (dataset and version, algorithm and parameters, first and last discovery, supporting statistics) from the run records, as saved.
 // Row D6c adds the three status chips. Row D6d adds the filters (title, kind, label) and paging (limit, offset); the label list comes from the server, so no status word is written in this page.
 (function () {
   'use strict';
@@ -2010,7 +2012,7 @@ window.ElementData = (function () {
     if (v === null) { out.push(label + ': not shown'); return; }
     if (typeof v === 'object') {
       if (depth >= 4) { out.push(label + ': (nested, not shown)'); return; }
-      Object.keys(v).forEach(function (k) { if (!SKIP_KEY.test(k) && out.length < 60) flatten(v[k], (label ? label + ' ' : '') + k.replace(/_/g, ' '), out, depth + 1); });
+      Object.keys(v).forEach(function (k) { if ((!SKIP_KEY.test(k) || typeof v[k] === 'number') && out.length < 60) flatten(v[k], (label ? label + ' ' : '') + k.replace(/_/g, ' '), out, depth + 1); });
       return;
     }
     out.push(label + ': ' + String(v));
@@ -2039,6 +2041,29 @@ window.ElementData = (function () {
       tr.appendChild(td); body.appendChild(tr);
     });
   }
+  // Row D8: provenance. Everything is read from the saved run record and evidence; nothing is worked out or added. A missing piece says so.
+  function joined(v) { var out = []; flatten(v, '', out, 0); return out.map(function (x) { return x.replace(/^: /, ''); }).join('; '); }
+  function datasetText(dv) {
+    if (!Array.isArray(dv)) return dv === undefined || dv === null ? 'not recorded' : joined(dv);
+    return dv.map(function (b) { return !b || typeof b !== 'object' ? String(b) : String(b.batch) + (typeof b.hash === 'string' ? ' (hash ' + b.hash.slice(0, 8) + ')' : '') + (b.counts && typeof b.counts === 'object' ? ' counts: ' + joined(b.counts) : ''); }).join('; ');
+  }
+  function showProvenance(p) {
+    var ul = $('rg-prov'); ul.textContent = '';
+    function li(t) { var x = document.createElement('li'); x.textContent = t; ul.appendChild(x); }
+    var ev = (p.evidence || []).slice().sort(function (a, b) { return Number(b.id) - Number(a.id); });
+    var cur = ev.filter(function (e) { return e.version === p.current_version; })[0];
+    if (!cur) { li('No evidence run is stored for the current version, so there is no provenance to show.'); return; }
+    var run = cur.run;
+    if (!run) { li('Evidence of the current version has no run record (for example a Test Your Cascade result): dataset, algorithm and discovery times are not recorded.'); }
+    else {
+      li('Dataset: ' + (Array.isArray(run.batches) ? run.batches.join(', ') : 'not recorded') + '. Version: ' + datasetText(run.dataset_version) + '.');
+      li('Algorithm: ' + run.algorithm + ' ' + run.algo_version + '. Parameters: ' + (run.params && typeof run.params === 'object' && Object.keys(run.params).length ? joined(run.params) : 'none') + '.');
+    }
+    var disc = ev.filter(function (e) { return e.run && e.run.kind === 'discovery'; }).map(function (e) { return ts(e.run.started_at || e.created_at); }).sort();
+    li(disc.length ? 'First discovery: ' + disc[0] + '. Last discovery: ' + disc[disc.length - 1] + '.' : 'No discovery run is on record.');
+    var st = cur.stats && typeof cur.stats === 'object' ? joined(cur.stats) : '';
+    li('Supporting statistics (latest run of version ' + cur.version + '): status ' + (typeof cur.stat_status === 'string' && cur.stat_status ? cur.stat_status.replace(/_/g, ' ') : 'none') + (st ? '; ' + st : '; no numbers saved') + '.');
+  }
   var pageAsked = 0;
   function backToList() { pageAsked++; $('rg-page').hidden = true; $('rg-list-view').hidden = false; $('rg-head').hidden = true; }
   function openPattern(id) {
@@ -2056,7 +2081,7 @@ window.ElementData = (function () {
         $('rg-head-line').textContent = 'Kind: ' + (p.kind || '') + '. Current version: v' + p.current_version + '. Label: ' + (p.lifecycle && p.lifecycle.label ? p.lifecycle.label : 'no evidence run') + '.';
         var chips = $('rg-head-chips'), t = chipTexts(p); chips.textContent = '';
         ['stat', 'ai', 'human'].forEach(function (k, i) { chips.appendChild(chipSpan(k, t[i])); });
-        showVersions(p); showEvidence(p);
+        showVersions(p); showEvidence(p); showProvenance(p);
         $('rg-head').hidden = false;
       })
       .catch(function () { if (mine === pageAsked) $('rg-page-status').textContent = 'The server could not be reached.'; });

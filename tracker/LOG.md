@@ -3,6 +3,7 @@
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
 | 2026-12-19 | D5 split | pushed direct | Tracker only: D5 (M) split into D5a registry accepts pair kinds, b draftOf builder, c Save as Draft, d save all that pass (all S). Next: D5a. |
+| 2026-12-19 | D8 | pushed direct | Provenance block: dataset and version, algorithm and parameters, first and last discovery, supporting stats; run record joined into GET pattern. 2 UI tests. Next: D9. |
 | 2026-12-19 | D7c | pushed direct | Pattern page evidence runs: one entry per run, newest first, numbers as saved (hidden stays hidden, "<5" kept), no record ids. 3 UI tests. D7 done. Next: D8. |
 | 2026-12-19 | D7 split | pushed direct | Tracker only: D7 (M) split into D7a pattern page shell, b definition and versions, c evidence runs (all S). Next: D7a. |
 | 2026-12-19 | C14b | pushed direct | Discover evidence card: counts (2x2 or per kind), effect numbers, status, reasons, run id, demo flag; masked stays masked, no cause wording. 3 UI tests. Next: D7 (M, split first). |
@@ -12,4 +13,3 @@
 | 2026-12-19 | C14a | pushed direct | Discover tab: candidates per kind group, best q first, top 50 + show all, masked counts never 0. 2 UI tests. PD-23, 25, 31-34 accepted. Next: D6b (then C14b). |
 | 2026-12-19 | D6a | pushed direct | registry.js statuses(): ai_status (none, reviewed, stale, error) and human_status (none or the decision, current flag) in list and get, apart from the label. 4 tests. Next: D6b. |
 | 2026-12-19 | D6 split | pushed direct | Tracker only: D6 (M) split into D6a ai and human status in list, b table, c status chips, d filters (all S). Next: D6a. |
-| 2026-12-19 | D4 | pushed direct | patterns-routes.js: POST/GET /api/patterns, GET /api/patterns/:id; audit pattern.list, pattern.view; no client sample_refs. Selftest, 8 fake-pool tests. Next: D6 (M, split first). |

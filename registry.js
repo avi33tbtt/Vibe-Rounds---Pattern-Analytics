@@ -157,7 +157,13 @@ async function getPattern(pool, id, { reviews = noReviews } = {}) {
   const p = (await pool.query('SELECT id, kind, created_at, created_by, current_version FROM pa_pattern WHERE id = $1', [id])).rows[0];
   if (!p) return null;
   const versions = (await pool.query('SELECT version, definition, definition_hash, title, created_at, created_by FROM pa_pattern_version WHERE pattern_id = $1 ORDER BY version', [id])).rows;
-  const evidence = (await pool.query('SELECT id::text AS id, run_id::text AS run_id, version, stats, stat_status, missingness, time_summary, created_at FROM pa_evidence WHERE pattern_id = $1 ORDER BY id', [id])).rows;
+  // Row D8: each evidence row carries the run record it came from (kind, batches, dataset version, algorithm, parameters, start time), or run: null for evidence with no run (Test Your Cascade). No patient data is in a run record.
+  const evidence = (await pool.query(`SELECT e.id::text AS id, e.run_id::text AS run_id, e.version, e.stats, e.stat_status, e.missingness, e.time_summary, e.created_at,
+            r.kind AS run_kind, r.batches AS run_batches, r.dataset_version AS run_dataset_version, r.algorithm AS run_algorithm, r.algo_version AS run_algo_version, r.params AS run_params, r.started_at AS run_started_at
+       FROM pa_evidence e LEFT JOIN pa_run r ON r.id = e.run_id WHERE e.pattern_id = $1 ORDER BY e.id`, [id])).rows.map((x) => {
+    const { run_kind, run_batches, run_dataset_version, run_algorithm, run_algo_version, run_params, run_started_at, ...e } = x;
+    return { ...e, run: run_algorithm ? { kind: run_kind, batches: run_batches, dataset_version: run_dataset_version, algorithm: run_algorithm, algo_version: run_algo_version, params: run_params, started_at: run_started_at } : null };
+  });
   const rev = (await reviews([id]))[id] || {};
   const cur = { version: p.current_version, evidence: evidence.filter((e) => e.version === p.current_version), reviews: rev };
   return { ...p, versions, evidence, lifecycle: lifecycle(cur), ...statuses(cur) };
