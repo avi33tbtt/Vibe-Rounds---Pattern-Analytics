@@ -7,11 +7,17 @@
 // (a different unit is skipped and counted, never converted); the patient's largest absolute rate stands for them. Those rates go through patientOutliers (median and MAD, C10) with kind 'value', unit '<unit>/day'.
 // params: unit, min_gap_days (above 0), max_gap_days, z_min, min_n (never under MIN_CELL), max_items. No defaults here: demo values live in the run. A patient with no pair of readings in range is counted as no_pair.
 // Small cells (PD-10): with opts.mask (the default) no id, value, rate, median or MAD leaves; only counts, each under 5 shown as '<5'. Only the owner's own signed-in view may pass mask: false. Input is not changed.
+// Row Q3a: comparableGroup(target, patients, params, opts) picks the REFERENCE group for one patient: the other patients of the same sex and age band (stratumOf of miner-unexpected.js, age at params.as_of), and with params.match_encounters
+// true also the same encounter-count band (ENC_BANDS of cascade-strata.js). patients and target are { id, birth, gender, encounters (a count, only needed to match encounters) }. The target is never in its own reference; a repeated id is refused.
+// A target with no usable age or sex (or no encounter count when matching) has no stratum: status 'target_unknown', nobody is guessed into a group. A reference under params.min_reference (never under MIN_CELL) is status 'insufficient_reference'.
+// Result: { scope 'patient', population_finding false, kind 'comparable_group', status, stratum, size, ids }. With opts.mask (the default) size shows '<5' when under 5 and ids are null; only the owner's own signed-in view may pass mask: false.
 // Self-test: node miner-patient.js --selftest
 'use strict';
 
 const { patientOutliers, keyOf } = require('./miner-anomaly');
 const { MIN_CELL, hide } = require('./cascade-strength');
+const { stratumOf } = require('./miner-unexpected');
+const { ENC_BANDS } = require('./cascade-strata');
 
 const DAY = 86400000;
 const C = (x, y) => (x < y ? -1 : x > y ? 1 : 0);   // byte order, like COLLATE "C"
@@ -79,7 +85,33 @@ function rapidLabChange(items, params, opts) {
     flagged: r.flagged, truncated: null, median: null, mad: null, items: null };
 }
 
-module.exports = { patientRareCombinations, rapidLabChange };
+const encBand = (n) => { if (!Number.isInteger(n) || n < 0) return null; const b = ENC_BANDS.find(([lo, hi]) => n >= lo && n < hi); return b ? b[2] : null; };
+
+function comparableGroup(target, patients, params, opts) {
+  const p = isObj(params) ? params : {}, o = isObj(opts) ? opts : {}, mask = o.mask !== false;
+  if (!isObj(target) || typeof target.id !== 'string' || target.id.trim() === '') bad('target needs an id');
+  if (!Array.isArray(patients)) bad('patients must be a list');
+  if (typeof p.as_of !== 'string' || dayOf(p.as_of) === null) bad('params.as_of must be a date (YYYY-MM-DD)');
+  if (!Number.isInteger(p.min_reference) || p.min_reference < 1) bad('params.min_reference must be a whole number, 1 or more');
+  if (p.match_encounters !== undefined && typeof p.match_encounters !== 'boolean') bad('params.match_encounters must be true or false');
+  const minRef = Math.max(MIN_CELL, p.min_reference), enc = p.match_encounters === true;
+  const stratum = (x) => { const s = stratumOf(x, p.as_of); const e = enc ? encBand(x.encounters) : 'n/a'; return s.age_band === 'unknown' || s.sex === 'unknown' || e === null ? null : { key: enc ? `${s.key}|${e}` : s.key }; };
+  const t = stratum(target), seen = new Set([target.id]), ids = [];
+  for (const [i, x] of patients.entries()) {
+    if (!isObj(x) || typeof x.id !== 'string' || x.id.trim() === '') bad(`patients[${i}] needs an id`);
+    if (x.id === target.id) continue;
+    if (seen.has(x.id)) bad(`patient ${x.id} is listed twice`);
+    seen.add(x.id);
+    const s = t && stratum(x);
+    if (s && s.key === t.key) ids.push(x.id);
+  }
+  ids.sort(C);
+  const status = !t ? 'target_unknown' : ids.length < minRef ? 'insufficient_reference' : 'ok';
+  const base = { ...PATIENT, kind: 'comparable_group', status, stratum: t ? t.key : null, min_reference: minRef, masked: mask };
+  return mask ? { ...base, size: hide(ids.length), ids: null } : { ...base, size: ids.length, ids };
+}
+
+module.exports = { patientRareCombinations, rapidLabChange, comparableGroup };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
