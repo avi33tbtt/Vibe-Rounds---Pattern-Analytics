@@ -125,3 +125,32 @@ test('what the page sends is accepted by the server-side readers (readRunParams,
   assert.deepStrictEqual(Object.keys(D.readTargets(b.kinds, b.targets, read.params)).sort(), ['outlier', 'rate', 'temporal']);
   assert.strictEqual(D.readScope(b.scope).groups.length, 1);
 });
+
+// ---- Row C14a: candidates list ----
+const cell = (n) => (n < 5 ? '<5' : n);
+const mk = (a, b, q, table, status = 'supported') => ({ pair: { a: { system: 'S', code: a }, b: { system: 'S', code: b }, patients_a: 40, patients_b: 40 }, rule: { table }, q, status, reasons: [] });
+test('C14a: the result is listed per kind group, best q first, with names, status, q and masked counts (never 0)', async () => {
+  const p = page(); await p.tick2(); p.choose('association'); await p.tick2();
+  p.$('dc-run').on.click(); await p.tick2();
+  const result = { run_id: 9, n_tests: 4, results: {
+    association: { items: [mk('hba1c', 'ins', 0.04, { a: 30, b: cell(2), c: 10, d: 50 }), mk('dm2', 'ins', 0.001, { a: 30, b: 10, c: 10, d: 50 }), mk('dm2', 'hba1c', null, { a: null }, 'insufficient_data')] },
+    sequence: { items: [{ ...mk('dm2', 'hba1c', 0.2, { a_then_b: 30, b_then_a: '<5' }), q: 0.2 }] },
+    anomaly: { unexpected: { items: [{ pair: { a: { system: 'S', code: 'dm2' }, b: { system: 'S', code: 'ins' } }, q: 0.01, residual: 3, table: { a: 30, b: '<5' }, masked: true }] }, rare: { items: [] }, outliers: null } } };
+  p.watched[0].onDone({ state: 'done', result });
+  const text = p.$('dc-cands').textContent;
+  assert.match(text, /Associations \(3\)/); assert.match(text, /Sequences \(1\)/); assert.match(text, /Unexpected combinations \(1\)/); assert.match(text, /Rare combinations \(0\)/);
+  assert.ok(text.indexOf('Diabetes (dm2) with Insulin (ins)') < text.indexOf('HbA1c (hba1c) with Insulin (ins)'), 'best q first');
+  assert.ok(text.indexOf('HbA1c (hba1c) with Insulin (ins)') < text.indexOf('Diabetes (dm2) with HbA1c (hba1c)'), 'no q last');
+  assert.match(text, /b <5/); assert.match(text, /a hidden/); assert.match(text, /status: insufficient_data \| q hidden/); assert.match(text, /needs investigation/);
+  assert.ok(!/ 0[ ,|]|: 0\b/.test(text.replace(/q 0\.\d+|q \d\.\de-\d/g, '')), 'a hidden number is never shown as 0');
+  p.$('dc-run').on.click(); await p.tick2(); assert.strictEqual(p.$('dc-cands').textContent, '', 'a new run clears the old list');
+});
+test('C14a: top 50 per group, "show all" lists the rest; the script still has no innerHTML', async () => {
+  const p = page(); await p.tick2(); p.choose('association'); await p.tick2(); p.$('dc-run').on.click(); await p.tick2();
+  const items = Array.from({ length: 60 }, (_, i) => mk('dm2', 'ins', (i + 1) / 1000, { a: 30 }));
+  p.watched[0].onDone({ state: 'done', result: { run_id: 1, n_tests: 60, results: { association: { items } } } });
+  const sec = p.$('dc-cands').children[0], ul = sec.children[1];
+  assert.strictEqual(ul.children.length, 50); const btn = sec.children[2]; assert.strictEqual(btn.text, 'Show all 60');
+  btn.on.click(); assert.strictEqual(ul.children.length, 60);
+  assert.ok(panel.includes('id="dc-cands"') && !/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
+});

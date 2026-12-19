@@ -227,6 +227,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <p id="dc-run-status" role="status"></p>
 <div id="dc-progress"></div>
 <p id="dc-done" role="status"></p>
+<div id="dc-cands" aria-live="polite"></div>
 </section>
 <!-- END:discover -->
 <!-- BEGIN:registry -->
@@ -1639,10 +1640,62 @@ window.ElementData = (function () {
     made.errors.forEach(function (t) { list.appendChild(el('li', t)); });
     $('dc-run').disabled = made.errors.length > 0 || !!watcher;
   }
+  // Row C14a: the candidates of the masked result, one list per kind group. Counts and statuses only; every word goes in with textContent.
+  var TOP = 50, GROUP_TITLES = { association: 'Associations', sequence: 'Sequences', temporal: 'Changes over time', rate: 'Rates before and after', unexpected: 'Unexpected combinations', rare: 'Rare combinations', outlier: 'Outlier leads' };
+  function nameOf(e) {
+    if (!e) return '?';
+    for (var i = 0; i < elements.length; i++) if (elements[i].system === e.system && elements[i].code === e.code) return (elements[i].display || e.code) + ' (' + e.code + ')';
+    return e.code;
+  }
+  // a masked number is "<5" or null: shown as hidden, never as 0
+  function shown(v) { return typeof v === 'number' ? String(v) : (typeof v === 'string' && v !== '' ? v : 'hidden'); }
+  function qText(q) { return typeof q === 'number' ? (q < 0.001 ? q.toExponential(1) : q.toFixed(3)) : 'hidden'; }
+  function countsText(t) {
+    if (!t || typeof t !== 'object') return 'counts hidden';
+    return Object.keys(t).slice(0, 8).map(function (k) { return k.replace(/_/g, ' ') + ' ' + shown(t[k]); }).join(', ');
+  }
+  function candidate(label, x, table) {
+    var t = table || (x.rule && (x.rule.table || x.rule.cells)) || x.table;
+    return { label: label, status: x.status || (x.masked !== undefined || x.residual !== undefined ? 'needs investigation' : 'not tested'), q: typeof x.q === 'number' ? x.q : null, counts: countsText(t) };
+  }
+  function pairLabel(x, join) { return x.pair ? nameOf(x.pair.a) + join + nameOf(x.pair.b) : nameOf(x.anchor) + join + nameOf(x.lab || x.event); }
+  function groupsOf(r) {
+    var g = [], res = r && r.results ? r.results : {};
+    if (res.association) g.push(['association', res.association.items.map(function (x) { return candidate(pairLabel(x, ' with '), x); })]);
+    if (res.sequence) g.push(['sequence', res.sequence.items.map(function (x) { return candidate(pairLabel(x, ' and '), x); })]);
+    if (res.temporal) g.push(['temporal', res.temporal.items.map(function (x) { return candidate(pairLabel(x, ' then '), x); })]);
+    if (res.rate) g.push(['rate', res.rate.items.map(function (x) { return candidate(pairLabel(x, ' then '), x); })]);
+    var a = res.anomaly;
+    if (a) {
+      if (a.unexpected) g.push(['unexpected', (a.unexpected.items || []).map(function (x) { return candidate(pairLabel(x, ' with '), x); })]);
+      if (a.rare) g.push(['rare', (a.rare.items || []).map(function (x) { return candidate(pairLabel(x, ' with '), x); })]);
+      if (a.outliers && a.outliers.items) g.push(['outlier', a.outliers.items.map(function (x) { return candidate(x.lab ? nameOf(x.lab) : 'outlier lead', x, x.table); })]);
+    }
+    return g;
+  }
+  function showCandidates(r) {
+    var box = $('dc-cands'); box.textContent = '';
+    groupsOf(r).forEach(function (pair) {
+      var key = pair[0], list = pair[1].slice().sort(function (a, b) { return (a.q === null ? 2 : a.q) - (b.q === null ? 2 : b.q); });
+      var sec = el('section'); sec.id = 'dc-c-' + key; sec.appendChild(el('h3', GROUP_TITLES[key] + ' (' + list.length + ')'));
+      if (!list.length) { sec.appendChild(el('p', 'Nothing in this group.')); box.appendChild(sec); return; }
+      var ul = el('ul');
+      function fill(all) {
+        ul.textContent = '';
+        list.slice(0, all ? list.length : TOP).forEach(function (c) { ul.appendChild(el('li', c.label + ' | status: ' + c.status + ' | q ' + qText(c.q) + ' | ' + c.counts)); });
+      }
+      fill(false); sec.appendChild(ul);
+      if (list.length > TOP) {
+        var b = el('button', 'Show all ' + list.length); b.type = 'button'; b.id = 'dc-all-' + key;
+        b.addEventListener('click', function () { fill(true); b.hidden = true; }); sec.appendChild(b);
+      }
+      box.appendChild(sec);
+    });
+  }
   function finished(job, mine) {
     if (mine !== asked) return;
     watcher = null; var say = $('dc-done');
-    if (job.state === 'done' && job.result) { window.discoverResult = job.result; say.textContent = 'Done. Run ' + job.result.run_id + ' made ' + job.result.n_tests + ' tests. Counts are masked where a group is under 5. Candidates and evidence come in the next part.'; }
+    if (job.state === 'done' && job.result) { window.discoverResult = job.result; say.textContent = 'Done. Run ' + job.result.run_id + ' made ' + job.result.n_tests + ' tests. Counts are masked where a group is under 5 and shown as <5 or hidden, never as 0. Candidates are listed below, best q first.'; showCandidates(job.result); }
     else if (job.state === 'cancelled') say.textContent = 'Cancelled. There is no result, and the run stays unfinished in the record.';
     else if (job.state === 'failed') say.textContent = 'The run failed' + (job.error ? ' (' + job.error + ')' : '') + '. Check the settings, then run it again.';
     else if (job.state === 'lost') say.textContent = 'The server was restarted, so the run was lost. Run it again.';
@@ -1652,7 +1705,7 @@ window.ElementData = (function () {
   }
   function run() {
     var made = build(); if (made.errors.length || watcher) return;
-    var mine = ++asked; window.discoverResult = null; $('dc-done').textContent = ''; $('dc-run').disabled = true; $('dc-run-status').textContent = 'Starting...';
+    var mine = ++asked; window.discoverResult = null; $('dc-done').textContent = ''; $('dc-cands').textContent = ''; $('dc-run').disabled = true; $('dc-run-status').textContent = 'Starting...';
     fetch('/api/discover', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(made.body) })
       .then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { return { ok: r.ok, j: j }; }); })
       .then(function (a) {

@@ -31,11 +31,11 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 
 ## SNAPSHOT
 
-- Last delivered: D6a (2026-12-19), pushed direct.
-- **Next row: D6b** (phase D before C; D5 waits for C14). All phases unlocked on 2026-12-18 ("unlock all"); rows wait only for their Needs.
+- Last delivered: C14a (2026-12-19), pushed direct.
+- **Next row: D6b** (C14b follows in phase C) (phase D before C; D5 waits for C14). All phases unlocked on 2026-12-18 ("unlock all"); rows wait only for their Needs.
 - A, B, M, PF, PP, PJ, N, F, E done; rest OPEN.
 - PD-1 to PD-18 and section 3 answers accepted 2026-12-16.
-- PD-23, 25, 31 to 34 proposed; PD-35, 36 accepted. Phase IS (CS8) added.
+- PD-23, 25, 31 to 34 accepted 2026-12-19 ("accepted recommended"); PD-35, 36 accepted. Phase IS (CS8) added.
 
 ## PHASES (release order, §17; "do next" follows this table)
 
@@ -73,7 +73,7 @@ Legend: `TODO` `IN PROGRESS` `DONE` `BLOCKED` `SKIPPED` `SPLIT` `LOCKED`.
 | K | Links to other apps | `tracker/PHASE-K-links-to-other-apps.md` | OPEN | 3 | 2 |
 | I-cases | De-identified case sharing | `tracker/PHASE-I-cases-de-identified-case-sharing.md` | OPEN | 4 | 2 |
 
-Total 101 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
+Total 100 live rows. R1 (flagship, §17): B, M, N, D1 to D3.
 
 ## Logs
 

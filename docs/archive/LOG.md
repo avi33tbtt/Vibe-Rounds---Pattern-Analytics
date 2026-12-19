@@ -194,3 +194,4 @@
 | 2026-12-19 | C11d | pushed direct | run.js runAssociation(source, params): candidates, injected counts, cell rule, stats, BH q, status; masked, cancel, progress. Selftest, 6 planted tests. Next: C11e. |
 | 2026-12-19 | C11g | pushed direct | run.js runAnomaly: unexpected (BH over tested), rare, outlier leads from one count pass; masked; always needs_investigation. Selftest, 6 planted tests. Next: C11h. |
 | 2026-12-19 | C11f | pushed direct | run.js runTemporal, runRates (targets in opts): cell rules, BH q, rateStatus; masked hides totals, rates, p, q. Selftest, 6 planted tests. Next: C11g. |
+| 2026-12-19 | C11h | pushed direct | run.js runDiscovery job: start record, chunk per kind group, progress n of N, cancel, finishRun once with summed n_tests, masked result. Selftest, 7 tests. C11 done. Next: C12. |

@@ -31,7 +31,7 @@ Rule for changes: never edit a row after it is accepted. Add a new row that supe
 
 ## Cascade decisions (added 2026-12-16)
 
-PD-19 to PD-22, PD-24 and PD-26 come from the owner's Cascade specification. PD-23 and PD-25 are **PROPOSED** by Claude and stand until the owner changes them (change = new row).
+PD-19 to PD-22, PD-24 and PD-26 come from the owner's Cascade specification. PD-23 and PD-25 were proposed by Claude and **accepted by the owner on 2026-12-19** ("accepted recommended"; change = new row).
 
 | ID | Decision | Position |
 |----|----------|----------|
@@ -39,9 +39,9 @@ PD-19 to PD-22, PD-24 and PD-26 come from the owner's Cascade specification. PD-
 | PD-20 | Data Cascade reads | Only the contextual elements (PD-12, §5.1), extended as CS2. A stored table replaces the view only if measured speed requires it. |
 | PD-21 | Build order | Test Your Cascade before automatic cascade discovery. |
 | PD-22 | v1 scope | Conditions, Observations and mixed. Medications and procedures later in the same engine. |
-| PD-23 | Methods (PROPOSED) | PrefixSpan written in the repo, no new dependency. No Isolation Forest, regression, survival or causal methods in v1; strata only, so PD-9 holds. |
+| PD-23 | Methods (accepted 2026-12-19) | PrefixSpan written in the repo, no new dependency. No Isolation Forest, regression, survival or causal methods in v1; strata only, so PD-9 holds. |
 | PD-24 | Follow-up outcomes | "No B recorded", "B before A", "B after A", "same time", "insufficient follow-up" and "unknown" are never merged. |
-| PD-25 | Episodes (PROPOSED) | Same patient and code within the episode gap = one episode. Demo gaps: Observation 1 day, Condition 30 days. |
+| PD-25 | Episodes (accepted 2026-12-19) | Same patient and code within the episode gap = one episode. Demo gaps: Observation 1 day, Condition 30 days. |
 | PD-26 | Population vs patient | Association mining and patient anomaly detection are separate operations; one patient is never a population finding. |
 
 ## Enhancement decisions (added 2026-12-17)
@@ -55,7 +55,7 @@ Added at the owner's request from a review of the plan and tracker. Detail is Cl
 | PD-29 | Comparisons | Cohort comparisons are crude and labelled so (PD-9). Adjusted analysis is a later, separately validated capability and needs a new decision. |
 | PD-30 | Scope limits | No diagnosis, treatment or prescribing recommendation, unvalidated risk prediction, real-time alerts, general chatbot, second FHIR pipeline or live multi-site exchange. |
 
-## Final-shape decisions (PROPOSED by Claude, 2026-12-18; change = new row)
+## Final-shape decisions (proposed by Claude 2026-12-18; PD-31 to PD-34 accepted by the owner 2026-12-19; change = new row)
 
 | ID | Decision | Position |
 |----|----------|----------|
