@@ -693,6 +693,7 @@ const RULES = [
   ['GET',    /^\/api\/runs\/([^/]+)$/, 'run.view', 'pattern', { throttle: 30000 }],                // row C12d: the run id is the target; finished flag only
   ['POST',   /^\/api\/revalidate(?:\/.*)?$/, 'pattern.revalidate', 'pattern'],
   ['POST',   /^\/api\/patterns\/?$/, 'pattern.save', 'pattern'],                                   // row D4: pattern id, version and evidence id only (req.auditDetails)
+  ['GET',    /^\/api\/patterns\/export\.(?:json|csv)$/, 'pattern.export', 'pattern'],                    // row D9: format and count only (req.auditDetails), never the rows
   ['GET',    /^\/api\/patterns\/?$/, 'pattern.list', 'pattern', { throttle: 30000 }],               // row D4: counts only
   ['GET',    /^\/api\/patterns\/(PAT-[0-9]+)$/, 'pattern.view', 'pattern', { throttle: 30000 }],    // row D4: the pattern id is the target
   ['POST',   /^\/api\/patterns\/([^/]+)\/ai-preview$/, 'pattern.review.ai', 'external'],           // aggregate pattern data is prepared for a model (PD-13); the path tells preview from result

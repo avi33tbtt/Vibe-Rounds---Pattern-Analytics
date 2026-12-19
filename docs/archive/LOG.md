@@ -203,3 +203,4 @@
 | 2026-12-19 | C12d | pushed direct | GET /api/runs, /api/runs/:id (stored record, no results); run.js listRuns; audit run.list, run.view. 4 tests, 2 old tests updated. C12 done. Next: C13. |
 | 2026-12-19 | C14 split | pushed direct | Tracker only: C14 (M) split into C14a list, b evidence card, c drill.js sampleRefs, d POST /api/discover/records, e drill-down UI (all S). Next: D4. |
 | 2026-12-19 | D4 | pushed direct | patterns-routes.js: POST/GET /api/patterns, GET /api/patterns/:id; audit pattern.list, pattern.view; no client sample_refs. Selftest, 8 fake-pool tests. Next: D6 (M, split first). |
+| 2026-12-19 | D6 split | pushed direct | Tracker only: D6 (M) split into D6a ai and human status in list, b table, c status chips, d filters (all S). Next: D6a. |

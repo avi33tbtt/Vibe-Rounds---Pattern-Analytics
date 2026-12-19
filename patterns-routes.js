@@ -3,6 +3,8 @@
 //   The saver is the signed-in user, never a body field. Unknown fields are refused. sample_refs is refused: a client never sends record references (the aggregate evidence is masked counts only, PD-10).
 // The answer also lists the lifecycle labels (labels), so the page builds its label filter from the server and writes no status word itself.
 // GET /api/patterns?kind=&created_by=&title=&lifecycle=&limit=&offset=: the registry list. GET /api/patterns/:id: one pattern with versions, evidence runs and the derived label.
+// GET /api/patterns/export.json and /api/patterns/export.csv (row D9): the whole registry list, one line per pattern, no patient data. Same filters as the list (kind, created_by, title, lifecycle); no limit or offset (all rows).
+//   Fields: id, kind, title, current version, definition hash, created at and by, evidence runs, label, statistical status, AI status, human status. No definition, no statistics, no evidence. Audit rule pattern.export: format and count only.
 // Permissions come from security.js: POST patterns:run, GET app:access. Audit rules pattern.save, pattern.list and pattern.view (security.js): ids, version and counts only, never the title, definition or statistics.
 // Owner pool (pa_ tables). Nothing here reads patient data. The label is derived from the human and AI review tables on every read (PD-6).
 'use strict';
@@ -14,6 +16,8 @@ const { aiReviews } = require('./ai-review');
 const BODY_KEYS = ['kind', 'pattern_id', 'title', 'definition', 'evidence'];
 const EVIDENCE_KEYS = ['stats', 'stat_status', 'run_id', 'missingness', 'time_summary'];
 const LIST_KEYS = ['kind', 'created_by', 'title', 'lifecycle', 'limit', 'offset'];
+const EXPORT_COLUMNS = ['id', 'kind', 'title', 'current_version', 'definition_hash', 'created_at', 'created_by', 'evidence_count', 'label', 'statistical_status', 'ai_status', 'human_status'];
+const EXPORT_PAGE = 200, EXPORT_MAX_PAGES = 25;
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 
 // The reviews loader for the derived label: human decisions and AI reviews, merged per pattern.
@@ -34,6 +38,18 @@ function readCandidate(body) {
   return body;
 }
 
+// Pure: one export row from one list row; only the named columns, in order. Missing statuses become the word "none".
+function exportRow(p) {
+  const iso = (x) => (x instanceof Date ? x.toISOString() : x === null || x === undefined ? '' : String(x));
+  return { id: p.id, kind: p.kind, title: p.title === undefined || p.title === null ? '' : String(p.title), current_version: p.current_version, definition_hash: p.definition_hash || '', created_at: iso(p.created_at), created_by: p.created_by || '',
+    evidence_count: Number.isInteger(p.evidence_count) ? p.evidence_count : 0, label: p.lifecycle && p.lifecycle.label ? p.lifecycle.label : 'no evidence run',
+    statistical_status: typeof p.stat_status === 'string' && p.stat_status ? p.stat_status : 'none', ai_status: (p.ai_status && p.ai_status.state) || 'none', human_status: (p.human_status && p.human_status.state) || 'none' };
+}
+// Pure: the CSV text of export rows (header line, then one line per row; cells that could run as a formula are defused by csvCell).
+function exportCsv(rows, csvCell) {
+  return [EXPORT_COLUMNS.join(',')].concat(rows.map((x) => EXPORT_COLUMNS.map((c) => csvCell(x[c])).join(','))).join('\r\n') + '\r\n';
+}
+
 // Pure: the checked list filters from a query string.
 function readFilters(query) {
   const bad = (m) => { const e = new Error(m); e.code = 'invalid'; throw e; };
@@ -46,6 +62,7 @@ function readFilters(query) {
   return f;
 }
 
+const EXPORT_FILTERS = ['kind', 'created_by', 'title', 'lifecycle'];
 function register(app, { getPool = () => null, logger = console, save = registry.saveDraft, list = registry.listPatterns, get = registry.getPattern, reviews = reviewsFor } = {}) {
   const parse = express.json({ limit: '256kb' });
   const body = (req, res, next) => parse(req, res, (err) => {
@@ -80,6 +97,30 @@ function register(app, { getPool = () => null, logger = console, save = registry
     } catch (e) { fail(res, e, 'save'); }
   });
 
+  // Row D9: the export. Registered before :id so "export.json" is never read as a pattern id.
+  const exporter = (format) => async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const pool = getPool();
+    if (!pool) return no(res, 503, 'NO_DATABASE', 'The database is not available.');
+    try {
+      const f = readFilters(req.query);
+      for (const k of Object.keys(f)) if (!EXPORT_FILTERS.includes(k)) { const e = new Error(`${k} is not a filter of the export.`); e.code = 'invalid'; throw e; }
+      const rows = [];
+      for (let page = 0, total = 0; page < EXPORT_MAX_PAGES; page++) {
+        const out = await list(pool, { ...f, limit: EXPORT_PAGE, offset: page * EXPORT_PAGE }, { reviews: reviews(pool) });
+        total = out.total; rows.push(...out.patterns.map(exportRow));
+        if (rows.length >= total || out.patterns.length === 0) break;
+      }
+      req.auditDetails = { format, count: rows.length };
+      const name = `pattern-registry-${new Date().toISOString().slice(0, 10)}.${format}`;
+      res.set('Content-Disposition', `attachment; filename="${name}"`);
+      if (format === 'csv') return res.type('text/csv; charset=utf-8').send(exportCsv(rows, require('./security').audit.pure.csvCell));
+      res.json({ success: true, note: 'Prototype. Synthetic or de-identified data only. Not for clinical use. Associations, not causal claims. No patient data is in this file.', exported_at: new Date().toISOString(), count: rows.length, patients_included: false, patterns: rows });
+    } catch (e) { fail(res, e, 'export'); }
+  };
+  app.get('/api/patterns/export.json', exporter('json'));
+  app.get('/api/patterns/export.csv', exporter('csv'));
+
   app.get('/api/patterns', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const pool = getPool();
@@ -105,7 +146,7 @@ function register(app, { getPool = () => null, logger = console, save = registry
   });
 }
 
-module.exports = { register, readCandidate, readFilters, reviewsFor };
+module.exports = { register, readCandidate, readFilters, reviewsFor, exportRow, exportCsv, EXPORT_COLUMNS };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
