@@ -52,7 +52,7 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <body>
 <header><h1>VibeRounds Pattern Analytics</h1></header>
 <div class="banner" role="note">Prototype. Synthetic or de-identified, ethically approved and legally permitted data only. Not for clinical use.</div>
-<nav role="tablist" aria-label="Sections"><button role="tab" id="tab-data" aria-controls="panel-data" aria-selected="true" data-tab="data">Data</button><button role="tab" id="tab-populations" aria-controls="panel-populations" aria-selected="false" data-tab="populations">Populations</button><button role="tab" id="tab-elements" aria-controls="panel-elements" aria-selected="false" data-tab="elements">Elements</button><button role="tab" id="tab-cascade" aria-controls="panel-cascade" aria-selected="false" data-tab="cascade">Test Your Cascade</button><button role="tab" id="tab-discover" aria-controls="panel-discover" aria-selected="false" data-tab="discover">Discover</button><button role="tab" id="tab-registry" aria-controls="panel-registry" aria-selected="false" data-tab="registry">Registry</button><button role="tab" id="tab-review" aria-controls="panel-review" aria-selected="false" data-tab="review">Review</button><button role="tab" id="tab-revalidate" aria-controls="panel-revalidate" aria-selected="false" data-tab="revalidate">Revalidate</button><button role="tab" id="tab-relationships" aria-controls="panel-relationships" aria-selected="false" data-tab="relationships">Relationships</button><button role="tab" id="tab-share" aria-controls="panel-share" aria-selected="false" data-tab="share">Share</button><button role="tab" id="tab-validation" aria-controls="panel-validation" aria-selected="false" data-tab="validation">Validation</button><button role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" data-tab="about">About</button></nav>
+<nav role="tablist" aria-label="Sections"><button role="tab" id="tab-data" aria-controls="panel-data" aria-selected="true" data-tab="data">Data</button><button role="tab" id="tab-populations" aria-controls="panel-populations" aria-selected="false" data-tab="populations">Populations</button><button role="tab" id="tab-elements" aria-controls="panel-elements" aria-selected="false" data-tab="elements">Elements</button><button role="tab" id="tab-explorer" aria-controls="panel-explorer" aria-selected="false" data-tab="explorer">Explorer</button><button role="tab" id="tab-cascade" aria-controls="panel-cascade" aria-selected="false" data-tab="cascade">Test Your Cascade</button><button role="tab" id="tab-discover" aria-controls="panel-discover" aria-selected="false" data-tab="discover">Discover</button><button role="tab" id="tab-registry" aria-controls="panel-registry" aria-selected="false" data-tab="registry">Registry</button><button role="tab" id="tab-review" aria-controls="panel-review" aria-selected="false" data-tab="review">Review</button><button role="tab" id="tab-revalidate" aria-controls="panel-revalidate" aria-selected="false" data-tab="revalidate">Revalidate</button><button role="tab" id="tab-relationships" aria-controls="panel-relationships" aria-selected="false" data-tab="relationships">Relationships</button><button role="tab" id="tab-share" aria-controls="panel-share" aria-selected="false" data-tab="share">Share</button><button role="tab" id="tab-validation" aria-controls="panel-validation" aria-selected="false" data-tab="validation">Validation</button><button role="tab" id="tab-about" aria-controls="panel-about" aria-selected="false" data-tab="about">About</button></nav>
 <main>
 <!-- BEGIN:data -->
 <section role="tabpanel" id="panel-data" aria-labelledby="tab-data">
@@ -166,6 +166,26 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <div class="wide"><table><thead><tr><th>Resource</th><th>Total</th><th>No time</th><th>No code</th><th>Numeric values</th><th>Numeric without unit</th></tr></thead><tbody id="el-miss"></tbody></table></div>
 </section>
 <!-- END:elements -->
+<!-- BEGIN:explorer -->
+<section role="tabpanel" id="panel-explorer" aria-labelledby="tab-explorer" class="imp" hidden>
+<h2>Explorer</h2>
+<p class="hint">The cases of one batch: de-identified case ids only, no names. The numbers are data point rows per resource type (duplicates are not collapsed in this list). Signed-in session only; every look is logged.</p>
+<label for="ex-batch">Batch</label>
+<select id="ex-batch"></select>
+<p><label for="ex-q">Case id contains</label> <input type="text" id="ex-q" maxlength="100">
+<label for="ex-el">Has an element with this code or name</label> <input type="text" id="ex-el" maxlength="100"></p>
+<p><label for="ex-sort">Sort</label> <select id="ex-sort"><option value="case_id">Case id, A to Z</option><option value="case_id_desc">Case id, Z to A</option><option value="points_desc">Most data points first</option><option value="points_asc">Fewest data points first</option></select>
+<label for="ex-limit">Per page</label> <select id="ex-limit"><option value="25">25</option><option value="50">50</option><option value="100">100</option></select>
+<button type="button" id="ex-go">Search</button></p>
+<p id="ex-status" role="status"></p>
+<div id="ex-results" hidden>
+<p><span id="ex-total" role="status"></span></p>
+<p><span id="ex-count" role="status">0 case ids ticked.</span> <button type="button" id="ex-untick" disabled>Clear ticks</button></p>
+<div class="wide"><table><thead><tr><th>Tick</th><th>#</th><th>Case id</th><th>Data points</th><th>Per resource type</th></tr></thead><tbody id="ex-list"></tbody></table></div>
+<button type="button" id="ex-prev" disabled>Previous</button> <button type="button" id="ex-next" disabled>Next</button>
+</div>
+</section>
+<!-- END:explorer -->
 <!-- BEGIN:cascade -->
 <section role="tabpanel" id="panel-cascade" aria-labelledby="tab-cascade" class="imp" hidden>
 <h2>Test Your Cascade</h2>
@@ -3105,6 +3125,73 @@ window.ElementData = (function () {
   $('rl-batch').addEventListener('change', refresh); $('rl-run').addEventListener('click', run); $('rl-apply').addEventListener('click', loadPatterns);
   $('tab-revalidate').addEventListener('click', function () { loadBatches(); loadPatterns(); });   // opening the tab reads both again; the choices stay
 })();
+</script>
+<script>
+/* BEGIN:explorer */
+// Explorer, list (row OA3): GET /api/explorer/patients. One page at a time; the query that made the page is kept, so Previous and Next never use text typed after it.
+// Case ids ticked here stay ticked across pages (window.Explorer.ticked()) and are dropped when the batch changes. Everything is written with textContent.
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var pick = $('ex-batch'), status = $('ex-status'), box = $('ex-results'), list = $('ex-list'), total = $('ex-total'), count = $('ex-count');
+  var prev = $('ex-prev'), next = $('ex-next'), untick = $('ex-untick');
+  var ticked = [], boxes = {}, asked = 0, last = null, shown = 0, off = 0;
+  function read(r) { return r.ok ? r.json() : r.json().catch(function () { return {}; }).then(function (j) { return Promise.reject({ status: r.status, code: j.code, db: j.db_code }); }); }
+  function why(e) { return e && e.status ? ' (HTTP ' + e.status + (e.code ? ', ' + e.code : '') + (e.db ? ', database code ' + e.db : '') + ')' : ''; }
+  function tickBar() { count.textContent = ticked.length + (ticked.length === 1 ? ' case id ticked.' : ' case ids ticked.'); untick.disabled = ticked.length === 0; }
+  function tickCell(id) {
+    var td = document.createElement('td'), b = document.createElement('input');
+    b.type = 'checkbox'; b.checked = ticked.indexOf(id) >= 0; b.title = 'Tick this case id';
+    if (b.setAttribute) b.setAttribute('aria-label', 'Tick case id ' + id);
+    b.addEventListener('change', function () { ticked = ticked.filter(function (x) { return x !== id; }); if (b.checked) ticked.push(id); tickBar(); });
+    boxes[id] = b; td.appendChild(b); return td;
+  }
+  function perType(by) { return Object.keys(by || {}).sort().map(function (k) { return k + ' ' + by[k]; }).join(', '); }
+  function draw(j) {
+    list.textContent = ''; boxes = {};
+    j.patients.forEach(function (p, i) {
+      var tr = document.createElement('tr');
+      tr.appendChild(tickCell(p.case_id));
+      [j.offset + i + 1, p.case_id, p.points, perType(p.by_resource)].forEach(function (v) { var td = document.createElement('td'); td.textContent = v; tr.appendChild(td); });
+      list.appendChild(tr);
+    });
+    shown = j.patients.length; off = j.offset;
+    total.textContent = j.total === 0 ? 'No case ids match.' : shown ? 'Showing ' + (j.offset + 1) + ' to ' + (j.offset + shown) + ' of ' + j.total + ' case ids.' : 'No case ids on this page (' + j.total + ' in all).';
+    prev.disabled = j.offset === 0; next.disabled = !j.has_more;
+    box.hidden = false;
+  }
+  function load(offset) {
+    var q = last, mine = ++asked;
+    if (!q) return;
+    status.textContent = 'Loading...';
+    var u = '/api/explorer/patients?batch=' + encodeURIComponent(q.batch) + '&q=' + encodeURIComponent(q.q) + '&element=' + encodeURIComponent(q.element)
+      + '&sort=' + encodeURIComponent(q.sort) + '&limit=' + encodeURIComponent(q.limit) + '&offset=' + offset;
+    fetch(u, { credentials: 'same-origin' }).then(read).then(function (j) { if (mine !== asked) return; status.textContent = ''; draw(j); })
+      .catch(function (e) { if (mine === asked) status.textContent = 'The case ids could not be read' + why(e) + '.'; });
+  }
+  function search() {
+    if (!pick.value) { status.textContent = 'Choose a batch first.'; return; }
+    last = { batch: pick.value, q: $('ex-q').value.trim(), element: $('ex-el').value.trim(), sort: $('ex-sort').value, limit: $('ex-limit').value };
+    load(0);
+  }
+  function reset() { asked++; last = null; off = 0; ticked = []; boxes = {}; list.textContent = ''; box.hidden = true; total.textContent = ''; tickBar(); }
+  function batches() {   // each time the tab is opened, so a new import shows up
+    var keep = pick.value;
+    ElementData.batches().then(function (j) {
+      pick.textContent = '';
+      j.batches.forEach(function (b) { var o = document.createElement('option'); o.value = b; o.textContent = b; pick.appendChild(o); });
+      if (j.batches.indexOf(keep) >= 0) pick.value = keep; else if (keep) reset();
+      status.textContent = j.batches.length ? '' : 'No batch yet: import data in the Data tab.';
+    }).catch(function (e) { status.textContent = 'The batch list could not be read' + why(e) + '.'; });
+  }
+  $('ex-go').addEventListener('click', search);
+  pick.addEventListener('change', function () { reset(); status.textContent = ''; });
+  prev.addEventListener('click', function () { if (last) load(Math.max(0, off - Number(last.limit))); });
+  next.addEventListener('click', function () { if (last) load(off + Number(last.limit)); });
+  untick.addEventListener('click', function () { Object.keys(boxes).forEach(function (k) { boxes[k].checked = false; }); ticked = []; tickBar(); });
+  $('tab-explorer').addEventListener('click', batches);
+  window.Explorer = { ticked: function () { return ticked.slice(); } };
+})();
+/* END:explorer */
 </script>
 </body>
 </html>
