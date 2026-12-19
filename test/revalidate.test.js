@@ -66,3 +66,65 @@ test('tolerance is an option; bad options and bad evidence are refused; inputs a
   assert.strictEqual(cls(A('supported', 1), A('supported', 2)), 'stronger_or_new_evidence');   // from nothing
   assert.deepStrictEqual([strengthOf({}), directionOf({})], [null, null]);
 });
+
+// ---- Row G1b: recompute (association and sequence) on a fake database ----
+const { recompute } = require('../revalidate');
+const SY = 'http://snomed.info/sct', E = (c) => ({ system: SY, code: c });
+const fakeDb = (rows) => { const calls = []; return { calls, query: async (text, values) => { calls.push({ text, values }); return { rows: [text.includes('both_present') ? rows.seq : rows.assoc] }; } }; };
+const ASSOC_DEF = { kind: 'association', a: E('A'), b: E('B') };
+const SEQ_DEF = { kind: 'sequence', steps: [E('A'), E('B')], window: 365 };
+const row = (both, a_only, b_only, neither) => ({ n: both + a_only + b_only + neither, both, a_only, b_only, neither });
+const seqRow = (ab, ba, same, neither, rest = {}) => { const c = { no_time: 5, kind_mismatch: 5, too_coarse: 5, ...rest }; return { n: 500, both_present: ab + ba + same + neither + c.no_time + c.kind_mismatch + c.too_coarse, a_then_b: ab, b_then_a: ba, same_day: same, neither, ...c }; };   // every class 5 or more, or the display hides the shares (PD-10)
+
+test('G1b association: planted counts give supported, unsupported and insufficient_data; the table is masked and the cells are not in the effect', async () => {
+  let r = await recompute(fakeDb({ assoc: row(30, 20, 10, 140) }), 'demo', ASSOC_DEF);
+  assert.strictEqual(r.kind, 'association'); assert.strictEqual(r.stat_status, 'supported'); assert.strictEqual(r.tests, 1);
+  assert.deepStrictEqual(r.stats.counts, { a: 30, b: 20, c: 10, d: 140 }); assert.ok(Math.abs(r.stats.effect.lift - 3) < 1e-9);
+  assert.ok(r.stats.q >= 0 && r.stats.q < 0.05); assert.ok(!('cells' in r.stats.effect));
+  assert.strictEqual(classify(r, r).classification, 'remains_supported');                    // the result is the shape classify reads
+  r = await recompute(fakeDb({ assoc: row(10, 40, 40, 160) }), 'demo', ASSOC_DEF); assert.strictEqual(r.stat_status, 'unsupported');
+  r = await recompute(fakeDb({ assoc: row(3, 60, 40, 200) }), 'demo', ASSOC_DEF);
+  assert.deepStrictEqual([r.stat_status, r.stats.counts.a, r.stats.counts.b, r.stats.q, r.stats.effect], ['insufficient_data', '<5', 60, null, {}]);   // a hidden number stays hidden
+  assert.ok(r.reasons.includes('small_cell'));
+});
+test('G1b association: the count query gets the batch and the two codes; parameters come from the definition', async () => {
+  const db = fakeDb({ assoc: row(30, 20, 10, 140) });
+  await recompute(db, 'demo', { ...ASSOC_DEF, parameters: { min_exposed: 60 } });
+  assert.deepStrictEqual(db.calls[0].values, [SY, 'A', SY, 'B']); assert.match(db.calls[0].text, /cce_demo/);
+  const r = await recompute(fakeDb({ assoc: row(30, 20, 10, 140) }), 'demo', { ...ASSOC_DEF, parameters: { min_exposed: 60 } });
+  assert.deepStrictEqual([r.stat_status, r.reasons], ['insufficient_data', ['too_few_exposed']]);   // 50 exposed, 60 needed
+});
+test('G1b sequence: order counts give the direction share, status and window; direction_min is an option', async () => {
+  const db = fakeDb({ seq: seqRow(40, 10, 5, 20) });
+  let r = await recompute(db, 'demo', SEQ_DEF);
+  assert.deepStrictEqual([r.kind, r.stat_status], ['sequence', 'supported']); assert.ok(Math.abs(r.stats.effect.direction_share - 0.8) < 1e-9);
+  assert.strictEqual(db.calls[0].values[4], 365); assert.strictEqual(r.time_summary.window_days, 365); assert.ok(!('cells' in r.stats.effect));
+  assert.strictEqual(classify(r, r).classification, 'remains_supported');
+  assert.strictEqual((await recompute(fakeDb({ seq: seqRow(40, 10, 5, 20) }), 'demo', SEQ_DEF, { direction_min: 0.9 })).stat_status, 'weak');
+  assert.strictEqual((await recompute(fakeDb({ seq: seqRow(26, 24, 5, 20) }), 'demo', SEQ_DEF)).stat_status, 'unsupported');
+  assert.strictEqual((await recompute(fakeDb({ seq: seqRow(40, 10, 5, 20) }), 'demo', { ...SEQ_DEF, window: 'd90' })).time_summary.window_days, require('../cascade-time').windowOf('d90'));
+});
+test('G1b sequence: a count under 5 (a zero too, as the miner masks it) hides the shares, ratio, p and q', async () => {
+  const r = await recompute(fakeDb({ seq: seqRow(40, 10, 2, 20) }), 'demo', SEQ_DEF);
+  assert.deepStrictEqual([r.stats.counts.same_day, r.stats.effect.direction_share, r.stats.effect.ratio, r.stats.effect.p, r.stats.q], ['<5', null, null, null, null]);
+  assert.ok(!('cells' in r.stats.effect)); assert.ok(!JSON.stringify(r).includes('"same_day":2'));
+  assert.strictEqual((await recompute(fakeDb({ seq: seqRow(40, 10, 5, 20, { no_time: 0 }) }), 'demo', SEQ_DEF)).stats.effect.direction_share, null);
+  const shown = await recompute(fakeDb({ seq: seqRow(40, 10, 5, 20) }), 'demo', SEQ_DEF), c = classify(shown, r);
+  assert.deepStrictEqual([c.classification, c.reasons], ['insufficient_data', ['hidden_number']]);   // no verdict from a hidden number
+});
+test('G1b: what the counts cannot express and other kinds are refused with a plain code; bad input is refused', async () => {
+  const db = fakeDb({ assoc: row(30, 20, 10, 140) });
+  const refused = async (def, code, re, o) => assert.rejects(recompute(db, 'demo', def, o), (e) => e.code === code && re.test(e.message));
+  await refused({ ...ASSOC_DEF, scope: { sex: 'female' } }, 'unsupported_definition', /cohort scope/);
+  await refused({ ...ASSOC_DEF, a: { ...E('A'), value_rule: { op: '>', value: 6.5, unit: '%' } } }, 'unsupported_definition', /value rule/);
+  await refused({ ...ASSOC_DEF, window: 90 }, 'unsupported_definition', /window/);
+  await refused({ kind: 'sequence', steps: [E('A'), E('B'), E('C')], window: 365 }, 'unsupported_definition', /two steps/);
+  await refused({ ...SEQ_DEF, max_gap_days: 30 }, 'unsupported_definition', /gap/);
+  await refused({ kind: 'anomaly', mode: 'pair', elements: [E('A'), E('B')] }, 'no_recompute', /anomaly/);
+  await refused({ kind: 'temporal', anchor: E('A'), measure: E('L'), pre_days: 30, post_days: 30 }, 'no_recompute', /temporal/);
+  await refused({ kind: 'nope' }, 'invalid', /invalid definition/); await refused(null, 'invalid', /invalid definition/);
+  await refused(ASSOC_DEF, 'invalid', /not an option/, { x: 1 });
+  await assert.rejects(recompute(db, 'x; DROP TABLE', ASSOC_DEF), (e) => e.code === 'invalid' && /batch/i.test(e.message));
+  await assert.rejects(recompute({}, 'demo', ASSOC_DEF), (e) => e.code === 'invalid');
+  assert.strictEqual(db.calls.length, 0, 'nothing was queried for a refused definition');
+});

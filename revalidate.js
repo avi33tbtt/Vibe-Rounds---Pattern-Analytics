@@ -7,7 +7,12 @@
 //   an earlier run that was not supported becomes stronger_or_new_evidence; a flipped direction becomes unsupported; otherwise the strength of the effect decides (opts.rel_tolerance, default 0.25).
 //   Strength is |ln lift| (association) or |direction_share - 0.5| * 2 (sequence). A hidden or missing number (null, "<5", text) is never compared: that comparison gives insufficient_data (reason hidden_number).
 //   delta holds from/to pairs as saved (hidden stays hidden); a change is worked out only where both numbers are real.
-//   Later rows add recompute (G1b, G1c) and revalidateVersion (G1d). Nothing here reads patient data, writes anything or calls a model.
+// Row G1b: recompute(db, batch, definition, opts) recomputes ONE saved definition (association or sequence of two steps) on one batch, with the existing miner helpers, and returns the evidence shape:
+//   { kind, stat_status, stats: { counts, effect, q }, time_summary?, reasons, tests: 1 }. counts are the masked table (a count under 5 is "<5", PD-10); effect never carries the raw cells.
+//   The definition is checked by pattern-def.js validate. What the count queries cannot do yet is refused with code 'unsupported_definition' and a plain reason (a cohort scope, a value rule, an episode count, an association window, a sequence with other than two steps or with max_gap_days).
+//   Other kinds are refused with code 'no_recompute' (G1c adds anomaly and temporal). q comes from ONE test, so it equals p: it is not the q of a discovery run that tested many pairs.
+//   opts: { mask (default true), direction_min (sequence only, default 0.7 as in a discovery run) }. db is a read-only pool: it only needs query(text, values). Heavy (it scans the batch): call it inside a job, never in a request (TRACKER rule 10).
+//   Later rows add the anomaly and temporal kinds (G1c) and revalidateVersion (G1d). Nothing here writes anything or calls a model.
 // Self-test: node revalidate.js --selftest
 'use strict';
 
@@ -16,7 +21,7 @@ const STATUSES = Object.freeze(['supported', 'weak', 'unsupported', 'insufficien
 const DEFAULT_REL_TOLERANCE = 0.25;
 const isObj = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
 const real = (x) => typeof x === 'number' && Number.isFinite(x);
-function bad(msg) { const e = new Error(msg); e.code = 'invalid'; throw e; }
+function bad(msg, code = 'invalid') { const e = new Error(msg); e.code = code; throw e; }
 
 function readOpts(opts) {
   const o = opts === undefined ? {} : opts;
@@ -76,7 +81,51 @@ function classify(previous, next, opts) {
   return done('remains_supported', 'strength_within_tolerance');
 }
 
-module.exports = { CLASSES, DEFAULT_REL_TOLERANCE, classify, strengthOf, directionOf };
+const DEFAULT_DIRECTION_MIN = 0.7;
+// Refuse, in plain words, what the pair count queries cannot express yet.
+function checkRecomputable(def) {
+  const no = (m) => bad(m, 'unsupported_definition');
+  const sc = def.scope || {};
+  if (Object.keys(sc).length) no('A cohort scope cannot be recomputed yet.');
+  const els = def.kind === 'association' ? [def.a, def.b] : def.steps;
+  for (const e of els) { if (e.value_rule !== undefined) no('A value rule cannot be recomputed yet.'); if (e.min_episodes !== undefined) no('An episode count cannot be recomputed yet.'); }
+  if (def.kind === 'association' && def.window !== undefined) no('An association window cannot be recomputed yet.');
+  if (def.kind === 'sequence') {
+    if (def.steps.length !== 2) no('Only a sequence of two steps can be recomputed yet.');
+    if (def.max_gap_days !== undefined) no('A longest gap between steps cannot be recomputed yet.');
+  }
+}
+// The masked effect: the statistics without the raw cells (the counts already carry the masked table).
+const effectOf = (stats) => { if (!isObj(stats)) return {}; const { cells, ...rest } = stats; return rest; };
+
+async function recompute(db, batch, definition, opts) {
+  const o = opts === undefined ? {} : opts;
+  if (!isObj(o)) bad('opts must be an object');
+  for (const k of Object.keys(o)) if (!['mask', 'direction_min'].includes(k)) bad(`${k} is not an option`);
+  if (!db || typeof db.query !== 'function') bad('db must have query(text, values)');
+  const v = require('./pattern-def').validate(definition);
+  if (!v.ok) bad(`invalid definition: ${v.errors.join('; ')}`);
+  const def = v.definition, mask = o.mask !== false;
+  if (def.kind !== 'association' && def.kind !== 'sequence') bad(`A ${def.kind} definition cannot be recomputed yet.`, 'no_recompute');
+  checkRecomputable(def);
+  const A = require('./miner-assoc'), params = { ...def.parameters };
+  if (def.kind === 'association') {
+    const pair = { a: def.a, b: def.b }, counts = await A.pairCounts(db, batch, pair), rule = A.applyCellRule(counts, params, { mask });
+    const item = A.adjustRun([{ pair, counts, rule, stats: rule.ok ? A.assocStats(rule) : null }]).items[0], st = A.assignStatus(item, params);
+    return { kind: 'association', stat_status: st.status, reasons: st.reasons, tests: 1, stats: { counts: rule.table, effect: effectOf(item.stats), q: item.q } };
+  }
+  const S = require('./miner-seq'), direction_min = o.direction_min === undefined ? DEFAULT_DIRECTION_MIN : o.direction_min;
+  const window_days = require('./cascade-time').windowOf(def.window);
+  const sp = { ...params, direction_min, window_days }, pair = { a: def.steps[0], b: def.steps[1] };
+  const counts = await S.seqCounts(db, batch, pair, { window_days }), rule = S.applyOrderCellRule(counts, sp, { mask });
+  const item = A.adjustRun([{ pair, counts, rule, stats: rule.ok ? S.seqStats(rule) : null }]).items[0], st = S.seqStatus(item, sp);
+  const hidden = mask && rule.both_present === null;   // a count under 5: the shares, the ratio, p and q are not shown (as in a discovery run)
+  const effect = item.stats && hidden ? { ...effectOf(item.stats), direction_share: null, ratio: null, p: null, direction: null } : effectOf(item.stats);
+  return { kind: 'sequence', stat_status: st.status, reasons: st.reasons, tests: 1, stats: { counts: rule.table, effect, q: hidden ? null : item.q },
+    time_summary: { unusable_share: rule.unusable_share, window_days } };
+}
+
+module.exports = { CLASSES, DEFAULT_REL_TOLERANCE, DEFAULT_DIRECTION_MIN, classify, strengthOf, directionOf, recompute };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
