@@ -221,3 +221,4 @@
 | 2026-12-19 | D5 split | pushed direct | Tracker only: D5 (M) split into D5a registry accepts pair kinds, b draftOf builder, c Save as Draft, d save all that pass (all S). Next: D5a. |
 | 2026-12-19 | G2 | pushed direct | pa_revalidation (append-only) and POST /api/revalidate job: new evidence and comparison per version, skips listed, only pa_run/evidence/revalidation written. 6 tests, PostgreSQL smoke ok. Next: G3. |
 | 2026-12-19 | G1d | pushed direct | revalidateVersion: recompute on the new batch, then classify; returns evidence, classification, reasons, delta; writes nothing; mask stays on. 6 tests. G1 done. Next: G2. |
+| 2026-12-19 | G3 | pushed direct | Revalidation Required rule: a comparison keeps Human Verified only in an unbroken chain back to the verified run; live loader reads pa_revalidation. 2 tests, PostgreSQL checked. Next: G4. |

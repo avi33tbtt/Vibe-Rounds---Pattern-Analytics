@@ -29,6 +29,11 @@
 // the whole days from one matched step to the next (day counts of cce-time.js diffDays; steps made by episodeSequence are day precision or finer, anything coarser is refused). No gap parameter: any later step does.
 // With a maximum gap the EARLIEST match is not enough (an early match can break the gap while a later one holds), so every step where each pattern prefix can end is tracked (dynamic programming over the steps, not a guess); endPositions(sequence, pattern, params) gives those step numbers for the whole pattern, holds is endPositions non-empty.
 // The miner (O3b, O3c) is checked against this. Order of recording in this dataset: an association in time, never a cause (PD-9). Pure: no database, no patient data.
+// Row O3b: prefixSpan(sequences, params) is PrefixSpan written in the repo (PD-23, no dependency). sequences: one list of steps per patient (buildSequences gives them; only step.elements is read, each step a set of element names). It finds the frequent ordered patterns:
+// support = DISTINCT patients (one patient counts once however often the pattern occurs in them); params.min_patients (whole, 1 or more; never below MIN_CELL 5, PD-10) and params.max_length (whole, 1 to 10; the demo value is 4) are passed in, nothing is hard-coded. Low support is pruned at every extension (a pattern under the minimum is never grown),
+// the same rule as keepFrequent; elements repeat (A then A is allowed, it needs two steps); two elements of one step are at the same time and never form an ordered pattern. Order only here: no gap rules yet (O3c), so the earliest end of a pattern is enough.
+// Result { patterns: [{ pattern: ['system|code', ...], length, patients }], n (patients), min_patients (the one used), max_length }, ordered by length, then most patients, then name: the same input in any order gives the same answer. Length 1 patterns are the single elements; a cascade is length 2 or more.
+// Checked against holds (O3a) in the tests: every pattern's patients equal the holds count, and no pattern over the minimum is missing. These count order of recording in this dataset, crude: support is not a risk and not a cause (PD-9).
 // Self-test: node miner-cascade.js --selftest
 'use strict';
 
@@ -244,7 +249,44 @@ function endPositions(sequence, pattern, params) {
 
 const holds = (sequence, pattern, params) => endPositions(sequence, pattern, params).length > 0;
 
-module.exports = { holds, endPositions, buildSequences, episodeSequence, sequenceRowsQuery, rowsByPatient, elementPatientCountsQuery, elementCountsOf, elementPatientCounts, keepFrequent };
+const MAX_PATTERN_LENGTH = 10;
+
+function prefixSpan(sequences, params) {
+  if (!Array.isArray(sequences)) bad('sequences must be a list (one list of steps per patient)');
+  const p = isObj(params) ? params : {};
+  if (!whole(p.min_patients, 1)) bad('params.min_patients must be a whole number, 1 or more');
+  if (!whole(p.max_length, 1) || p.max_length > MAX_PATTERN_LENGTH) bad(`params.max_length must be a whole number from 1 to ${MAX_PATTERN_LENGTH}`);
+  const min = Math.max(MIN_CELL, p.min_patients);
+  const seqs = sequences.map((sq, i) => {
+    if (!Array.isArray(sq)) bad(`sequences[${i}] must be a list of steps`);
+    return sq.map((st, j) => {
+      if (!isObj(st) || !Array.isArray(st.elements) || st.elements.some((e) => typeof e !== 'string' || e === '')) bad(`sequences[${i}][${j}] must have a list of element names`);
+      return new Set(st.elements);
+    });
+  });
+  const patterns = [];
+  // proj: [{ s: index of a sequence, end: the earliest step where the pattern so far ends }]
+  const grow = (prefix, proj) => {
+    const seen = new Map();   // element -> projected sequences that have it after the end
+    for (const { s, end } of proj) {
+      const first = new Map();
+      for (let j = end + 1; j < seqs[s].length; j++) for (const e of seqs[s][j]) if (!first.has(e)) first.set(e, j);
+      for (const [e, j] of first) { if (!seen.has(e)) seen.set(e, []); seen.get(e).push({ s, end: j }); }
+    }
+    for (const e of [...seen.keys()].sort()) {
+      const next = seen.get(e);
+      if (next.length < min) continue;   // low support: never grown
+      const pattern = [...prefix, e];
+      patterns.push({ pattern, length: pattern.length, patients: next.length });
+      if (pattern.length < p.max_length) grow(pattern, next);
+    }
+  };
+  grow([], seqs.map((_, s) => ({ s, end: -1 })));
+  patterns.sort((a, b) => a.length - b.length || b.patients - a.patients || (a.pattern.join('\u0000') < b.pattern.join('\u0000') ? -1 : 1));
+  return { patterns, n: seqs.length, min_patients: min, max_length: p.max_length };
+}
+
+module.exports = { prefixSpan, holds, endPositions, buildSequences, episodeSequence, sequenceRowsQuery, rowsByPatient, elementPatientCountsQuery, elementCountsOf, elementPatientCounts, keepFrequent };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -261,5 +303,8 @@ if (require.main === module && process.argv.includes('--selftest')) {
   const S = (d, ...e) => ({ elements: e, t: `2020-01-${String(d).padStart(2, '0')}`, t_precision: 'day' });
   assert.ok(holds([S(1, 'a'), S(5, 'b')], ['a', 'b']) && !holds([S(1, 'a', 'b')], ['a', 'b']) && !holds([S(1, 'b'), S(5, 'a')], ['a', 'b']));
   assert.ok(holds([S(1, 'a'), S(2, 'b'), S(20, 'b'), S(25, 'c')], ['a', 'b', 'c'], { max_gap_days: 10 }) === false && holds([S(1, 'a'), S(2, 'b'), S(20, 'b'), S(25, 'c')], ['a', 'b', 'c'], { max_gap_days: 19 }));
+  const T = (...e) => ({ elements: e });
+  const ps = prefixSpan(Array.from({ length: 6 }, () => [T('a'), T('b')]).concat([[T('b'), T('a')]]), { min_patients: 5, max_length: 3 });
+  assert.deepStrictEqual(ps.patterns.map((x) => `${x.pattern.join('>')}:${x.patients}`), ['a:7', 'b:7', 'a>b:6']);
   console.log('miner-cascade self-test ok');
 }

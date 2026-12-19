@@ -352,3 +352,68 @@ test('O3a holds: bad input is refused, not guessed', () => {
   assert.throws(() => holds([St(1, 'a')], ['a'], { min_gap_days: 5, max_gap_days: 2 }), /not be below/);
   assert.throws(() => holds([{ elements: ['a'], t: '2020-01-01', t_precision: 'month' }, St(40, 'b')], ['a', 'b'], { max_gap_days: 9 }), /day precision/);
 });
+
+// ---- O3b: prefixSpan ----
+const { prefixSpan } = require('../miner-cascade');
+const T = (...elements) => ({ elements });
+const rep = (n, f) => Array.from({ length: n }, f);
+const show = (r) => r.patterns.map((x) => `${x.pattern.join('>')}:${x.patients}`);
+
+test('O3b: planted cascade a, b, c: every frequent ordered pattern, counted by patients', () => {
+  const seqs = [...rep(8, () => [T('a'), T('b'), T('c')]), ...rep(2, () => [T('a'), T('b')]), ...rep(2, () => [T('b'), T('a')])];
+  const r = prefixSpan(seqs, { min_patients: 5, max_length: 4 });
+  assert.deepStrictEqual(show(r), ['a:12', 'b:12', 'c:8', 'a>b:10', 'a>c:8', 'b>c:8', 'a>b>c:8']);
+  assert.deepStrictEqual([r.n, r.min_patients, r.max_length, r.patterns[6].length], [12, 5, 4, 3]);   // b>a (2 patients) is not there
+});
+
+test('O3b: the minimum is never under 5, and max_length stops the growth', () => {
+  const seqs = [...rep(8, () => [T('a'), T('b'), T('c')]), ...rep(3, () => [T('b'), T('a')])];
+  assert.ok(!show(prefixSpan(seqs, { min_patients: 1, max_length: 4 })).includes('b>a:3'));   // 3 patients: under 5 whatever the parameter says
+  assert.strictEqual(prefixSpan(seqs, { min_patients: 1, max_length: 4 }).min_patients, 5);
+  assert.strictEqual(prefixSpan(seqs, { min_patients: 9, max_length: 4 }).patterns.some((x) => x.patients < 9), false);
+  assert.ok(prefixSpan(seqs, { min_patients: 5, max_length: 2 }).patterns.every((x) => x.length <= 2));
+  assert.deepStrictEqual(show(prefixSpan(seqs, { min_patients: 5, max_length: 1 })), ['a:11', 'b:11', 'c:8']);
+});
+
+test('O3b: a patient counts once; same-step elements are not in order; repeats need two steps', () => {
+  const many = [T('a'), T('b'), T('a'), T('b'), T('a'), T('b')];   // many occurrences, one patient
+  assert.deepStrictEqual(show(prefixSpan(rep(5, () => many), { min_patients: 5, max_length: 2 })).filter((x) => x.includes('>')), ['a>a:5', 'a>b:5', 'b>a:5', 'b>b:5']);
+  assert.deepStrictEqual(show(prefixSpan(rep(5, () => [T('a', 'b')]), { min_patients: 5, max_length: 3 })), ['a:5', 'b:5']);   // one step: no a>b, no b>a, no a>a
+  assert.deepStrictEqual(show(prefixSpan(rep(5, () => [T('a'), T('a')]), { min_patients: 5, max_length: 3 })), ['a:5', 'a>a:5']);
+  assert.deepStrictEqual(show(prefixSpan(rep(5, () => [T('a'), T('a'), T('a')]), { min_patients: 5, max_length: 3 })).slice(-1), ['a>a>a:5']);
+});
+
+test('O3b: no sequences, or only empty ones, give no patterns', () => {
+  assert.deepStrictEqual(prefixSpan([], { min_patients: 5, max_length: 3 }).patterns, []);
+  assert.deepStrictEqual([prefixSpan(rep(9, () => []), { min_patients: 5, max_length: 3 }).patterns, prefixSpan(rep(9, () => []), { min_patients: 5, max_length: 3 }).n], [[], 9]);
+});
+
+test('O3b: checked against holds on pseudo-random patients: exactly the patterns with at least the minimum, each with the holds count', () => {
+  let seed = 12345; const rnd = (n) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return (seed >> 8) % n; };
+  const ALPHA = ['a', 'b', 'c', 'd'];
+  const seqs = rep(70, () => rep(rnd(7), (_, k) => St(1 + k * 3, ...new Set(rep(1 + rnd(2), () => ALPHA[rnd(4)])))));
+  const min = 6, r = prefixSpan(seqs, { min_patients: min, max_length: 3 });
+  const all = [];
+  const gen = (prefix) => { if (prefix.length) all.push(prefix); if (prefix.length < 3) for (const e of ALPHA) gen([...prefix, e]); };
+  gen([]);
+  const want = all.map((pt) => ({ pt, n: seqs.filter((sq) => holds(sq, pt)).length })).filter((x) => x.n >= min);
+  assert.ok(want.length > 20 && want.some((x) => x.pt.length === 3));   // the fixture is rich enough to mean something
+  assert.deepStrictEqual(r.patterns.map((x) => [x.pattern.join('>'), x.patients]).sort(), want.map((x) => [x.pt.join('>'), x.n]).sort());
+});
+
+test('O3b: the same patients in any order give the same answer', () => {
+  const seqs = [...rep(6, () => [T('a'), T('b')]), ...rep(6, () => [T('b'), T('c'), T('a')]), ...rep(5, () => [T('c')])];
+  const A = prefixSpan(seqs, { min_patients: 5, max_length: 3 }), B = prefixSpan([...seqs].reverse(), { min_patients: 5, max_length: 3 });
+  assert.deepStrictEqual(A, B);
+});
+
+test('O3b: bad input is refused', () => {
+  assert.throws(() => prefixSpan('x', { min_patients: 5, max_length: 3 }), /list/);
+  assert.throws(() => prefixSpan([], { max_length: 3 }), /min_patients/);
+  assert.throws(() => prefixSpan([], { min_patients: 5 }), /max_length/);
+  assert.throws(() => prefixSpan([], { min_patients: 5, max_length: 0 }), /max_length/);
+  assert.throws(() => prefixSpan([], { min_patients: 5, max_length: 11 }), /max_length/);
+  assert.throws(() => prefixSpan(['x'], { min_patients: 5, max_length: 3 }), /sequences\[0\]/);
+  assert.throws(() => prefixSpan([[{ elements: [''] }]], { min_patients: 5, max_length: 3 }), /sequences\[0\]\[0\]/);
+  assert.throws(() => prefixSpan([[{ elements: 'a' }]], { min_patients: 5, max_length: 3 }), /element names/);
+});
