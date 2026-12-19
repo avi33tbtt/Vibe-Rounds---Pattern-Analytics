@@ -158,8 +158,8 @@ test('C14a: top 50 per group, "show all" lists the rest; the script still has no
 });
 
 // ---- Row C14b: evidence card ----
-async function withResult(results, extra = {}, start) {
-  const p = page({ start }); await p.tick2(); p.choose('association'); await p.tick2(); p.$('dc-run').on.click(); await p.tick2();
+async function withResult(results, extra = {}, start, kinds = ['association']) {
+  const p = page({ start }); await p.tick2(); kinds.forEach((k) => p.choose(k)); await p.tick2(); p.$('dc-run').on.click(); await p.tick2();
   const result = { run_id: 9, n_tests: 3, demo_values: true, changed: [], results, ...extra };
   p.window.discoverResult = null; p.watched[0].onDone({ state: 'done', result });
   const click = (key, n = 0) => p.$('dc-c-' + key).children[1].children[n].children[0].on.click();
@@ -446,6 +446,7 @@ const walk = (n) => [n, ...n.children.flatMap(walk)];
 const gparts = (p) => { const all = walk(p.$('dc-graph')); return { svg: all.find((n) => n.tag === 'svg'), circles: all.filter((n) => n.tag === 'circle'), lines: all.filter((n) => n.tag === 'line'), li: all.filter((n) => n.tag === 'li').map((n) => n.textContent.replace(/\s+/g, ' ')), all }; };
 test('R2b: the graph is an SVG with role img and a label; node size follows patients, edge width follows strength, arrowhead on every edge', async () => {
   const { p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree: GTREE } });
+  p.$('dc-g-all').on.click();   // R2d: the first layer is open by default; Expand all shows the whole tree as before
   const g = gparts(p);
   assert.strictEqual(g.svg.attrs.role, 'img'); assert.match(g.svg.attrs['aria-label'], /4 patterns in 3 layers of steps, 3 links/);
   const r = g.circles.map((c) => Number(c.attrs.r)); assert.strictEqual(r.length, 4);
@@ -453,6 +454,7 @@ test('R2b: the graph is an SVG with role img and a label; node size follows pati
 });
 test('R2b: edge width follows strength (60%, 20%, 50%); every edge has an arrowhead and a title', async () => {
   const { p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree: GTREE } });
+  p.$('dc-g-all').on.click();   // R2d: the first layer is open by default; Expand all shows the whole tree as before
   const g = gparts(p), w = g.lines.map((l) => Number(l.attrs['stroke-width']));
   assert.strictEqual(w.length, 3);
   assert.ok(Math.abs(w[0] - (1 + 7 * 0.6)) < 1e-9 && Math.abs(w[1] - (1 + 7 * 0.2)) < 1e-9 && Math.abs(w[2] - (1 + 7 * 0.5)) < 1e-9, w.join());
@@ -460,6 +462,7 @@ test('R2b: edge width follows strength (60%, 20%, 50%); every edge has an arrowh
 });
 test('R2b: the text alternative has one line per edge, with the counts by hand, and names from the dictionary', async () => {
   const { p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree: GTREE } });
+  p.$('dc-g-all').on.click();   // R2d: the first layer is open by default; Expand all shows the whole tree as before
   const g = gparts(p);
   assert.deepStrictEqual(g.li, [
     'Diabetes (dm2) goes on to Insulin (ins): 60 of 100 patients (60%).',
@@ -471,6 +474,7 @@ test('R2b: the text alternative has one line per edge, with the counts by hand, 
 test('R2b: a hidden number is drawn at the smallest size and width, dashed, and said so; no share and no zero is invented', async () => {
   const tree = { nodes: [gn(1, null, ['dm2'], 100), gn(2, 1, ['dm2', 'ins'], '<5'), gn(3, 1, ['dm2', 'hba1c'], null), gn(4, 2, ['dm2', 'ins', 'hba1c'], 8)] };
   const { p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree } });
+  p.$('dc-g-all').on.click();   // R2d: the first layer is open by default; Expand all shows the whole tree as before
   const g = gparts(p);
   assert.deepStrictEqual(g.circles.map((c) => Number(c.attrs.r)).slice(1, 3), [8, 8]);     // the two hidden nodes (smallest size)
   assert.deepStrictEqual(g.lines.map((l) => [Number(l.attrs['stroke-width']), l.attrs['stroke-dasharray']]), [[1, '4 3'], [1, '4 3'], [1, '4 3']]);
@@ -485,6 +489,7 @@ test('R2b: no tree, no graph; a new run clears it; a tree with no edge says so; 
   const one = await withResult({ cascade: { items: [], tree: { nodes: [gn(1, null, ['dm2'], 100)] } } });
   assert.deepStrictEqual(gparts(one.p).li, ['No pattern in this run has a longer pattern after it.']);
   const { p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree: GTREE } });
+  p.$('dc-g-all').on.click();   // R2d: the first layer is open by default; Expand all shows the whole tree as before
   assert.ok(gparts(p).svg); p.$('dc-run').on.click(); await p.tick2(); assert.strictEqual(p.$('dc-graph').textContent, '');
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
 });
@@ -494,6 +499,7 @@ const detailText = (p) => p.$('dc-graph-detail').textContent.replace(/\s+/g, ' '
 const shapeOf = (p, tag, i) => gparts(p).all.filter((n) => n.tag === tag)[i];
 test('R2c: every circle and line is keyboard reachable (tabindex 0, role button, a label); the detail area is a live region that starts with a hint', async () => {
   const { p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree: GTREE } });
+  p.$('dc-g-all').on.click();   // R2d: the first layer is open by default; Expand all shows the whole tree as before
   const g = gparts(p);
   [...g.circles, ...g.lines].forEach((n) => { assert.strictEqual(n.attrs.tabindex, '0'); assert.strictEqual(n.attrs.role, 'button'); assert.match(n.attrs['aria-label'], /Press Enter/); assert.ok(n.on.click && n.on.keydown); });
   const d = p.$('dc-graph-detail'); assert.strictEqual(d.attrs['aria-live'], 'polite'); assert.strictEqual(d.attrs.role, 'region');
@@ -501,6 +507,7 @@ test('R2c: every circle and line is keyboard reachable (tabindex 0, role button,
 });
 test('R2c: a click on a tested node shows patients, share of the parent, status, q and the table (by hand: 60 of 100 = 60%)', async () => {
   const { p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree: GTREE } });
+  p.$('dc-g-all').on.click();   // R2d: the first layer is open by default; Expand all shows the whole tree as before
   const node2 = shapeOf(p, 'circle', 1);   // pattern dm2 then ins, patients 60
   node2.on.click();
   const t = detailText(p);
@@ -511,6 +518,7 @@ test('R2c: a click on a tested node shows patients, share of the parent, status,
 });
 test('R2c: Enter and Space on an edge show its figures; Tab-only keys do nothing; the chosen mark moves', async () => {
   const { p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree: GTREE } });
+  p.$('dc-g-all').on.click();   // R2d: the first layer is open by default; Expand all shows the whole tree as before
   const e = shapeOf(p, 'line', 0), e2 = shapeOf(p, 'line', 2); let prevented = 0;
   e.on.keydown({ key: 'Tab', preventDefault() { prevented++; } }); assert.match(detailText(p), /Click a circle/);
   e.on.keydown({ key: 'Enter', preventDefault() { prevented++; } });
@@ -521,6 +529,7 @@ test('R2c: Enter and Space on an edge show its figures; Tab-only keys do nothing
 });
 test('R2c: a node with no test result says so; a root has no parent share', async () => {
   const { p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree: GTREE } });
+  p.$('dc-g-all').on.click();   // R2d: the first layer is open by default; Expand all shows the whole tree as before
   shapeOf(p, 'circle', 0).on.click();
   let t = detailText(p); assert.match(t, /Patients: 100/); assert.match(t, /Share of the parent pattern: none/); assert.match(t, /no test result in this run/); assert.ok(!/Test status/.test(t));
   shapeOf(p, 'circle', 2).on.click(); assert.match(detailText(p), /Patients: 20/);
@@ -529,11 +538,83 @@ test('R2c: hidden stays hidden in the detail: no number, no share, no zero is ma
   const tree = { nodes: [gn(1, null, ['dm2'], 100), gn(2, 1, ['dm2', 'ins'], '<5'), gn(3, 1, ['dm2', 'hba1c'], null)] };
   const hid = casc({ a: '<5', b: 20, c: 10, d: 50 }, LEFT, { pattern: ['S|dm2', 'S|ins'] });
   const { p } = await withResult({ cascade: { items: [hid], tree } });
+  p.$('dc-g-all').on.click();   // R2d: the first layer is open by default; Expand all shows the whole tree as before
   shapeOf(p, 'circle', 1).on.click();
   let t = detailText(p); assert.match(t, /Patients: hidden \(under 5\)/); assert.match(t, /Share of the parent pattern: hidden \(a group is under 5\)/); assert.match(t, /Step 1 recorded and the last step followed in the window <5/);
   assert.ok(!/\d+%|\b0 of|of 0/.test(t));
   shapeOf(p, 'line', 1).on.keydown({ key: 'Enter' });
   t = detailText(p); assert.match(t, /Patients who go on: hidden \(under 5\)/); assert.match(t, /Share: hidden/); assert.ok(!/\d+%/.test(t));
+  assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
+});
+
+// ---- Row R2d: filters (minimum patients, most steps), the fixed window, expand and collapse ----
+const gtext = (p, id) => p.$(id).textContent.replace(/\s+/g, ' ');
+const gl = (p) => gparts(p).li;
+const FIG = () => ({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree: GTREE } });
+const withCascade = (r) => withResult(r, {}, undefined, ['cascade']);
+test('R2d: by default the first layer is open (its patterns and the ones after them show); the count and the list follow; the window is shown and is not a filter', async () => {
+  const { p } = await withCascade(FIG());
+  const none = await withResult(FIG()); assert.strictEqual(gtext(none.p, 'dc-g-window'), 'Window of this run: not recorded.');
+  const g = gparts(p);
+  assert.strictEqual(g.circles.length, 3); assert.strictEqual(g.lines.length, 2);
+  assert.match(g.svg.attrs['aria-label'], /3 patterns in 2 layers of steps, 2 links/);
+  assert.strictEqual(gtext(p, 'dc-g-count'), 'Showing 3 of 4 patterns and 2 of 3 links. 1 is not shown (filtered out, or inside a collapsed pattern).');
+  assert.deepStrictEqual(g.li, ['Diabetes (dm2) goes on to Insulin (ins): 60 of 100 patients (60%).', 'Diabetes (dm2) goes on to HbA1c (hba1c): 20 of 100 patients (20%).']);
+  assert.match(gtext(p, 'dc-g-window'), /^Window of this run: \d+ days.*fixed by the run, not a filter/);
+  assert.strictEqual(p.$('dc-g-count').attrs['aria-live'], 'polite'); assert.strictEqual(p.$('dc-g-window').on.click, undefined);
+  assert.match(g.all.filter((n) => n.tag === 'text').map((n) => n.textContent).join('|'), /Insulin \(ins\) \(\+1\)/);   // a collapsed pattern says how many follow it
+});
+test('R2d: the figures of a pattern have Expand or Collapse; it adds or removes only the patterns after it, in the picture, the list and the label', async () => {
+  const { p } = await withResult(FIG());
+  shapeOf(p, 'circle', 1).on.click();   // dm2 then ins, one pattern follows it
+  let tg = p.$('dc-g-toggle'); assert.match(tg.textContent, /^Expand: show the 1 pattern that follows it$/); assert.strictEqual(tg.attrs['aria-expanded'], 'false');
+  tg.on.click();
+  assert.strictEqual(gparts(p).circles.length, 4); assert.strictEqual(gparts(p).lines.length, 3); assert.strictEqual(gl(p).length, 3);
+  assert.match(gparts(p).svg.attrs['aria-label'], /4 patterns in 3 layers of steps, 3 links/);
+  assert.strictEqual(gtext(p, 'dc-g-count'), 'Showing 4 of 4 patterns and 3 of 3 links.');
+  tg = p.$('dc-g-toggle'); assert.match(tg.textContent, /^Collapse: hide the 1 pattern that follows it$/); assert.strictEqual(tg.attrs['aria-expanded'], 'true');
+  assert.match(detailText(p), /Diabetes \(dm2\) then Insulin \(ins\)/);   // the figures stay on the same pattern
+  tg.on.click(); assert.strictEqual(gparts(p).circles.length, 3); assert.strictEqual(gl(p).length, 2);
+  shapeOf(p, 'circle', 2).on.click();   // nothing follows dm2 then hba1c: no button
+  assert.ok(!/Expand:|Collapse:/.test(detailText(p)));
+});
+test('R2d: Expand all and Collapse to first layer', async () => {
+  const { p } = await withResult(FIG());
+  p.$('dc-g-all').on.click(); assert.strictEqual(gparts(p).circles.length, 4);
+  p.$('dc-g-first').on.click(); assert.strictEqual(gparts(p).circles.length, 3); assert.match(gtext(p, 'dc-g-count'), /^Showing 3 of 4/);
+});
+test('R2d: the minimum number of patients drops smaller patterns and the links to them; the list and label follow', async () => {
+  const { p } = await withResult(FIG());
+  p.$('dc-g-all').on.click(); p.type('dc-g-min', '25');   // 100, 60 and 30 stay; 20 goes
+  const g = gparts(p);
+  assert.strictEqual(g.circles.length, 3); assert.strictEqual(g.lines.length, 2);
+  assert.deepStrictEqual(g.li, ['Diabetes (dm2) goes on to Insulin (ins): 60 of 100 patients (60%).', 'Diabetes (dm2) then Insulin (ins) goes on to HbA1c (hba1c): 30 of 60 patients (50%).']);
+  assert.match(gtext(p, 'dc-g-count'), /^Showing 3 of 4 patterns and 2 of 3 links\. 1 is not shown/);
+  p.type('dc-g-min', '101'); assert.strictEqual(gparts(p).circles.length, 0); assert.deepStrictEqual(gl(p), ['No pattern passes the filters.']); assert.match(gparts(p).svg.attrs['aria-label'], /0 patterns in 0 layers/);
+  for (const bad of ['', '-5', 'abc']) { p.type('dc-g-min', bad); assert.strictEqual(gparts(p).circles.length, 4, bad); }   // a bad value is no filter
+});
+test('R2d: a hidden count is kept only while the minimum is 0; it is never counted as a number', async () => {
+  const tree = { nodes: [gn(1, null, ['dm2'], 100), gn(2, 1, ['dm2', 'ins'], '<5'), gn(3, 1, ['dm2', 'hba1c'], 20)] };
+  const { p } = await withResult({ cascade: { items: [casc({ a: 30, b: 20, c: 10, d: 50 }, LEFT)], tree } });
+  assert.strictEqual(gparts(p).circles.length, 3);
+  p.type('dc-g-min', '1'); assert.strictEqual(gparts(p).circles.length, 2); assert.ok(!gl(p).join(' ').includes('hidden'));
+  p.type('dc-g-min', '0'); assert.strictEqual(gparts(p).circles.length, 3);
+});
+test('R2d: the largest number of steps cuts deeper patterns even after Expand all; the choices run from 1 to the deepest layer', async () => {
+  const { p } = await withResult(FIG());
+  const sel = p.$('dc-g-steps'); assert.deepStrictEqual(sel.children.map((o) => o.value), ['1', '2', '3']); assert.strictEqual(sel.value, '3'); assert.match(sel.children[2].textContent, /all/);
+  p.$('dc-g-all').on.click(); sel.value = '2'; sel.on.change();
+  assert.strictEqual(gparts(p).circles.length, 3); assert.match(gparts(p).svg.attrs['aria-label'], /3 patterns in 2 layers/);
+  sel.value = '1'; sel.on.change(); assert.strictEqual(gparts(p).circles.length, 1); assert.deepStrictEqual(gl(p), ['No pattern in this run has a longer pattern after it.']);
+  sel.value = '3'; sel.on.change(); assert.strictEqual(gparts(p).circles.length, 4);
+});
+test('R2d: a selected pattern that a filter removes clears the figures; one that stays keeps them; the window line does not change', async () => {
+  const { p } = await withResult(FIG());
+  const before = gtext(p, 'dc-g-window');
+  shapeOf(p, 'circle', 2).on.click(); assert.match(detailText(p), /Patients: 20/);   // dm2 then hba1c, 20 patients
+  p.type('dc-g-min', '10'); assert.match(detailText(p), /Patients: 20/); assert.strictEqual(shapeOf(p, 'circle', 2).attrs['aria-current'], 'true');
+  p.type('dc-g-min', '30'); assert.match(detailText(p), /Click a circle or a line/);
+  assert.strictEqual(gtext(p, 'dc-g-window'), before);
   assert.ok(!/innerHTML|outerHTML|insertAdjacentHTML|localStorage/.test(script));
 });
 
