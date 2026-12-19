@@ -136,6 +136,19 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <button type="button" id="el-pick-show" disabled>Show case ids</button>
 <button type="button" id="el-pick-cascade" disabled>Send to Test Your Cascade</button>
 <button type="button" id="el-pick-clear" disabled>Clear selection</button></div>
+<section id="el-ai" aria-labelledby="el-ai-h">
+<h3 id="el-ai-h">AI assistant: suggested combinations</h3>
+<p class="hint">Asks your model for 2 to 4 element combinations that make clinical sense in this batch. It uses the AI settings and the disclaimer on the Review tab; the key stays in this browser. Sent to the model: the focus text below and the element list (resource, code, display, patient count; the 150 elements with most patients). Never sent: case ids or patient rows. The model can only pick from the list, and every suggestion is checked against it. Suggestions are ideas to look at, not findings. Do not type patient details in the focus box.</p>
+<label for="el-ai-focus">Clinical focus (optional)</label>
+<input type="text" id="el-ai-focus" autocomplete="off" maxlength="200" placeholder="for example: diabetes and its complications">
+<button type="button" id="el-ai-run">Suggest combinations</button>
+<button type="button" id="el-ai-cancel" hidden>Cancel</button>
+<button type="button" id="el-ai-open">Open Review tab (AI settings)</button>
+<span id="el-ai-to"></span>
+<p id="el-ai-status" role="status" aria-live="polite"></p>
+<p id="el-ai-error" role="alert"></p>
+<ol id="el-ai-list"></ol>
+</section>
 <div class="wide"><table><thead><tr><th>Select</th><th>Resource</th><th>System</th><th>Code</th><th>Display</th><th>Count</th><th>Patients</th><th>Time kinds</th><th>Precision</th><th>Lab flags</th><th>Range source</th></tr></thead><tbody id="el-dict"></tbody></table></div>
 <section id="el-cases" aria-labelledby="el-cases-title" hidden>
 <h3 id="el-cases-title">Case ids</h3>
@@ -325,6 +338,8 @@ code { background:rgba(127,127,127,.15); padding:1px 4px; border-radius:4px; }
 <div id="ai-set" aria-labelledby="ai-set-h">
 <h4 id="ai-set-h">AI settings (this browser only)</h4>
 <p class="hint">The model is called from this browser with your own endpoint and key. They stay in this page's memory only: they are never saved, never sent to this server, and gone when you reload.</p>
+<label for="ai-provider">Provider (fills the address and a model suggestion; you can edit both)</label>
+<select id="ai-provider"><option value="">Choose a provider</option><option value="openrouter">OpenRouter (many models, including Gemini)</option><option value="gemini">Gemini (Google)</option><option value="openai">ChatGPT (OpenAI)</option><option value="anthropic">Claude (Anthropic)</option><option value="custom">Other (OpenAI-compatible address)</option></select>
 <label for="ai-endpoint">Model endpoint URL</label>
 <input type="text" id="ai-endpoint" autocomplete="off" maxlength="500" placeholder="https://" aria-describedby="ai-set-status">
 <label for="ai-model">Model name</label>
@@ -659,7 +674,7 @@ window.ElementData = (function () {
   // Drill-down: the case ids of the clicked element, or of the ticked elements (having all or any of them), 100 at a time.
   // A newer request drops a slow answer for an older one.
   var casesBox = document.getElementById('el-cases'), casesNote = document.getElementById('el-cases-status'), casesMore = document.getElementById('el-cases-more'), casesTitle = document.getElementById('el-cases-title');
-  var casesFor = null, casesShown = 0, casesTick = 0, picked = {}, redraw = function () {};
+  var casesFor = null, casesShown = 0, casesTick = 0, picked = {}, redraw = function () {}, dictNow = [];
   var pickCount = document.getElementById('el-pick-count'), pickShow = document.getElementById('el-pick-show'), pickCascade = document.getElementById('el-pick-cascade'), pickClear = document.getElementById('el-pick-clear'), matchSel = document.getElementById('el-match');
   function keyOf(e) { return e.resource + '\n' + e.system + '\n' + e.code; }
   function pickedList() { return Object.keys(picked).map(function (k) { return picked[k]; }); }
@@ -712,12 +727,24 @@ window.ElementData = (function () {
     window.CascadeSteps.set(pick.value, steps);
     document.getElementById('tab-cascade').click();
   });
+  // Hooks for the assistant below: the current batch, its dictionary rows, show case ids, and send to Test Your Cascade (same code as the buttons above).
+  window.ElementsHook = {
+    batch: function () { return pick.value; },
+    elements: function () { return dictNow; },
+    showCases: function (list) { if (pick.value && list.length) openCases(pick.value, list, 'all'); },
+    toCascade: function (list) {
+      var seen = {}, steps = [];
+      list.forEach(function (e) { var k = e.system + '\n' + e.code; if (!seen[k]) { seen[k] = 1; steps.push({ system: e.system, code: e.code }); } });
+      if (!pick.value || steps.length < 2 || steps.length > 4 || !window.CascadeSteps) return false;
+      window.CascadeSteps.set(pick.value, steps); document.getElementById('tab-cascade').click(); return true;
+    }
+  };
   var labsNote = document.getElementById('el-labs-status'), missNote = document.getElementById('el-miss-status');
   // PF4: the dictionary is drawn as soon as it arrives. Lab flags and missingness are separate requests that fill in later,
   // each with its own "calculating" and error note, so a slow part never hides the rest.
   function show() {
     var mine = ++latest, batch = pick.value, els = [], labs = null, labsState = 'pending';
-    closeCases(); picked = {}; pickBar(); fill('el-dict', []); fill('el-miss', []); note.hidden = true; labsNote.textContent = ''; missNote.textContent = '';
+    dictNow = []; closeCases(); picked = {}; pickBar(); fill('el-dict', []); fill('el-miss', []); note.hidden = true; labsNote.textContent = ''; missNote.textContent = '';
     if (!batch) return;
     status.textContent = 'Loading...';
     labsNote.textContent = 'Calculating lab flags...'; missNote.textContent = 'Calculating missingness...';
@@ -731,7 +758,7 @@ window.ElementData = (function () {
     }
     ElementData.dictionary(batch).then(function (j) {
       if (mine !== latest) return;
-      els = j.elements; draw();
+      els = j.elements; dictNow = els; draw();
       status.textContent = els.length ? els.length + ' elements' + (j.truncated ? ' (list cut off: there are more)' : '') + '.' : 'This batch has no elements.';
     }).catch(function (e) { if (mine === latest) status.textContent = 'The elements could not be read' + why(e) + '.'; });
     ElementData.labs(batch).then(function (j) {
@@ -761,6 +788,118 @@ window.ElementData = (function () {
   pick.addEventListener('change', show);
   document.getElementById('tab-elements').addEventListener('click', load);
   document.getElementById('el-reload').addEventListener('click', function () { ElementData.clear(); load(); });
+})();
+(function () {
+  // Row EL-AI-a: ElementAssist, the pure part of the Elements assistant (no network, no page elements, no storage).
+  // build(elements, focus, settings) -> AiWire.chat request or { ok: false, problem }; parse(text, sent) -> { ok, combos: [{ title, why, els }], dropped } or { ok: false, problem }.
+  // The model sees numbered ids only; every id it returns is looked up in the list that was sent, so it cannot invent a code. A combination needs 2 to 4 distinct codes.
+  var MAX_SENT = 150, MAX_COMBOS = 10;
+  var SYSTEM = 'You help a clinician explore a de-identified clinical dataset. You receive a list of data elements, each with an id number, resource type, code, display text and the number of patients who have it. '
+    + 'Suggest 6 to 8 combinations of 2 to 4 elements that together make a clinically meaningful picture, for example a diagnosis with the test used to monitor it and a drug given for it, or a known complication sequence. '
+    + 'Use ONLY ids from the list. Put the ids of a combination in the order they would usually occur clinically. Give each combination a short title (under 80 characters) and one sentence of clinical reason (under 200 characters). '
+    + 'These are ideas to check against the data, not findings: do not claim causes or effects. Reply with ONE JSON object and nothing else: {"combinations":[{"title":"...","why":"...","ids":[3,17,22]}]}';
+  function pickSent(els) {
+    return els.slice().sort(function (a, b) { return (b.patients || 0) - (a.patients || 0) || String(a.code).localeCompare(String(b.code)); }).slice(0, MAX_SENT);
+  }
+  function build(els, focus, settings) {
+    var sent = pickSent(Array.isArray(els) ? els : []);
+    if (sent.length < 2) return { ok: false, problem: 'This batch has too few elements to combine.' };
+    var user = { focus: String(focus || '').trim().slice(0, 200), elements: sent.map(function (e, i) { return { id: i + 1, resource: e.resource, code: e.code, display: e.display, patients: e.patients }; }) };
+    var w = window.AiWire.chat(SYSTEM, JSON.stringify(user), settings, { json: false });
+    if (!w.ok) return w;
+    w.sent = sent;
+    return w;
+  }
+  function clip(v, n) { return typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : ''; }
+  function parse(text, sent) {
+    var t = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    var a = t.indexOf('{'), b = t.lastIndexOf('}'), j = null;
+    if (a >= 0 && b > a) { try { j = JSON.parse(t.slice(a, b + 1)); } catch (e) { j = null; } }
+    if (!j || typeof j !== 'object' || !Array.isArray(j.combinations)) return { ok: false, problem: 'The model reply was not the expected list of combinations. Try again, or try another model.' };
+    var out = [], dropped = 0, seenCombo = {};
+    j.combinations.forEach(function (c) {
+      if (out.length >= MAX_COMBOS) { dropped++; return; }
+      var ids = c && Array.isArray(c.ids) ? c.ids : [], seen = {}, list = [], codes = {};
+      ids.forEach(function (id) {
+        var e = typeof id === 'number' && id >= 1 && id <= sent.length && id === Math.floor(id) ? sent[id - 1] : null;
+        if (e && !seen[id]) { seen[id] = 1; list.push(e); codes[e.system + '\n' + e.code] = 1; }
+      });
+      var key = list.map(function (e) { return e.resource + '|' + e.system + '|' + e.code; }).sort().join(';');
+      if (list.length < 2 || list.length > 4 || Object.keys(codes).length < 2 || seenCombo[key]) { dropped++; return; }
+      seenCombo[key] = 1;
+      out.push({ title: clip(c.title, 80) || list.map(function (e) { return e.display || e.code; }).join(' + ').slice(0, 80), why: clip(c.why, 240), els: list });
+    });
+    if (!out.length) return { ok: false, problem: 'None of the suggestions could be used (each needs 2 to 4 different elements from the list). Try again.' };
+    return { ok: true, combos: out, dropped: dropped };
+  }
+  window.ElementAssist = { build: build, parse: parse, MAX_SENT: MAX_SENT };
+})();
+(function () {
+  // Row EL-AI-b: the Elements assistant panel. The model is called FROM THIS BROWSER (key in the header, never sent to this server). Each suggestion is a row with
+  // "Show case ids" (all of its elements, same list as the ticked-elements button) and "Send to Test Your Cascade" (its elements, in the order given, as the steps; nothing runs by itself).
+  var $ = function (id) { return document.getElementById(id); };
+  var busy = false, ctl = null, tick = 0;
+  function say(ok, text) { $('el-ai-status').textContent = ok ? text : ''; $('el-ai-error').textContent = ok ? '' : text; }
+  function ready() {
+    var set = window.AiSettings && window.AiSettings.get();
+    $('el-ai-to').textContent = set && set.ok && window.AiWire ? 'Sending to: ' + window.AiWire.where(set) : '';
+    $('el-ai-run').disabled = busy;
+  }
+  function clearList() { tick++; $('el-ai-list').textContent = ''; }
+  function label(e) { return (e.display || e.code) + ' (' + e.resource + ', ' + e.code + ')'; }
+  function render(combos) {
+    var ol = $('el-ai-list'); ol.textContent = '';
+    combos.forEach(function (c) {
+      var li = document.createElement('li'), h = document.createElement('strong'), why = document.createElement('p'), els = document.createElement('p'), show = document.createElement('button'), go = document.createElement('button');
+      h.textContent = c.title; why.textContent = c.why ? c.why + ' (AI suggestion, not a finding)' : '(AI suggestion, not a finding)';
+      els.className = 'hint'; els.textContent = 'In this order: ' + c.els.map(label).join(' \u2192 ');
+      show.type = 'button'; show.textContent = 'Show case ids (all ' + c.els.length + ')';
+      show.addEventListener('click', function () { window.ElementsHook.showCases(c.els); });
+      go.type = 'button'; go.textContent = 'Send to Test Your Cascade';
+      var distinct = {}; c.els.forEach(function (e) { distinct[e.system + '\n' + e.code] = 1; });
+      go.addEventListener('click', function () { if (!window.ElementsHook.toCascade(c.els)) say(false, 'This combination could not be sent to Test Your Cascade (it takes 2 to 4 different codes).'); });
+      go.disabled = Object.keys(distinct).length < 2 || Object.keys(distinct).length > 4;
+      li.appendChild(h); li.appendChild(why); li.appendChild(els); li.appendChild(show); li.appendChild(go); ol.appendChild(li);
+    });
+  }
+  function end() { busy = false; ctl = null; $('el-ai-cancel').hidden = true; ready(); }
+  function run() {
+    if (busy) return Promise.resolve();
+    var batch = window.ElementsHook.batch(), els = window.ElementsHook.elements();
+    if (!batch || !els.length) { say(false, 'Choose a batch and wait for its elements to load first.'); return Promise.resolve(); }
+    if (!window.AiConsent || !window.AiConsent.accepted()) { say(false, 'Open the Review tab, read the disclaimer and tick it first.'); return Promise.resolve(); }
+    var set = window.AiSettings.get(), wire = window.ElementAssist.build(els, $('el-ai-focus').value, set);
+    if (!wire.ok) { say(false, wire.problem); return Promise.resolve(); }
+    clearList(); busy = true; var mine = tick; ctl = new AbortController(); $('el-ai-run').disabled = true; $('el-ai-cancel').hidden = false;
+    say(true, 'Waiting for the model at ' + window.AiWire.where(set) + '...');
+    var signal = ctl.signal;
+    return fetch(wire.url, { method: 'POST', headers: wire.headers, body: wire.body, signal: signal, credentials: 'omit', referrerPolicy: 'no-referrer' })
+      .then(function (r) { return r.text().then(function (t) { return { ok: r.ok, status: r.status, t: t }; }); })
+      .then(function (m) {
+        if (mine !== tick) return;   // the batch changed while waiting
+        var j = null;
+        try { j = JSON.parse(m.t); } catch (e) { j = null; }
+        var got = window.AiWire.extract(j);
+        if (!got.ok) { say(false, (m.ok ? '' : 'The model endpoint answered HTTP ' + m.status + '. ') + (j === null ? 'The answer was not readable JSON.' : got.problem)); return; }
+        if (!m.ok) { say(false, 'The model endpoint answered HTTP ' + m.status + '.'); return; }
+        var res = window.ElementAssist.parse(got.text, wire.sent);
+        if (!res.ok) { say(false, res.problem); return; }
+        render(res.combos);
+        say(true, res.combos.length + ' suggested combinations' + (res.dropped ? ' (' + res.dropped + ' dropped: not 2 to 4 valid elements from the list)' : '') + '. Click Show case ids, then Send to Test Your Cascade.');
+      })
+      .catch(function () {
+        if (signal.aborted) say(false, 'Cancelled.');
+        else say(false, 'The model could not be reached (network, address or cross-origin block). Check the endpoint in the AI settings.');
+      })
+      .then(end);
+  }
+  $('el-ai-run').addEventListener('click', function () { run(); });
+  $('el-ai-cancel').addEventListener('click', function () { if (ctl) ctl.abort(); });
+  $('el-ai-open').addEventListener('click', function () { $('tab-review').click(); });
+  $('el-batch').addEventListener('change', function () { if (ctl) ctl.abort(); clearList(); say(true, ''); });
+  $('tab-elements').addEventListener('click', ready);
+  ready();
+  window.ElementAssistUi = { run: run };
 })();
 (function () {
   // BEGIN:watchjob  Row PJ4: window.watchJob(id, onDone, opts), the one progress widget for every heavy job (TRACKER rule 10).
@@ -1091,7 +1230,7 @@ window.ElementData = (function () {
   });
 })();
 (function () {
-  // Row E3a: AI settings on the Review tab (endpoint URL, model name, API key). They live only in these three fields (page memory): no browser storage, no cookie, never sent to this server.
+  // Row E3a: AI settings on the Review tab (provider preset, endpoint URL, model name, API key). They live only in these fields (page memory): no browser storage, no cookie, never sent to this server.
   // window.AiSettings.get() returns { endpoint, model, key, ok, problems }; check(values) is the same test on plain values; clear() wipes the key. Later rows (E3d, E3e) read it to call the model.
   var $ = function (id) { return document.getElementById(id); };
   var LOCAL = { localhost: 1, '127.0.0.1': 1, '[::1]': 1 };
@@ -1112,13 +1251,29 @@ window.ElementData = (function () {
     else if (key.length > 500 || /[\s\u0000-\u001f\u007f]/.test(key)) problems.push('The API key looks wrong (spaces or line breaks).');
     return { endpoint: endpoint, model: model, key: key, ok: problems.length === 0, problems: problems };
   }
+  // Provider presets only fill the two text fields (nothing is stored). Claude uses its own request format; AiWire picks it from the address.
+  var PRESETS = {
+    openrouter: { endpoint: 'https://openrouter.ai/api/v1/chat/completions', model: 'google/gemini-2.5-flash' },
+    gemini: { endpoint: 'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', model: 'gemini-2.5-flash' },
+    openai: { endpoint: 'https://api.openai.com/v1/chat/completions', model: 'gpt-4o-mini' },
+    anthropic: { endpoint: 'https://api.anthropic.com/v1/messages', model: 'claude-sonnet-4-5' }
+  };
+  function preset() {
+    var pv = PRESETS[$('ai-provider').value];
+    if (!pv) return;   // "Other" and the empty choice leave the fields as they are
+    var cur = String($('ai-model').value || '').trim(), isDefault = !cur || Object.keys(PRESETS).some(function (k) { return PRESETS[k].model === cur; });
+    $('ai-endpoint').value = pv.endpoint;
+    if (isDefault) $('ai-model').value = pv.model;
+    show();
+  }
   function get() { return check({ endpoint: $('ai-endpoint').value, model: $('ai-model').value, key: $('ai-key').value }); }
   function show() {
     var r = get(), blank = !r.endpoint && !r.model && !r.key;
     $('ai-set-status').textContent = r.ok ? 'Ready: these settings are used only from this browser.' : blank ? 'Not set yet.' : r.problems[0];
   }
   ['ai-endpoint', 'ai-model', 'ai-key'].forEach(function (id) { $(id).addEventListener('input', show); });
-  window.AiSettings = { get: get, check: check, clear: function () { $('ai-key').value = ''; show(); } };
+  $('ai-provider').addEventListener('change', preset);
+  window.AiSettings = { get: get, check: check, clear: function () { $('ai-key').value = ''; show(); }, PRESETS: PRESETS };
   show();
 })();
 (function () {
@@ -1181,27 +1336,39 @@ window.ElementData = (function () {
   // AiWire.where(settings) -> the host the request goes to, for the "sending to" line.
   var MAX_REPLY = 60000;   // the server refuses longer replies
   function isObj(x) { return x !== null && typeof x === 'object' && !Array.isArray(x); }
+  function host(settings) { try { return new URL(settings.endpoint).hostname; } catch (e) { return ''; } }
+  // chat(system, userText, settings, opts) -> { ok, url, headers, body }. OpenAI-style bodies (OpenRouter, Gemini, ChatGPT, others) use a Bearer key; Claude (api.anthropic.com) uses its Messages API.
+  // opts.json asks for a JSON-only reply where the format has that switch. The key goes in the header only.
+  function chat(system, userText, settings, opts) {
+    var json = !!(opts && opts.json);
+    if (!isObj(settings) || settings.ok !== true) return { ok: false, problem: (settings && settings.problems && settings.problems[0]) || 'The AI settings are not complete.' };
+    if (host(settings) === 'api.anthropic.com') {
+      return { ok: true, url: settings.endpoint,
+        headers: { 'Content-Type': 'application/json', 'x-api-key': settings.key, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+        body: JSON.stringify({ model: settings.model, max_tokens: 4096, temperature: 0, system: system, messages: [{ role: 'user', content: userText }] }) };
+    }
+    var body = { model: settings.model, messages: [{ role: 'system', content: system }, { role: 'user', content: userText }], temperature: 0 };
+    if (json) body.response_format = { type: 'json_object' };
+    return { ok: true, url: settings.endpoint, headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + settings.key }, body: JSON.stringify(body) };
+  }
   function build(preview, settings) {
     var req = preview && preview.request;
     if (!isObj(req) || typeof req.instructions !== 'string' || !req.instructions.trim() || !isObj(req.input)) return { ok: false, problem: 'There is no preview to send. Preview the request first.' };
-    if (!isObj(settings) || settings.ok !== true) return { ok: false, problem: (settings && settings.problems && settings.problems[0]) || 'The AI settings are not complete.' };
-    return {
-      ok: true,
-      url: settings.endpoint,
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + settings.key },
-      body: JSON.stringify({
-        model: settings.model,
-        messages: [{ role: 'system', content: req.instructions }, { role: 'user', content: JSON.stringify(req.input, null, 2) }],
-        temperature: 0,
-        response_format: { type: 'json_object' }
-      })
-    };
+    return chat(req.instructions, JSON.stringify(req.input, null, 2), settings, { json: true });
   }
   function extract(answer) {
     if (!isObj(answer)) return { ok: false, problem: 'The model endpoint did not answer with JSON.' };
     if (answer.error) {
       var m = isObj(answer.error) ? answer.error.message : answer.error;
       return { ok: false, problem: 'The model endpoint returned an error' + (typeof m === 'string' && m.trim() ? ': ' + m.trim().slice(0, 200) : '.') };
+    }
+    if (answer.type === 'message' && Array.isArray(answer.content)) {   // Claude Messages answer
+      var ct = answer.content.map(function (p) { return isObj(p) && p.type === 'text' && typeof p.text === 'string' ? p.text : ''; }).join('');
+      if (answer.stop_reason === 'refusal') return { ok: false, problem: 'The model declined to answer.' };
+      if (!ct.trim()) return { ok: false, problem: 'The model reply was empty.' };
+      if (answer.stop_reason === 'max_tokens') return { ok: false, problem: 'The model reply was cut off (too long). Try a model with a longer output limit.' };
+      if (ct.length > MAX_REPLY) return { ok: false, problem: 'The model reply is longer than the ' + MAX_REPLY + ' characters this app accepts.' };
+      return { ok: true, text: ct };
     }
     var c = Array.isArray(answer.choices) ? answer.choices[0] : null;
     if (!isObj(c) || !isObj(c.message)) return { ok: false, problem: 'The answer has no reply in it (no choices).' };
@@ -1214,7 +1381,7 @@ window.ElementData = (function () {
     return { ok: true, text: t };
   }
   function where(settings) { try { return new URL(settings.endpoint).host; } catch (e) { return ''; } }
-  window.AiWire = { build: build, extract: extract, where: where, MAX_REPLY: MAX_REPLY };
+  window.AiWire = { build: build, chat: chat, extract: extract, where: where, MAX_REPLY: MAX_REPLY };
 })();
 (function () {
   // Row E3e: the send step on the Review tab (PD-13). It calls the model FROM THIS BROWSER with the previewed request only (AiWire.build: instructions and aggregate input, key in the header),
