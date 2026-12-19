@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | OA1 | pushed direct | OA1: explorer-routes.js GET /api/explorer/patients (case id search, element filter, 4 sorts, 25 to 100 a page, total, rows per resource), audit explorer.view; 6 tests. Next: OA2. |
 | 2026-12-19 | OA1-OA7 | pushed direct | Tracker only: owner asks split into new phase OA (before R): patient data explorer OA1 to OA4, any-order cascade test OA5 to OA7. Next: OA1. |
 | 2026-12-19 | EL-X | pushed direct | Owner ask: Elements case ids: Download case ids (CSV) and Copy list (all pages, cut at 50,000 and said; formula-safe CSV); 11 tests. Next: OA1. |
 | 2026-12-19 | EL-T | pushed direct | Owner ask: Elements tab timeline. Tick 1 to 20 case ids, then all data points or only the ticked elements, for one case or all together; SVG plus text list, no time listed; 18 tests. |
