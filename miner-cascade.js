@@ -18,6 +18,12 @@
 // (elements: [{ system, code }], 1 to 1000, as keepFrequent gives them; they travel as arrays, never in the text), ordered by patient, then time (undated last). Columns: patient, resource, system, code, t, t_precision, encounter. Run it with the read-only pool.
 // rowsByPatient(rows) is pure: it checks the rows and groups them per patient into lists of events { element ('system|code'), resource, t, t_precision, encounter_id? } ready for episodeSequence. The patient id is used for grouping only and is NOT returned:
 // { patients: [events, ...] (in the order of the ids), n_patients, n_events }. Rows without a patient (blank or 'unknown') are not patients. The rows stay in the server's memory for one bucket; nothing here leaves it. Heavy work: buckets run as chunks (rule 10, O2d).
+// Row O2d: buildSequences(db, batch, params, opts) builds the sequence database of a batch, as a chunked job (TRACKER rule 10), never inside one request. Two passes over the patient buckets (chunked.js runChunked, so progress, cancel and a turn for other requests between chunks):
+// pass 1 counts the distinct patients per element (O2b) and keepFrequent prunes low support; pass 2 reads the rows of the kept elements bucket by bucket (O2c) and turns each patient into steps (O2a). params: min_patients (and optional min_support, min_eligible) for keepFrequent, episode_gap and default_gap for episodeSequence;
+// they are checked BEFORE any query runs. opts: buckets (default 16), onProgress({ phase: 'counts' | 'rows', done, total }) with NUMBERS only (a partial never carries patient data), shouldStop(), yieldTurn.
+// Result { ok, status, stopped, reasons, n (eligible patients), min_patients, kept: [{ element, system, code, patients }], dropped, sequences, n_sequences, no_steps_patients, n_events, n_episodes, undated_events, coarse_episodes, coarse_events }.
+// sequences: one entry per patient with at least one step, each a list of steps { elements, t, t_precision }: NO patient id (nor any order by patient) is in it. It stays in the server's memory for the miner (O3); the owner-only result of the job shows counts, never these. A patient whose events all lack a usable day is counted in no_steps_patients.
+// Not ok: stopped (cancelled, nothing returned but the progress), or insufficient_data (too few patients, or no element has enough patients): then there are no sequences. Order of recording in this dataset, crude: never a cause (PD-9).
 // Self-test: node miner-cascade.js --selftest
 'use strict';
 
@@ -166,7 +172,43 @@ function rowsByPatient(rows) {
   return { patients: ids.map((id) => by.get(id)), n_patients: ids.length, n_events: n };
 }
 
-module.exports = { episodeSequence, sequenceRowsQuery, rowsByPatient, elementPatientCountsQuery, elementCountsOf, elementPatientCounts, keepFrequent };
+const { runChunked, DEFAULT_BUCKETS } = require('./chunked');
+
+const SUMS = ['n_events', 'n_episodes', 'undated_events', 'coarse_episodes', 'coarse_events', 'no_steps_patients'];
+const mergeRows = (a, b) => (a === undefined ? b : { sequences: a.sequences.concat(b.sequences), ...Object.fromEntries(SUMS.map((k) => [k, a[k] + b[k]])) });
+
+async function buildSequences(db, batch, params, opts) {
+  const o = isObj(opts) ? opts : {}, buckets = o.buckets === undefined ? DEFAULT_BUCKETS : o.buckets;
+  if (!validSuffix(batch)) bad('Invalid batch id');
+  if (!db || typeof db.query !== 'function') bad('db must have a query function');
+  keepFrequent({ n: 0, elements: {} }, params);   // the parameters are checked before any query runs
+  episodeSequence([], params);
+  const common = { buckets, shouldStop: o.shouldStop, yieldTurn: o.yieldTurn };
+  const report = (phase, offset) => (p) => { if (typeof o.onProgress === 'function') o.onProgress({ phase, done: offset + p.done, total: 2 * p.total }); };
+  const stopped = (done, total) => ({ ok: false, status: 'stopped', stopped: true, reasons: [], done, total, sequences: [], kept: [], n_sequences: 0 });
+  const one = await runChunked({ ...common, work: (b, bs) => elementPatientCounts(db, batch, b, bs), onProgress: report('counts', 0) });
+  if (one.stopped) return stopped(one.done, 2 * one.total);
+  const keep = keepFrequent(one.result, params);
+  const empty = { ok: false, stopped: false, n: keep.n, min_patients: keep.min_patients, kept: [], dropped: keep.dropped, sequences: [], n_sequences: 0 };
+  if (!keep.ok) return { ...empty, status: keep.status, reasons: keep.reasons };
+  if (keep.kept.length === 0) return { ...empty, status: 'insufficient_data', reasons: ['no_frequent_elements'] };
+  const two = await runChunked({ ...common, merge: mergeRows, onProgress: report('rows', buckets),
+    work: async (b, bs) => {
+      const q = sequenceRowsQuery(batch, keep.kept, b, bs), g = rowsByPatient((await db.query(q.text, q.values)).rows);
+      const out = { sequences: [], ...Object.fromEntries(SUMS.map((k) => [k, 0])) };
+      for (const events of g.patients) {
+        const r = episodeSequence(events, params);
+        for (const k of ['n_events', 'n_episodes', 'undated_events', 'coarse_episodes', 'coarse_events']) out[k] += r[k];
+        if (r.steps.length) out.sequences.push(r.steps.map((x) => ({ elements: x.elements, t: x.t, t_precision: x.t_precision }))); else out.no_steps_patients += 1;
+      }
+      return out;
+    } });
+  if (two.stopped) return stopped(buckets + two.done, 2 * buckets);
+  const r = two.result;
+  return { ok: true, status: null, stopped: false, reasons: [], n: keep.n, min_patients: keep.min_patients, kept: keep.kept, dropped: keep.dropped, sequences: r.sequences, n_sequences: r.sequences.length, ...Object.fromEntries(SUMS.map((k) => [k, r[k]])) };
+}
+
+module.exports = { buildSequences, episodeSequence, sequenceRowsQuery, rowsByPatient, elementPatientCountsQuery, elementCountsOf, elementPatientCounts, keepFrequent };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');

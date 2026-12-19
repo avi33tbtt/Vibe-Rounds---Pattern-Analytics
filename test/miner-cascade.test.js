@@ -210,3 +210,91 @@ test('O2c on PostgreSQL: the 4 buckets together give exactly the kept elements o
     assert.strictEqual(got.filter((l) => l[0].encounter_id === 'e1').length, 8);   // i % 3 === 0 for i = 3..24
   } finally { await pool.query('DROP TABLE IF EXISTS cce_o2ctest').catch(() => {}); await pool.end(); }
 });
+
+// ---- O2d: buildSequences ----
+const { buildSequences } = require('../miner-cascade');
+// planted fixture: p01-p10 have a (2020-03-01) then b (2020-03-09), p11 only a, p12 only a rare c, p13 has a undated, p14 has a at month precision only
+const FIX = [];
+for (let i = 1; i <= 10; i++) FIX.push(R(`p${String(i).padStart(2, '0')}`, 'S', 'a', '2020-03-01'), R(`p${String(i).padStart(2, '0')}`, 'T', 'b', '2020-03-09'));
+FIX.push(R('p11', 'S', 'a', '2020-03-01'), R('p12', 'S', 'c', '2020-03-01'), R('p13', 'S', 'a', null), R('p13', 'T', 'b', null), R('p14', 'S', 'a', '2020-03', { t_precision: 'month' }), R('unknown', 'S', 'a', '2020-03-01'));
+const idOf = (p) => parseInt(String(p).replace(/\D/g, '') || '0', 10);
+function fakeDb(rows, log = []) {   // buckets by patient number, like a real split: each patient in exactly one bucket
+  const mine = (v) => rows.filter((r) => r.patient && r.patient !== 'unknown' && idOf(r.patient) % v[0] === v[1]);
+  return { log, query: async (text, v) => {
+    log.push(text.includes('count(DISTINCT') ? 'counts' : 'rows');
+    const rs = mine(v);
+    if (text.includes('count(DISTINCT')) {
+      const per = new Map(); for (const r of rs) { const k = `${r.system}|${r.code}`; if (!per.has(k)) per.set(k, new Set()); per.get(k).add(r.patient); }
+      const n = new Set(rs.map((r) => r.patient)).size;
+      return { rows: [...per].map(([k, s]) => ({ system: k.split('|')[0], code: k.split('|')[1], patients: s.size, n })) };
+    }
+    return { rows: rs.filter((r) => v[2].some((s, i) => s === r.system && v[3][i] === r.code)) };
+  } };
+}
+const BP = { min_patients: 5 };
+const canon = (r) => r.sequences.map((s) => JSON.stringify(s)).sort();
+
+test('O2d: the planted fixture gives the planted sequences, once per patient, and counts add up', async () => {
+  const r = await buildSequences(fakeDb(FIX), 'o2dtest', BP, { buckets: 3 });
+  assert.deepStrictEqual([r.ok, r.status, r.n, r.kept.map((k) => [k.element, k.patients])], [true, null, 14, [['S|a', 13], ['T|b', 11]]]);   // c has 1 patient: pruned (and not named)
+  assert.deepStrictEqual([r.n_sequences, r.no_steps_patients, r.dropped], [11, 2, 1]);   // p14 (month only) and p13 (undated) have no step; p11 has a one-step sequence
+  const ab = r.sequences.filter((s) => s.length === 2 && s[0].elements[0] === 'S|a' && s[1].elements[0] === 'T|b');
+  assert.strictEqual(ab.length, 10);
+  assert.deepStrictEqual(ab[0], [{ elements: ['S|a'], t: '2020-03-01', t_precision: 'day' }, { elements: ['T|b'], t: '2020-03-09', t_precision: 'day' }]);
+  assert.deepStrictEqual([r.n_events, r.n_episodes, r.undated_events, r.coarse_episodes, r.coarse_events], [24, 22, 2, 1, 1]);   // 20 + 1 + 2 + 1 events of the kept elements (c and the non-patient are not read); episodes: 20 + 1 dated, 1 coarse
+  assert.ok(!/p\d\d|unknown/.test(JSON.stringify(r)));   // no patient id anywhere
+});
+
+test('O2d: the answer does not depend on the number of buckets', async () => {
+  const one = await buildSequences(fakeDb(FIX), 'o2dtest', BP, { buckets: 1 }), many = await buildSequences(fakeDb(FIX), 'o2dtest', BP, { buckets: 7 });
+  assert.deepStrictEqual(canon(one), canon(many));
+  for (const k of ['n', 'n_events', 'n_episodes', 'undated_events', 'coarse_episodes', 'no_steps_patients', 'n_sequences']) assert.strictEqual(one[k], many[k], k);
+});
+
+test('O2d: progress is numbers only, counts then rows, and ends at the total', async () => {
+  const seen = [];
+  await buildSequences(fakeDb(FIX), 'o2dtest', BP, { buckets: 3, onProgress: (p) => seen.push(p) });
+  assert.deepStrictEqual(seen[0], { phase: 'counts', done: 0, total: 6 });
+  assert.deepStrictEqual(seen[seen.length - 1], { phase: 'rows', done: 6, total: 6 });
+  assert.ok(seen.every((p) => Object.values(p).every((v) => typeof v === 'number' || typeof v === 'string')) && seen.some((p) => p.phase === 'counts' && p.done === 3));
+});
+
+test('O2d: cancel stops between chunks and returns no sequences', async () => {
+  const db = fakeDb(FIX); let calls = 0;
+  const r = await buildSequences(db, 'o2dtest', BP, { buckets: 4, shouldStop: () => ++calls > 2 });
+  assert.deepStrictEqual([r.ok, r.stopped, r.status, r.sequences, r.kept], [false, true, 'stopped', [], []]);
+  assert.strictEqual(db.log.length, 2);
+  const late = await buildSequences(fakeDb(FIX), 'o2dtest', BP, { buckets: 2, shouldStop: (() => { let n = 0; return () => ++n > 3; })() });   // stops in the rows pass
+  assert.deepStrictEqual([late.stopped, late.sequences], [true, []]);
+});
+
+test('O2d: too few patients, or no frequent element, gives insufficient_data and reads no rows', async () => {
+  const db = fakeDb(FIX), few = await buildSequences(db, 'o2dtest', { ...BP, min_eligible: 100 }, { buckets: 2 });
+  assert.deepStrictEqual([few.ok, few.status, few.reasons, few.sequences, db.log.includes('rows')], [false, 'insufficient_data', ['too_few_patients'], [], false]);
+  const none = await buildSequences(fakeDb(FIX), 'o2dtest', { min_patients: 50 }, { buckets: 2 });
+  assert.deepStrictEqual([none.ok, none.status, none.reasons, none.n], [false, 'insufficient_data', ['no_frequent_elements'], 14]);
+});
+
+test('O2d: bad parameters or batch are refused before any query', async () => {
+  const db = fakeDb(FIX);
+  await assert.rejects(buildSequences(db, 'o2dtest', {}, {}), /min_patients/);
+  await assert.rejects(buildSequences(db, 'o2dtest', { min_patients: 5, episode_gap: { Condition: 0 } }, {}), /episode_gap/);
+  await assert.rejects(buildSequences(db, 'bad;name', BP, {}), /batch/i);
+  await assert.rejects(buildSequences({}, 'o2dtest', BP, {}), /query/);
+  await assert.rejects(buildSequences(db, 'o2dtest', BP, { buckets: 0 }), /buckets/);
+  assert.strictEqual(db.log.length, 0);
+});
+
+test('O2d on PostgreSQL: the same planted fixture, 1 bucket and 4 buckets give the same sequence database', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+  const { Pool } = require('pg');
+  const pool = new Pool({ connectionString: url });
+  try {
+    await pool.query('DROP TABLE IF EXISTS cce_o2dtest');
+    await pool.query('CREATE TABLE cce_o2dtest (patient text, encounter text, resource text, system text, code text, t text, t_kind text, t_precision text)');
+    for (const r of FIX) await pool.query('INSERT INTO cce_o2dtest (patient, resource, system, code, t, t_precision) VALUES ($1, $2, $3, $4, $5, $6)', [r.patient, r.resource, r.system, r.code, r.t, r.t_precision]);
+    const one = await buildSequences(pool, 'o2dtest', BP, { buckets: 1 }), four = await buildSequences(pool, 'o2dtest', BP, { buckets: 4 });
+    assert.deepStrictEqual(canon(one), canon(four));
+    assert.deepStrictEqual([four.ok, four.n, four.n_sequences, four.no_steps_patients, four.kept.map((k) => k.element)], [true, 14, 11, 2, ['S|a', 'T|b']]);
+    assert.deepStrictEqual([four.n_events, four.undated_events, four.coarse_episodes], [24, 2, 1]);
+  } finally { await pool.query('DROP TABLE IF EXISTS cce_o2dtest').catch(() => {}); await pool.end(); }
+});
