@@ -2,6 +2,7 @@
 
 | Date | Row | Delivery | Result |
 |------|-----|----------|--------|
+| 2026-12-19 | O2b | pushed direct | O2b: miner-cascade.js distinct patients per element per bucket (SQL) and keepFrequent (min cell 5, support, eligibility), 6 tests, PG-checked over 4 buckets. Next: O2c. |
 | 2026-12-19 | O2a | pushed direct | O2a: miner-cascade.js episodeSequence (episodes into ordered steps, same-time set, undated and coarse counted), 9 tests. Next: O2b. |
 | 2026-12-19 | O2 | pushed direct | Tracker only: O2 split into O2a (episode steps per patient), O2b (frequent elements), O2c (rows per bucket), O2d (buildSequences, chunked). Next: O2a. |
 | 2026-12-19 | O1b | pushed direct | O1b: SQL counts of the six outcomes of one pair (miner-seq.js), 6 tests, checked on PostgreSQL against followOutcome in 6 windows. Next: O2 (M, split first). |
@@ -12,4 +13,3 @@
 | 2026-12-19 | G1d | pushed direct | revalidateVersion: recompute on the new batch, then classify; returns evidence, classification, reasons, delta; writes nothing; mask stays on. 6 tests. G1 done. Next: G2. |
 | 2026-12-19 | D5 split | pushed direct | Tracker only: D5 (M) split into D5a registry accepts pair kinds, b draftOf builder, c Save as Draft, d save all that pass (all S). Next: D5a. |
 | 2026-12-19 | G1c | pushed direct | revalidate.js recompute for anomaly pair and temporal: needs_investigation, not_listed or insufficient_data, masked, no raw cells. classify does not judge these words yet (owner to decide). 4 tests. Next: G1d. |
-| 2026-12-19 | G1b | pushed direct | revalidate.js recompute for association and two-step sequence: evidence shape, masked table, no raw cells, q from one test; scope, value rules, windows refused. 5 tests. Next: G1c. |

@@ -68,3 +68,81 @@ test('bad input is refused, not guessed', () => {
   assert.throws(() => episodeSequence([], { default_gap: 1.5 }), /default_gap/);
   assert.throws(() => episodeSequence([], { episode_gap: 3 }), /episode_gap/);
 });
+
+// ---- O2b: frequent elements ----
+const { elementPatientCountsQuery, elementCountsOf, elementPatientCounts, keepFrequent } = require('../miner-cascade');
+const { mergeCounts } = require('../chunked');
+const rowOf = (system, code, patients, n) => ({ system, code, patients, n });
+
+test('O2b query: one bucket, parameterised, SELECT only, distinct patients, bucket values travel as parameters', () => {
+  const q = elementPatientCountsQuery('o2btest', 3, 16);
+  assert.deepStrictEqual(q.values, [16, 3]);
+  assert.ok(/^SELECT /.test(q.text) && !/\b(INSERT|UPDATE|DELETE|DROP|ALTER)\b/i.test(q.text));
+  assert.ok(q.text.includes('cce_o2btest') && q.text.includes('count(DISTINCT patient)') && q.text.includes('hashtext'));
+  assert.throws(() => elementPatientCountsQuery('bad;name', 0, 4), /batch/i);
+  assert.throws(() => elementPatientCountsQuery('o2btest', 4, 4), /bucket/);
+  assert.throws(() => elementPatientCountsQuery('o2btest', 0, 0), /buckets/);
+});
+
+test('O2b elementCountsOf: checked, and buckets add up with mergeCounts', () => {
+  const a = elementCountsOf([rowOf('S', 'a', 3, 10), rowOf('S', 'b', 1, 10)]), b = elementCountsOf([rowOf('S', 'a', 4, 6), rowOf('T', 'c', 2, 6)]);
+  assert.deepStrictEqual(a, { n: 10, elements: { 'S|a': 3, 'S|b': 1 } });
+  assert.deepStrictEqual(mergeCounts(a, b), { n: 16, elements: { 'S|a': 7, 'S|b': 1, 'T|c': 2 } });
+  assert.deepStrictEqual(elementCountsOf([]), { n: 0, elements: {} });
+  assert.deepStrictEqual(elementCountsOf([rowOf('S', 'a', '3', '10')]).elements, { 'S|a': 3 });   // pg may give text
+  assert.throws(() => elementCountsOf(null), /no rows/);
+  assert.throws(() => elementCountsOf([rowOf('S', 'a', 11, 10)]), /more patients/);
+  assert.throws(() => elementCountsOf([rowOf('S', 'a', 1, 10), rowOf('S', 'b', 1, 9)]), /disagree/);
+  assert.throws(() => elementCountsOf([rowOf('S', 'a', 1, 10), rowOf('S', 'a', 2, 10)]), /repeats/);
+  assert.throws(() => elementCountsOf([rowOf('S', 'a', 0, 10)]), /whole/);
+});
+
+test('O2b elementPatientCounts: runs the query on the pool it is given (fake pool)', async () => {
+  const seen = [];
+  const db = { query: async (text, values) => { seen.push(values); return { rows: [rowOf('S', 'a', 2, 5)] }; } };
+  assert.deepStrictEqual(await elementPatientCounts(db, 'o2btest', 1, 4), { n: 5, elements: { 'S|a': 2 } });
+  assert.deepStrictEqual(seen, [[4, 1]]);
+});
+
+test('O2b keepFrequent: low support is dropped, never below the minimum cell, shares and eligibility checked apart', () => {
+  const c = { n: 100, elements: { 'S|a': 40, 'S|b': 7, 'S|c': 4, 'T|d': 7 } };
+  const r = keepFrequent(c, { min_patients: 5 });
+  assert.deepStrictEqual(r.kept.map((k) => [k.element, k.patients]), [['S|a', 40], ['S|b', 7], ['T|d', 7]]);   // most patients first, then name
+  assert.deepStrictEqual([r.ok, r.dropped, r.min_patients, r.kept[2].system, r.kept[2].code], [true, 1, 5, 'T', 'd']);
+  assert.strictEqual(keepFrequent(c, { min_patients: 1 }).kept.length, 3);   // a parameter under 5 is raised to 5 (PD-10)
+  assert.strictEqual(keepFrequent(c, { min_patients: 8 }).kept.length, 1);
+  assert.strictEqual(keepFrequent(c, { min_patients: 5, min_support: 0.1 }).kept.length, 1);   // 7 of 100 is under 10 percent
+  const few = keepFrequent(c, { min_patients: 5, min_eligible: 200 });
+  assert.deepStrictEqual([few.ok, few.status, few.reasons, few.kept, few.dropped], [false, 'insufficient_data', ['too_few_patients'], [], 4]);
+  assert.ok(!JSON.stringify(r).includes('S|c') && r.kept.every((k) => k.patients >= 5) && typeof r.dropped === 'number');   // a dropped element is not named and its count is not shown
+});
+
+test('O2b keepFrequent: bad input is refused', () => {
+  const c = { n: 10, elements: { 'S|a': 5 } };
+  assert.throws(() => keepFrequent(c, {}), /min_patients/);
+  assert.throws(() => keepFrequent(c, { min_patients: 5, min_support: 0 }), /min_support/);
+  assert.throws(() => keepFrequent(c, { min_patients: 5, min_eligible: 0 }), /min_eligible/);
+  assert.throws(() => keepFrequent({ n: 10, elements: { 'S|a': 11 } }, { min_patients: 5 }), /at most n/);
+  assert.throws(() => keepFrequent({ n: 10, elements: { nobar: 5 } }, { min_patients: 5 }), /system\|code/);
+  assert.throws(() => keepFrequent(null, { min_patients: 5 }), /counts/);
+});
+
+// PostgreSQL: needs SMOKE_DATABASE_URL (a throwaway database). The counts of every bucket, merged, must equal the unchunked answer and the counts worked out in JavaScript.
+const url = process.env.SMOKE_DATABASE_URL;
+if (!url) console.log('SKIP miner-cascade PG: SMOKE_DATABASE_URL is not set, the element count SQL was not checked on PostgreSQL.');
+test('O2b on PostgreSQL: distinct patients per element, merged over 4 buckets, equal the JavaScript count', { skip: !url && 'no SMOKE_DATABASE_URL' }, async () => {
+  const { Pool } = require('pg');
+  const pool = new Pool({ connectionString: url });
+  const rows = [];   // [patient, system, code]
+  for (let i = 1; i <= 30; i++) { const p = `p${String(i).padStart(2, '0')}`; rows.push([p, 'S', 'a'], [p, 'S', 'a']); if (i % 2) rows.push([p, 'S', 'b']); if (i % 5 === 0) rows.push([p, 'T', 'c']); }
+  rows.push(['unknown', 'S', 'a'], ['', 'S', 'a'], [null, 'S', 'a'], ['p01', 'S', ''], ['p01', null, 'x']);   // not patients, or not an element
+  try {
+    await pool.query('DROP TABLE IF EXISTS cce_o2btest');
+    await pool.query('CREATE TABLE cce_o2btest (patient text, system text, code text, t text, t_kind text, t_precision text)');
+    for (const [p, s, c] of rows) await pool.query('INSERT INTO cce_o2btest (patient, system, code) VALUES ($1, $2, $3)', [p, s, c]);
+    const merged = (buckets) => Promise.all(Array.from({ length: buckets }, (_, b) => elementPatientCounts(pool, 'o2btest', b, buckets))).then((l) => l.reduce((acc, x) => mergeCounts(acc, x)));
+    const four = await merged(4), one = await merged(1);
+    assert.deepStrictEqual(four, one);
+    assert.deepStrictEqual(one, { n: 30, elements: { 'S|a': 30, 'S|b': 15, 'T|c': 6 } });
+  } finally { await pool.query('DROP TABLE IF EXISTS cce_o2btest').catch(() => {}); await pool.end(); }
+});

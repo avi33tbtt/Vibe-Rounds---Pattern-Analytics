@@ -7,6 +7,13 @@
 // 3. The dated episodes are ordered by start (compare of cce-time.js). Episodes that start at the same time share ONE step: a step is a set of elements, never ordered inside (same time is not "before"). Elements in a step are sorted by name.
 // Returns { steps: [{ elements, t, t_precision, n_episodes, n_events }], n_events, n_episodes, undated_events, coarse_episodes, coarse_events }. n_events = all events given; the steps, undated and coarse add up to it.
 // No patient id is taken or returned. The steps describe order of recording in this dataset: an association in time, never a cause (PD-9).
+// Row O2b: frequent elements, so low support is pruned BEFORE any sequence is built (PD-23). An element is named 'system|code' (a system is a URL, so the first '|' splits it).
+// elementPatientCountsQuery(batch, bucket, buckets) gives { text, values }: ONE parameterised SELECT over cce_<batch> for the patients of ONE bucket (chunked.js bucketClause on patient): per element the DISTINCT patients (never events) and the patients of the bucket (n).
+// elementCountsOf(rows) checks the rows and gives { n, elements: { 'system|code': patients } }, which chunked.js mergeCounts adds up over the buckets (every patient is in one bucket, so distinct patients add). Rows without a patient (blank or 'unknown') are not patients.
+// Patients with an undated row of the element still count here: this is only an upper bound for pruning, so pruning keeps too much rather than too little. Heavy work: run the buckets with runChunked (rule 10), never inside one request.
+// keepFrequent(counts, params) is pure: params.min_patients (whole, 1 or more; never below MIN_CELL 5, PD-10), optional min_support (above 0, at most 1: the share of the eligible patients n) and optional min_eligible (whole: fewer patients than that -> insufficient_data, nothing kept).
+// Returns { ok, status, reasons, n, min_patients, kept: [{ element, system, code, patients }] (most patients first, then name), dropped (a number of elements, never their counts: a count under 5 is not shown, PD-10) }.
+// Counts are distinct patients in this dataset, crude: support is not a risk and not a cause (PD-9). The three parameters never stand in for each other (CS3).
 // Self-test: node miner-cascade.js --selftest
 'use strict';
 
@@ -68,7 +75,61 @@ function episodeSequence(events, params) {
 // The precision of a time text when the event did not state one (cce-time.js parseTime knows it).
 function inferred(e) { const p = parseTime(e.t); return p ? p.precision : null; }
 
-module.exports = { episodeSequence };
+const { validSuffix } = require('./fhir-tables');
+const { bucketClause } = require('./chunked');
+const { MIN_CELL } = require('./cascade-strength');
+
+function elementPatientCountsQuery(batch, bucket, buckets) {
+  if (!validSuffix(batch)) bad('Invalid batch id');
+  let split;
+  try { split = bucketClause('patient', buckets, bucket, 1); } catch (e) { bad(e.message); }
+  const valid = "NULLIF(btrim(patient), '') IS NOT NULL AND patient <> 'unknown'";
+  const text = `SELECT system, code, count(DISTINCT patient)::int AS patients,
+  (SELECT count(DISTINCT patient) FROM cce_${batch} WHERE ${valid} AND ${split.text})::int AS n
+FROM cce_${batch} WHERE ${valid} AND ${split.text} AND NULLIF(btrim(system), '') IS NOT NULL AND NULLIF(btrim(code), '') IS NOT NULL
+GROUP BY system, code ORDER BY system, code`;
+  return { text, values: split.params };
+}
+
+function elementCountsOf(rows) {
+  if (!Array.isArray(rows)) bad('the count query gave no rows');
+  const elements = {}; let n = null;
+  rows.forEach((r, i) => {
+    if (!isObj(r) || typeof r.system !== 'string' || typeof r.code !== 'string') bad(`rows[${i}] needs a system and a code`);
+    const k = Number(r.patients), nb = Number(r.n);
+    if (!whole(k, 1) || !whole(nb, 0)) bad(`rows[${i}] counts must be whole numbers`);
+    if (n !== null && n !== nb) bad('the rows disagree on the patients of the bucket');
+    if (k > nb) bad(`rows[${i}]: more patients have the element than there are patients`);
+    n = nb;
+    const key = `${r.system}|${r.code}`;
+    if (Object.prototype.hasOwnProperty.call(elements, key)) bad(`rows[${i}] repeats ${key}`);
+    elements[key] = k;
+  });
+  return { n: n === null ? 0 : n, elements };
+}
+
+async function elementPatientCounts(db, batch, bucket, buckets) {
+  const q = elementPatientCountsQuery(batch, bucket, buckets);
+  return elementCountsOf((await db.query(q.text, q.values)).rows);
+}
+
+function keepFrequent(counts, params) {
+  if (!isObj(counts) || !whole(counts.n, 0) || !isObj(counts.elements)) bad('counts must be { n, elements } (elementCountsOf, merged over the buckets)');
+  const p = isObj(params) ? params : {};
+  if (!whole(p.min_patients, 1)) bad('params.min_patients must be a whole number, 1 or more');
+  if (p.min_support !== undefined && !(typeof p.min_support === 'number' && p.min_support > 0 && p.min_support <= 1)) bad('params.min_support must be a number above 0 and at most 1');
+  if (p.min_eligible !== undefined && !whole(p.min_eligible, 1)) bad('params.min_eligible must be a whole number, 1 or more');
+  const entries = Object.entries(counts.elements);
+  for (const [k, v] of entries) if (!whole(v, 1) || v > counts.n || !k.includes('|')) bad(`elements.${k} must be a whole number of patients, at most n, under a 'system|code' name`);
+  const min = Math.max(MIN_CELL, p.min_patients);
+  if (p.min_eligible !== undefined && counts.n < p.min_eligible) return { ok: false, status: 'insufficient_data', reasons: ['too_few_patients'], n: counts.n, min_patients: min, kept: [], dropped: entries.length };
+  const kept = entries.filter(([, v]) => v >= min && (p.min_support === undefined || v / counts.n >= p.min_support))
+    .map(([k, v]) => { const i = k.indexOf('|'); return { element: k, system: k.slice(0, i), code: k.slice(i + 1), patients: v }; })
+    .sort((a, b) => b.patients - a.patients || (a.element < b.element ? -1 : a.element > b.element ? 1 : 0));
+  return { ok: true, status: null, reasons: [], n: counts.n, min_patients: min, kept, dropped: entries.length - kept.length };
+}
+
+module.exports = { episodeSequence, elementPatientCountsQuery, elementCountsOf, elementPatientCounts, keepFrequent };
 
 if (require.main === module && process.argv.includes('--selftest')) {
   const assert = require('assert');
@@ -78,5 +139,7 @@ if (require.main === module && process.argv.includes('--selftest')) {
   assert.deepStrictEqual([r.n_events, r.n_episodes, r.undated_events, r.coarse_episodes, r.coarse_events], [6, 4, 1, 1, 1]);
   assert.strictEqual(r.steps[0].n_events, 2);   // two readings of a on one day: one episode
   assert.throws(() => episodeSequence([{ element: '' }]), /element/);
+  const kf = keepFrequent({ n: 100, elements: { 'S|a': 40, 'S|b': 7, 'S|c': 4 } }, { min_patients: 5, min_support: 0.1 });
+  assert.deepStrictEqual([kf.kept.map((k) => k.element), kf.dropped, kf.min_patients], [['S|a'], 2, 5]);
   console.log('miner-cascade self-test ok');
 }
